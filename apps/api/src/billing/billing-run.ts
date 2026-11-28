@@ -7,6 +7,8 @@ import {
   billingPeriod,
   lastBankDayBefore,
   monthLabel,
+  monthsIn,
+  monthStart,
   overlap,
   Period,
   periodAmount,
@@ -23,10 +25,18 @@ export interface RunRow {
   id: string;
   companyId: string;
   periodMonth: string;
+  /** Vald period (kvartal, halvår, år eller egen). Tomt = vanlig månadskörning enligt avtalens intervall. */
+  periodFrom?: string | null;
+  periodTo?: string | null;
+  /** separate = en avi per månad, combined = en samlad faktura för hela perioden. */
+  invoiceMode?: 'separate' | 'combined';
   invoiceDate: string;
   dueDate: string | null;
+  /** Betalningsvillkor i dagar från fakturadatum. Tomt = enligt avtal och kund. */
+  paymentTermsDays?: number | null;
   propertyIds: string[] | null;
   objectIds: string[] | null;
+  customerIds?: string[] | null;
   excludedContractIds: string[];
 }
 
@@ -106,8 +116,10 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
   await client.query(`delete from invoice where billing_run_id = $1 and status = 'draft'`, [run.id]);
   await client.query(`delete from billing_run_issue where billing_run_id = $1`, [run.id]);
 
-  const monthFrom = run.periodMonth;
-  const monthTo = lastDayOfMonth(monthFrom);
+  const explicit: Period | null = run.periodFrom && run.periodTo ? { from: run.periodFrom, to: run.periodTo } : null;
+  const combined = !!explicit && run.invoiceMode === 'combined';
+  const monthFrom = explicit ? explicit.from : run.periodMonth;
+  const monthTo = explicit ? explicit.to : lastDayOfMonth(monthFrom);
   const lookback = addMonths(monthFrom, -RETRO_MONTHS);
   const issues: Issue[] = [];
 
@@ -127,7 +139,8 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
     exists (select 1 from contract_object x join rental_object o on o.id = x.object_id
             where x.contract_id = k.id
               and ($2::uuid[] is null or o.property_id = any($2))
-              and ($3::uuid[] is null or o.id = any($3)))`;
+              and ($3::uuid[] is null or o.id = any($3)))
+    and ($7::uuid[] is null or k.customer_id = any($7))`;
   const contracts: ContractRow[] = (
     await client.query(
       `select k.id, k.contract_nr as "contractNr", k.type, k.status, k.customer_id as "customerId",
@@ -140,7 +153,7 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
          and k.start_date <= $4 and (k.end_date is null or k.end_date >= $5)
          and not (k.id = any($6)) and ${scope}
        order by c.customer_nr, k.contract_nr`,
-      [run.companyId, run.propertyIds, run.objectIds, addDays(monthTo, 92), lookback, run.excludedContractIds],
+      [run.companyId, run.propertyIds, run.objectIds, addDays(monthTo, 92), lookback, run.excludedContractIds, run.customerIds ?? null],
     )
   ).rows;
   const ids = contracts.map((k) => k.id);
@@ -234,7 +247,10 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
   const fp: string[] = [];
 
   for (const k of contracts) {
-    const P = billingPeriod(monthFrom, k.billingInterval, k.billingInAdvance);
+    // Perioderna som ska aviseras för avtalet. Vanlig månadskörning: avtalets egen period
+    // (månad eller kvartal). Vald period (kvartal, halvår, år, egen): varje kalendermånad i perioden.
+    const periods: Period[] = explicit ? monthsIn(explicit) : [billingPeriod(monthFrom, k.billingInterval, k.billingInAdvance)];
+    const interval = explicit ? 'month' : k.billingInterval;
     const kLines = linesBy.get(k.id) ?? [];
     const kObjects = objectsBy.get(k.id) ?? [];
     const kAll = billedBy.get(k.id) ?? [];
@@ -245,33 +261,40 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
     const firstObj = kObjects[0];
     const base = { contractId: k.id, customerId: k.customerId };
     const label = `Avtal ${k.contractNr} (${k.customerName})`;
-    const out: NewLine[] = [];
-
     const regularBilled = kBilled.filter((b) => b.lineKind === 'regular');
-    const overlapping = regularBilled.filter((b) => b.periodFrom <= P.to && b.periodTo >= P.from);
-    const contractEnded = !!k.endDate && k.endDate < P.from;
+    const lastP = periods[periods.length - 1];
+    const contractEnded = !!k.endDate && k.endDate < lastP.from;
 
-    // 1. Ordinarie debitering för perioden
-    if (!contractEnded && k.startDate <= P.to) {
+    // 1. Ordinarie debitering, period för period
+    const regular: { P: Period; lines: NewLine[] }[] = [];
+    const alreadyBilled: Period[] = [];
+    const withoutLines: Period[] = [];
+    for (const P of periods) {
+      if ((k.endDate && k.endDate < P.from) || k.startDate > P.to) continue;
       const active = kLines.filter((l) => overlap(l.validFrom, l.validTo, P));
+      const overlapping = regularBilled.filter((b) => b.periodFrom <= P.to && b.periodTo >= P.from);
+      const reg: NewLine[] = [];
       if (overlapping.length) {
         const exact = overlapping.every((b) => b.invPeriodFrom === P.from && b.invPeriodTo === P.to);
-        if (!exact) {
+        // Vald period: månaden räknas som aviserad om varje hyresrad redan är debiterad för hela sin del av månaden,
+        // även om det skedde på en kvartalsavi eller en samlad faktura.
+        const coveredByEarlier =
+          !!explicit &&
+          active.every((l) => {
+            const ov = overlap(l.validFrom, l.validTo, P)!;
+            return overlapping.some((b) => b.contractLineId === l.id && b.periodFrom <= ov.from && b.periodTo >= ov.to);
+          });
+        if (!exact && !coveredByEarlier) {
           issues.push({
             ...base,
             kind: 'partially_billed',
             severity: 'warning',
             message: `${label}: perioden ${periodLabel(P)} är delvis aviserad tidigare (till exempel efter byte av aviseringsintervall). Kontrollera och fakturera resten manuellt.`,
           });
-        } else if (k.billingInterval === 'month' || P.from >= monthFrom) {
-          issues.push({
-            ...base,
-            kind: 'already_billed',
-            severity: 'info',
-            message: `${label}: ${periodLabel(P)} är redan aviserad och tas inte med igen.`,
-          });
+        } else if (explicit || k.billingInterval === 'month' || P.from >= monthFrom) {
+          alreadyBilled.push(P);
         }
-      } else if (k.billingInterval === 'quarter' && monthFrom !== addMonths(P.from, k.billingInAdvance ? 0 : 3) && k.startDate < P.from) {
+      } else if (!explicit && k.billingInterval === 'quarter' && monthFrom !== addMonths(P.from, k.billingInAdvance ? 0 : 3) && k.startDate < P.from) {
         // Kvartalsavtal aviseras i kvartalets första månad (efterskott: månaden efter kvartalet).
         // Har det inte gjorts då aviseras det inte automatiskt mitt i kvartalet, så att inget dubbeldebiteras vid byte från ett annat system.
         if (active.length) {
@@ -283,12 +306,7 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
           });
         }
       } else if (!active.length) {
-        issues.push({
-          ...base,
-          kind: 'no_lines',
-          severity: 'warning',
-          message: `${label}: avtalet saknar hyresrader för ${periodLabel(P)} och aviseras inte.`,
-        });
+        withoutLines.push(P);
       } else {
         for (const l of active) {
           const ov = overlap(l.validFrom, l.validTo, P)!;
@@ -296,7 +314,9 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
           if (net === 0) continue;
           const o = objOf(l.objectId);
           const partial = ov.from !== P.from || ov.to !== P.to;
-          out.push({
+          // På en samlad faktura står månaden på varje rad, så att det syns vad varje belopp avser
+          const description = partial ? `${l.description} ${ov.from} – ${ov.to}` : combined ? `${l.description} ${periodLabel(P)}` : l.description;
+          reg.push({
             lineKind: 'regular',
             contractId: k.id,
             contractLineId: l.id,
@@ -304,7 +324,7 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
             propertyId: o?.propertyId ?? firstObj?.propertyId ?? null,
             costCenterId: o?.costCenterId ?? firstObj?.costCenterId ?? null,
             article: l.article,
-            description: partial ? `${l.description} ${ov.from} – ${ov.to}` : l.description,
+            description,
             periodFrom: ov.from,
             periodTo: ov.to,
             unitPriceOre: net,
@@ -338,27 +358,40 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
           }
         }
       }
+      if (reg.length) regular.push({ P, lines: reg });
+    }
+    // Samma kontroll nämns en gång per avtal, med alla berörda perioder
+    const listed = (ps: Period[]) => ps.map((p) => periodLabel(p)).join(', ');
+    if (alreadyBilled.length) {
+      issues.push({ ...base, kind: 'already_billed', severity: 'info', message: `${label}: ${listed(alreadyBilled)} är redan ${alreadyBilled.length > 1 ? 'aviserade' : 'aviserad'} och tas inte med igen.` });
+    }
+    if (withoutLines.length) {
+      issues.push({ ...base, kind: 'no_lines', severity: 'warning', message: `${label}: avtalet saknar hyresrader för ${listed(withoutLines)} och aviseras inte för ${withoutLines.length > 1 ? 'de månaderna' : 'perioden'}.` });
+    }
 
-      // Föregående period ska vara aviserad
-      const prev = previousPeriod(P, k.billingInterval);
+    // Föregående period ska vara aviserad
+    const P0 = periods[0];
+    if (!contractEnded && k.startDate <= lastP.to) {
+      const prev = previousPeriod(P0, interval);
       const hasHistory = regularBilled.length > 0;
       const prevActive = k.startDate <= prev.to && kLines.some((l) => overlap(l.validFrom, l.validTo, prev));
       if (prevActive && prev.from >= lookback) {
         const prevBilled = regularBilled.some((b) => b.periodFrom <= prev.to && b.periodTo >= prev.from);
         if (!prevBilled && hasHistory) {
           issues.push({ ...base, kind: 'missing_previous', severity: 'warning', message: `${label}: föregående period ${periodLabel(prev)} har inte aviserats. Gör en körning för ${monthLabel(prev.from)} om den ska debiteras.` });
-        } else if (!prevBilled && !hasHistory && out.length) {
-          issues.push({ ...base, kind: 'first_billing', severity: 'info', message: `${label}: första aviseringen i systemet. Perioder före ${periodLabel(P)} tas inte med automatiskt.` });
+        } else if (!prevBilled && !hasHistory && regular.length) {
+          issues.push({ ...base, kind: 'first_billing', severity: 'info', message: `${label}: första aviseringen i systemet. Perioder före ${periodLabel(P0)} tas inte med automatiskt.` });
         }
       }
     }
 
     // 2. Retroaktiva justeringar för perioder som redan aviserats
-    const periods = new Map<string, Period>();
+    const extra: NewLine[] = [];
+    const billedPeriods = new Map<string, Period>();
     for (const b of regularBilled) {
-      if (b.invPeriodFrom && b.invPeriodTo) periods.set(`${b.invPeriodFrom}|${b.invPeriodTo}`, { from: b.invPeriodFrom, to: b.invPeriodTo });
+      if (b.invPeriodFrom && b.invPeriodTo) billedPeriods.set(`${b.invPeriodFrom}|${b.invPeriodTo}`, { from: b.invPeriodFrom, to: b.invPeriodTo });
     }
-    for (const Q of [...periods.values()].sort((a, b) => a.from.localeCompare(b.from))) {
+    for (const Q of [...billedPeriods.values()].sort((a, b) => a.from.localeCompare(b.from))) {
       const within = kBilled.filter((b) => b.periodFrom >= Q.from && b.periodTo <= Q.to);
       const lineIds = new Set([...kLines.filter((l) => overlap(l.validFrom, l.validTo, Q)).map((l) => l.id), ...within.map((b) => b.contractLineId)]);
       for (const lineId of lineIds) {
@@ -380,7 +413,7 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
         const vatRate = l?.vatRateBp ?? ref?.vatRateBp ?? 0;
         const objectId = l?.objectId ?? ref?.objectId ?? null;
         const o = objOf(objectId);
-        out.push({
+        extra.push({
           lineKind: 'retroactive',
           contractId: k.id,
           contractLineId: lineId,
@@ -402,7 +435,7 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
     // 3. Extra debiteringar
     for (const ch of chargesBy.get(k.id) ?? []) {
       const o = objOf(ch.objectId);
-      out.push({
+      extra.push({
         lineKind: 'charge',
         contractId: k.id,
         contractChargeId: ch.id,
@@ -418,110 +451,134 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
       });
     }
 
-    if (!out.length) continue;
-    const hasRegular = out.some((l) => l.lineKind === 'regular');
+    // Avierna för avtalet. Justeringar och extra debiteringar följer med den första.
+    let groups: { P: Period | null; lines: NewLine[] }[];
+    if (combined && regular.length) {
+      groups = [{ P: { from: regular[0].P.from, to: regular[regular.length - 1].P.to }, lines: regular.flatMap((g) => g.lines) }];
+    } else {
+      groups = regular.map((g) => ({ P: g.P, lines: [...g.lines] }));
+    }
+    if (extra.length) {
+      if (groups.length) groups[0].lines.push(...extra);
+      else groups.push({ P: null, lines: extra });
+    }
+    if (!groups.length) continue;
     // Kvartalsavtal: justeringar och tillägg väntar till nästa kvartalsavi, så länge avtalet löper
-    if (!hasRegular && !contractEnded && k.billingInterval === 'quarter') {
+    if (!explicit && !regular.length && !contractEnded && k.billingInterval === 'quarter') {
       issues.push({ ...base, kind: 'postponed', severity: 'info', message: `${label}: justeringar och extra debiteringar följer med nästa kvartalsavi.` });
       continue;
     }
 
-    out.sort((a, b) => {
-      const kind = (x: NewLine) => ['regular', 'charge', 'retroactive'].indexOf(x.lineKind);
-      if (kind(a) !== kind(b)) return kind(a) - kind(b);
-      const oa = objOf(a.objectId ?? null)?.objectNr ?? '';
-      const ob = objOf(b.objectId ?? null)?.objectNr ?? '';
-      if (oa !== ob) return oa.localeCompare(ob, 'sv');
-      return orderOf(a.article) - orderOf(b.article);
-    });
+    for (const group of groups) {
+      const out = group.lines;
+      const P = group.P ?? P0;
+      const hasRegular = out.some((l) => l.lineKind === 'regular');
+      const kindOrder = (x: NewLine) => ['regular', 'charge', 'retroactive'].indexOf(x.lineKind);
+      out.sort((a, b) => {
+        if (kindOrder(a) !== kindOrder(b)) return kindOrder(a) - kindOrder(b);
+        if (explicit && a.lineKind === 'regular') {
+          const ma = monthStart(a.periodFrom!);
+          const mb = monthStart(b.periodFrom!);
+          if (ma !== mb) return ma.localeCompare(mb);
+        }
+        const oa = objOf(a.objectId ?? null)?.objectNr ?? '';
+        const ob = objOf(b.objectId ?? null)?.objectNr ?? '';
+        if (oa !== ob) return oa.localeCompare(ob, 'sv');
+        return orderOf(a.article) - orderOf(b.article);
+      });
 
-    const net = out.reduce((s, l) => s + l.netOre, 0);
-    const vat = out.reduce((s, l) => s + l.vatOre, 0);
-    if (net + vat === 0) {
-      issues.push({ ...base, kind: 'zero_total', severity: 'info', message: `${label}: avin blir 0 kr och skapas inte.` });
-      continue;
-    }
-
-    // Negativt belopp (till exempel en utflyttning efter betald period) blir en kreditfaktura
-    let kind = 'rent_notice';
-    let creditsId: string | null = null;
-    if (net + vat < 0) {
-      const charged = kBilled.filter((b) => b.lineKind !== 'credit').sort((a, b) => b.periodFrom.localeCompare(a.periodFrom));
-      creditsId = charged[0]?.invoiceId ?? null;
-      if (creditsId) {
-        kind = 'credit_note';
-        issues.push({ ...base, kind: 'credit_note', severity: 'info', message: `${label}: beloppet blir negativt och skapas som en kreditfaktura.` });
+      const net = out.reduce((s, l) => s + l.netOre, 0);
+      const vat = out.reduce((s, l) => s + l.vatOre, 0);
+      if (net + vat === 0) {
+        issues.push({ ...base, kind: 'zero_total', severity: 'info', message: `${label}: avin ${hasRegular ? `för ${periodLabel(P)} ` : ''}blir 0 kr och skapas inte.` });
+        continue;
       }
-    }
 
-    // Förfallodag
-    const { billTo, deliveryMethod, termsDays } = await billToFor(client, k.customerId);
-    let due: string;
-    if (kind === 'credit_note') due = run.invoiceDate;
-    else if (run.dueDate) due = run.dueDate;
-    else if (k.paymentTermsDays !== null) due = bankDayOnOrAfter(addDays(run.invoiceDate, k.paymentTermsDays));
-    else if (k.billingInAdvance && hasRegular) due = lastBankDayBefore(P.from);
-    else due = bankDayOnOrAfter(addDays(run.invoiceDate, termsDays));
-    if (due < run.invoiceDate) {
-      due = bankDayOnOrAfter(addDays(run.invoiceDate, 10));
-      issues.push({ ...base, kind: 'late', severity: 'info', message: `${label}: perioden har redan börjat. Förfallodagen sätts till ${due}.` });
-    }
-
-    const inv = (
-      await client.query(
-        `insert into invoice (company_id, kind, customer_id, contract_id, billing_run_id, invoice_date, due_date,
-                              period_from, period_to, bill_to, delivery_method, credits_invoice_id, credit_reason)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id`,
-        [
-          run.companyId,
-          kind,
-          k.customerId,
-          k.id,
-          run.id,
-          run.invoiceDate,
-          due,
-          hasRegular ? P.from : null,
-          hasRegular ? P.to : null,
-          JSON.stringify(billTo),
-          deliveryMethod,
-          creditsId,
-          creditsId ? 'Justering av tidigare aviserad hyra' : null,
-        ],
-      )
-    ).rows[0];
-    await insertLines(client, run.companyId, inv.id, out);
-    const sums = await recalcInvoice(client, inv.id);
-    invoiceCount += 1;
-    total += sums.totalOre;
-    fp.push(`${k.id}:${out.map((l) => `${l.contractLineId ?? l.contractChargeId}/${l.periodFrom}/${l.netOre}/${l.vatOre}`).join(',')}:${due}`);
-
-    // Kontroller på hela avin
-    for (const i of issues) if (i.contractId === k.id && !i.invoiceKey) i.invoiceKey = inv.id;
-    if (sums.totalOre < 0 && kind !== 'credit_note') {
-      issues.push({ ...base, invoiceKey: inv.id, kind: 'negative_total', severity: 'blocking', message: `${label}: avin blir negativ (${(sums.totalOre / 100).toLocaleString('sv-SE')} kr). Gör en kreditfaktura i stället, eller ta bort avtalet ur körningen.` });
-    }
-    const prev = prevBy.get(k.id);
-    const regularNet = out.filter((l) => l.lineKind === 'regular').reduce((s, l) => s + l.netOre, 0);
-    if (prev && hasRegular && prev.netOre > 0) {
-      const sameLength = monthsIn(prev) === monthsIn(P);
-      const diff = regularNet - prev.netOre;
-      if (sameLength && Math.abs(diff) > 10_000 && Math.abs(diff) / prev.netOre > 0.1) {
-        issues.push({
-          ...base,
-          invoiceKey: inv.id,
-          kind: 'deviating_amount',
-          severity: 'warning',
-          message: `${label}: hyran för ${periodLabel(P)} är ${fmtKr(regularNet)}, ${diff > 0 ? 'högre' : 'lägre'} än förra avin (${fmtKr(prev.netOre)} för ${periodLabel({ from: prev.periodFrom, to: prev.periodTo })}).`,
-        });
+      // Negativt belopp (till exempel en utflyttning efter betald period) blir en kreditfaktura
+      let kind = 'rent_notice';
+      let creditsId: string | null = null;
+      if (net + vat < 0) {
+        const charged = kBilled.filter((b) => b.lineKind !== 'credit').sort((a, b) => b.periodFrom.localeCompare(a.periodFrom));
+        creditsId = charged[0]?.invoiceId ?? null;
+        if (creditsId) {
+          kind = 'credit_note';
+          issues.push({ ...base, kind: 'credit_note', severity: 'info', message: `${label}: beloppet blir negativt och skapas som en kreditfaktura.` });
+        }
       }
-    }
-    const ch = resolveChannel(deliveryMethod, billTo);
-    if (ch.channel === 'post' && (!billTo.addressLine || !billTo.postalCode || !billTo.city)) {
-      issues.push({ ...base, invoiceKey: inv.id, kind: 'missing_address', severity: 'blocking', message: `${label}: avin ska skickas med brev men hyresgästen saknar fullständig adress.` });
-    } else if (deliveryMethod === 'email' && ch.channel !== 'email') {
-      issues.push({ ...base, invoiceKey: inv.id, kind: 'missing_email', severity: 'warning', message: `${label}: hyresgästen saknar e-post. Avin skickas med brev.` });
-    } else if (deliveryMethod === 'e_invoice' && ch.channel !== 'e_invoice') {
-      issues.push({ ...base, invoiceKey: inv.id, kind: 'missing_peppol', severity: 'warning', message: `${label}: hyresgästen saknar Peppol-id. Avin skickas med ${ch.channel === 'email' ? 'e-post' : 'brev'}.` });
+
+      // Förfallodag. Vid separata månadsavier förfaller varje följande avi en månad senare.
+      const offset = explicit && !combined && group.P ? monthsBetween(P0.from, group.P.from) : 0;
+      const { billTo, deliveryMethod, termsDays } = await billToFor(client, k.customerId);
+      let due: string;
+      if (kind === 'credit_note') due = run.invoiceDate;
+      else if (run.dueDate) due = offset ? bankDayOnOrAfter(addMonths(run.dueDate, offset)) : run.dueDate;
+      else if (run.paymentTermsDays != null) due = bankDayOnOrAfter(addMonths(addDays(run.invoiceDate, run.paymentTermsDays), offset));
+      else if (k.paymentTermsDays !== null) due = bankDayOnOrAfter(addMonths(addDays(run.invoiceDate, k.paymentTermsDays), offset));
+      else if (k.billingInAdvance && hasRegular) due = lastBankDayBefore(P.from);
+      else due = bankDayOnOrAfter(addMonths(addDays(run.invoiceDate, termsDays), offset));
+      if (due < run.invoiceDate) {
+        due = bankDayOnOrAfter(addDays(run.invoiceDate, 10));
+        issues.push({ ...base, kind: 'late', severity: 'info', message: `${label}: ${hasRegular ? periodLabel(P) : 'perioden'} har redan börjat. Förfallodagen sätts till ${due}.` });
+      }
+
+      const inv = (
+        await client.query(
+          `insert into invoice (company_id, kind, customer_id, contract_id, billing_run_id, invoice_date, due_date,
+                                period_from, period_to, bill_to, delivery_method, credits_invoice_id, credit_reason)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id`,
+          [
+            run.companyId,
+            kind,
+            k.customerId,
+            k.id,
+            run.id,
+            run.invoiceDate,
+            due,
+            hasRegular ? P.from : null,
+            hasRegular ? P.to : null,
+            JSON.stringify(billTo),
+            deliveryMethod,
+            creditsId,
+            creditsId ? 'Justering av tidigare aviserad hyra' : null,
+          ],
+        )
+      ).rows[0];
+      await insertLines(client, run.companyId, inv.id, out);
+      const sums = await recalcInvoice(client, inv.id);
+      invoiceCount += 1;
+      total += sums.totalOre;
+      fp.push(`${k.id}:${group.P?.from ?? ''}:${out.map((l) => `${l.contractLineId ?? l.contractChargeId}/${l.periodFrom}/${l.netOre}/${l.vatOre}`).join(',')}:${due}`);
+
+      // Kontroller på hela avin
+      for (const i of issues) if (i.contractId === k.id && !i.invoiceKey) i.invoiceKey = inv.id;
+      if (sums.totalOre < 0 && kind !== 'credit_note') {
+        issues.push({ ...base, invoiceKey: inv.id, kind: 'negative_total', severity: 'blocking', message: `${label}: avin blir negativ (${(sums.totalOre / 100).toLocaleString('sv-SE')} kr). Gör en kreditfaktura i stället, eller ta bort avtalet ur körningen.` });
+      }
+      const prev = prevBy.get(k.id);
+      const regularNet = out.filter((l) => l.lineKind === 'regular').reduce((s, l) => s + l.netOre, 0);
+      if (prev && hasRegular && prev.netOre > 0) {
+        const sameLength = monthCount(prev) === monthCount(P);
+        const diff = regularNet - prev.netOre;
+        if (sameLength && Math.abs(diff) > 10_000 && Math.abs(diff) / prev.netOre > 0.1) {
+          issues.push({
+            ...base,
+            invoiceKey: inv.id,
+            kind: 'deviating_amount',
+            severity: 'warning',
+            message: `${label}: hyran för ${periodLabel(P)} är ${fmtKr(regularNet)}, ${diff > 0 ? 'högre' : 'lägre'} än förra avin (${fmtKr(prev.netOre)} för ${periodLabel({ from: prev.periodFrom, to: prev.periodTo })}).`,
+          });
+        }
+      }
+      // Adresskontrollen behövs bara en gång per avtal
+      if (group !== groups[0]) continue;
+      const ch = resolveChannel(deliveryMethod, billTo);
+      if (ch.channel === 'post' && (!billTo.addressLine || !billTo.postalCode || !billTo.city)) {
+        issues.push({ ...base, invoiceKey: inv.id, kind: 'missing_address', severity: 'blocking', message: `${label}: avin ska skickas med brev men hyresgästen saknar fullständig adress.` });
+      } else if (deliveryMethod === 'email' && ch.channel !== 'email') {
+        issues.push({ ...base, invoiceKey: inv.id, kind: 'missing_email', severity: 'warning', message: `${label}: hyresgästen saknar e-post. Avin skickas med brev.` });
+      } else if (deliveryMethod === 'e_invoice' && ch.channel !== 'e_invoice') {
+        issues.push({ ...base, invoiceKey: inv.id, kind: 'missing_peppol', severity: 'warning', message: `${label}: hyresgästen saknar Peppol-id. Avin skickas med ${ch.channel === 'email' ? 'e-post' : 'brev'}.` });
+      }
     }
   }
 
@@ -532,9 +589,9 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
               string_agg(o.object_nr, ', ' order by o.object_nr) as objects
        from contract k join customer c on c.id = k.customer_id
        join contract_object x on x.contract_id = k.id join rental_object o on o.id = x.object_id
-       where k.company_id = $1 and k.status = 'draft' and k.start_date <= $4 and ${scope}
+       where k.company_id = $1 and k.status = 'draft' and k.start_date <= $4 and $5::int = 1 and $6::int = 1 and ${scope}
        group by k.id, c.name`,
-      [run.companyId, run.propertyIds, run.objectIds, monthTo],
+      [run.companyId, run.propertyIds, run.objectIds, monthTo, 1, 1, run.customerIds ?? null],
     )
   ).rows;
   for (const d of drafts) {
@@ -560,7 +617,13 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
   return { invoices: invoiceCount, totalOre: total, fingerprint };
 }
 
-function monthsIn(p: { from?: string; to?: string; periodFrom?: string; periodTo?: string }): number {
+function monthsBetween(a: string, b: string): number {
+  const [y1, m1] = a.split('-').map(Number);
+  const [y2, m2] = b.split('-').map(Number);
+  return (y2 - y1) * 12 + (m2 - m1);
+}
+
+function monthCount(p: { from?: string; to?: string; periodFrom?: string; periodTo?: string }): number {
   const from = p.from ?? p.periodFrom!;
   const to = p.to ?? p.periodTo!;
   const [y1, m1] = from.split('-').map(Number);

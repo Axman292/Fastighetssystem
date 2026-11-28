@@ -28,24 +28,58 @@ import { INVOICE_LIST_SQL, issueInvoices, loadInvoice } from './invoice-store';
 import { sendQueued } from './delivery';
 import { planPayments } from '../autogiro/autogiro-store';
 import { renderInvoicesPdf } from './invoice-pdf';
-import { periodLabel } from './billing-rules';
+import { MAX_RUN_MONTHS, periodLabel, runPeriod } from './billing-rules';
 
 const month = z.string().regex(/^\d{4}-\d{2}$/, 'Ange månad som ÅÅÅÅ-MM');
 const uuids = z.array(z.string().uuid()).min(1).nullable().optional();
 
-const createSchema = z.object({
-  periodMonth: month,
+const settings = {
   invoiceDate: isoDate.optional(),
   dueDate: isoDate.nullable().optional(),
+  paymentTermsDays: z.number().int().min(0).max(365).nullable().optional(),
+  invoiceMode: z.enum(['separate', 'combined']).optional(),
   propertyIds: uuids,
   objectIds: uuids,
+  customerIds: uuids,
   note: z.string().trim().max(500).nullable().optional(),
-});
-const updateSchema = createSchema.omit({ periodMonth: true }).partial();
+};
+const createSchema = z
+  .object({
+    /** month = vanlig månadskörning enligt avtalens intervall. Övriga: vald period, varje månad aviseras. */
+    periodKind: z.enum(['month', 'quarter', 'half_year', 'year', 'custom']).default('month'),
+    /** Första månaden (eller en månad i kvartalet, halvåret eller året). */
+    periodMonth: month,
+    /** Sista månaden, bara för egen period. */
+    periodEndMonth: month.nullable().optional(),
+    autoSend: z.boolean().default(false),
+    ...settings,
+  })
+  .superRefine((v, c) => {
+    if (v.periodKind !== 'custom') return;
+    if (!v.periodEndMonth) c.addIssue({ code: z.ZodIssueCode.custom, path: ['periodEndMonth'], message: 'Ange sista månaden' });
+    else if (v.periodEndMonth < v.periodMonth) c.addIssue({ code: z.ZodIssueCode.custom, path: ['periodEndMonth'], message: 'Sista månaden är före första' });
+    else if (runPeriodMonths(v.periodMonth, v.periodEndMonth) > MAX_RUN_MONTHS)
+      c.addIssue({ code: z.ZodIssueCode.custom, path: ['periodEndMonth'], message: `Högst ${MAX_RUN_MONTHS} månader i en körning` });
+  });
+const updateSchema = z.object(settings).partial();
+
+function runPeriodMonths(a: string, b: string): number {
+  const [y1, m1] = a.split('-').map(Number);
+  const [y2, m2] = b.split('-').map(Number);
+  return (y2 - y1) * 12 + (m2 - m1) + 1;
+}
+
+/** Etikett för körningens period: "januari 2027", "kvartal 1 2027" osv. */
+function runLabel(r: { periodMonth: string; periodFrom?: string | null; periodTo?: string | null }): string {
+  return periodLabel(r.periodFrom && r.periodTo ? { from: r.periodFrom, to: r.periodTo } : { from: r.periodMonth, to: lastDayOfMonth(r.periodMonth) });
+}
 
 const RUN_SQL = `
   select r.id, r.company_id as "companyId", co.name as "companyName", r.run_nr as "runNr",
          r.period_month::text as "periodMonth", r.invoice_date::text as "invoiceDate", r.due_date::text as "dueDate",
+         r.period_kind as "periodKind", r.period_from::text as "periodFrom", r.period_to::text as "periodTo",
+         r.invoice_mode as "invoiceMode", r.payment_terms_days as "paymentTermsDays", r.customer_ids as "customerIds",
+         r.auto_send as "autoSend", r.auto_result as "autoResult",
          r.property_ids as "propertyIds", r.object_ids as "objectIds", r.excluded_contract_ids as "excludedContractIds",
          r.status, r.note, r.fingerprint, r.generated_at as "generatedAt", r.issued_at as "issuedAt",
          (select name from app_user u where u.id = r.issued_by) as "issuedByName",
@@ -67,7 +101,9 @@ export class BillingRunsController {
   @Get()
   list(@Ctx() ctx: RequestContext) {
     return withContext(dbContext(ctx), async (_db, client) =>
-      (await client.query(`${RUN_SQL} where r.status <> 'cancelled' or r.created_at > now() - interval '30 days' order by r.period_month desc, r.run_nr desc`)).rows,
+      (await client.query(`${RUN_SQL} where r.status <> 'cancelled' or r.created_at > now() - interval '30 days' order by r.period_month desc, r.run_nr desc`)).rows.map(
+        (r) => ({ ...r, periodLabel: runLabel(r) }),
+      ),
     );
   }
 
@@ -76,7 +112,7 @@ export class BillingRunsController {
   suggestion(@Ctx() ctx: RequestContext) {
     return withContext(dbContext(ctx), async (_db, client) => {
       const { rows } = await client.query(
-        `select max(period_month)::text as last from billing_run where status = 'issued'`,
+        `select max(coalesce(date_trunc('month', period_to)::date, period_month))::text as last from billing_run where status = 'issued'`,
       );
       const next = rows[0]?.last ? addDays(lastDayOfMonth(rows[0].last), 1) : addDays(lastDayOfMonth(today()), 1);
       return { periodMonth: next.slice(0, 7), invoiceDate: today(), lastIssued: rows[0]?.last ?? null };
@@ -94,14 +130,46 @@ export class BillingRunsController {
         throw new ConflictException({ message: 'Det finns redan en aviseringskörning under arbete. Godkänn eller makulera den först.', runId: draft.id });
       }
       const nr = (await client.query('select coalesce(max(run_nr), 0) + 1 as nr from billing_run where company_id = $1', [companyId])).rows[0].nr;
+      const P = data.periodKind === 'month' ? null : runPeriod(data.periodKind, `${data.periodMonth}-01`, data.periodEndMonth ? `${data.periodEndMonth}-01` : null);
       const { rows } = await client.query(
-        `insert into billing_run (company_id, run_nr, period_month, invoice_date, due_date, property_ids, object_ids, note)
-         values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
-        [companyId, nr, `${data.periodMonth}-01`, data.invoiceDate ?? today(), data.dueDate ?? null, data.propertyIds ?? null, data.objectIds ?? null, data.note ?? null],
+        `insert into billing_run (company_id, run_nr, period_month, invoice_date, due_date, property_ids, object_ids, note,
+                                  period_kind, period_from, period_to, invoice_mode, payment_terms_days, customer_ids, auto_send)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) returning id`,
+        [
+          companyId,
+          nr,
+          P ? P.from : `${data.periodMonth}-01`,
+          data.invoiceDate ?? today(),
+          data.dueDate ?? null,
+          data.propertyIds ?? null,
+          data.objectIds ?? null,
+          data.note ?? null,
+          data.periodKind,
+          P?.from ?? null,
+          P?.to ?? null,
+          data.invoiceMode ?? 'separate',
+          data.paymentTermsDays ?? null,
+          data.customerIds ?? null,
+          data.autoSend,
+        ],
       );
       const run = await loadRun(client, rows[0].id);
       checkDates(run);
-      await generateRun(client, run);
+      const fresh = await generateRun(client, run);
+      if (data.autoSend) {
+        // Automatiskt: godkänns och skickas direkt, men bara om kontrollerna inte hittade något att titta på.
+        if (!requireAllowed(ctx, companyId, 'invoice.issue')) {
+          await setAutoResult(client, run.id, 'Du saknar behörighet att godkänna avier. Körningen väntar på granskning.');
+        } else {
+          const reason = await autoStopReason(client, run.id, fresh.invoices);
+          if (reason) await setAutoResult(client, run.id, reason);
+          else {
+            await approveRun(client, companyId, run.id);
+            await sendRun(client, run.id);
+            await setAutoResult(client, run.id, null);
+          }
+        }
+      }
       return loadRun(client, run.id);
     });
   }
@@ -145,7 +213,7 @@ export class BillingRunsController {
         : [];
       return {
         ...run,
-        periodLabel: periodLabel({ from: run.periodMonth, to: lastDayOfMonth(run.periodMonth) }),
+        periodLabel: runLabel(run),
         issues,
         invoices: invoices.map((inv) => ({ ...inv, lines: lines.filter((l) => l.invoiceId === inv.id) })),
         excluded,
@@ -166,7 +234,10 @@ export class BillingRunsController {
            due_date = case when $3::boolean then $4::date else due_date end,
            property_ids = case when $5::boolean then $6::uuid[] else property_ids end,
            object_ids = case when $7::boolean then $8::uuid[] else object_ids end,
-           note = case when $9::boolean then $10 else note end
+           note = case when $9::boolean then $10 else note end,
+           payment_terms_days = case when $11::boolean then $12::int else payment_terms_days end,
+           customer_ids = case when $13::boolean then $14::uuid[] else customer_ids end,
+           invoice_mode = coalesce($15, invoice_mode)
          where id = $1`,
         [
           id,
@@ -179,6 +250,11 @@ export class BillingRunsController {
           data.objectIds ?? null,
           data.note !== undefined,
           data.note ?? null,
+          data.paymentTermsDays !== undefined,
+          data.paymentTermsDays ?? null,
+          data.customerIds !== undefined,
+          data.customerIds ?? null,
+          data.invoiceMode ?? null,
         ],
       );
       const run = await loadRun(client, id);
@@ -245,12 +321,7 @@ export class BillingRunsController {
       ).rows[0];
       if (counts.blocking) throw new BadRequestException(`Körningen har ${counts.blocking} fel som måste rättas innan den kan godkännas`);
       if (counts.warnings && !acknowledgeWarnings) throw new BadRequestException('Bekräfta att du har gått igenom varningarna');
-      const ids = (await client.query(`select id from invoice where billing_run_id = $1 and status = 'draft'`, [id])).rows.map((r) => r.id);
-      if (!ids.length) throw new BadRequestException('Körningen innehåller inga avier');
-      await issueInvoices(client, companyId, ids);
-      // Hyresgäster med autogiro får sin dragning planerad på förfallodagen
-      await planPayments(client, companyId, ids);
-      await client.query(`update billing_run set status = 'issued', issued_at = now(), issued_by = app.current_user_id() where id = $1`, [id]);
+      await approveRun(client, companyId, id);
       return { ok: true, run: await loadRun(client, id) };
     });
   }
@@ -262,13 +333,7 @@ export class BillingRunsController {
     return withContext(dbContext(ctx), async (_db, client) => {
       const run = await loadRun(client, id);
       if (run.status !== 'issued') throw new ConflictException('Körningen är inte godkänd');
-      const ids = (
-        await client.query(
-          `select d.id from invoice_delivery d join invoice i on i.id = d.invoice_id where i.billing_run_id = $1 and d.status = 'queued'`,
-          [id],
-        )
-      ).rows.map((r) => r.id);
-      return sendQueued(client, ids);
+      return sendRun(client, id);
     });
   }
 
@@ -321,6 +386,50 @@ export class BillingRunsController {
       await client.query(`update billing_run set status = 'cancelled' where id = $1`, [id]);
     });
   }
+}
+
+/** Avierna får fakturanummer och OCR och låses. */
+async function approveRun(client: PoolClient, companyId: string, id: string) {
+  const ids = (await client.query(`select id from invoice where billing_run_id = $1 and status = 'draft'`, [id])).rows.map((r) => r.id);
+  if (!ids.length) throw new BadRequestException('Körningen innehåller inga avier');
+  await issueInvoices(client, companyId, ids);
+  // Hyresgäster med autogiro får sin dragning planerad på förfallodagen
+  await planPayments(client, companyId, ids);
+  await client.query(`update billing_run set status = 'issued', issued_at = now(), issued_by = app.current_user_id() where id = $1`, [id]);
+}
+
+/** Skickar avier med e-post och e-faktura. Brev väntar på utskrift. */
+async function sendRun(client: PoolClient, id: string) {
+  const ids = (
+    await client.query(
+      `select d.id from invoice_delivery d join invoice i on i.id = d.invoice_id where i.billing_run_id = $1 and d.status = 'queued'`,
+      [id],
+    )
+  ).rows.map((r) => r.id);
+  return sendQueued(client, ids);
+}
+
+/** Varför en automatisk körning inte godkänns direkt, eller null om den kan skickas. */
+async function autoStopReason(client: PoolClient, id: string, invoices: number): Promise<string | null> {
+  if (!invoices) return 'Körningen innehåller inga avier.';
+  const c = (
+    await client.query(
+      `select count(*) filter (where severity = 'blocking')::int as blocking, count(*) filter (where severity = 'warning')::int as warnings
+       from billing_run_issue where billing_run_id = $1`,
+      [id],
+    )
+  ).rows[0];
+  if (c.blocking) return `Kontrollerna hittade ${c.blocking} fel som måste rättas. Körningen väntar på granskning och inget har skickats.`;
+  if (c.warnings) return `Kontrollerna hittade ${c.warnings} ${c.warnings === 1 ? 'sak' : 'saker'} att kontrollera. Körningen väntar på granskning och inget har skickats.`;
+  return null;
+}
+
+async function setAutoResult(client: PoolClient, id: string, text: string | null) {
+  await client.query('update billing_run set auto_result = $2 where id = $1', [id, text]);
+}
+
+function requireAllowed(ctx: RequestContext, companyId: string, permission: string): boolean {
+  return !!ctx.access.find((a) => a.companyId === companyId)?.permissions.includes(permission);
 }
 
 async function loadRun(client: PoolClient, id: string): Promise<RunRow & Record<string, unknown>> {
