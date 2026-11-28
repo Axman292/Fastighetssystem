@@ -185,14 +185,14 @@ function NewRunDialog({ open, onClose, onCreated }: { open: boolean; onClose: ()
           <div className="mb-1.5 text-[12px] font-medium text-ink-2">Fastigheter</div>
           <div className="max-h-44 space-y-1 overflow-y-auto rounded-md border border-line p-2">
             <label className="flex items-center gap-2 text-[13px]">
-              <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={!selected.length} onChange={() => setSelected([])} />
+              <input type="checkbox" className="size-4 accent-[var(--color-brand)]" checked={!selected.length} onChange={() => setSelected([])} />
               Alla fastigheter
             </label>
             {properties.map((p) => (
               <label key={p.id} className="flex items-center gap-2 text-[13px]">
                 <input
                   type="checkbox"
-                  className="size-4 accent-[var(--color-accent)]"
+                  className="size-4 accent-[var(--color-brand)]"
                   checked={selected.includes(p.id)}
                   onChange={(e) => setSelected(e.target.checked ? [...selected, p.id] : selected.filter((x) => x !== p.id))}
                 />

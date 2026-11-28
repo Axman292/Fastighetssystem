@@ -277,7 +277,7 @@ function InterestTab({ canManage, version, setCount }: TabProps) {
         {list.map((c) => (
           <tr key={c.invoiceId}>
             <Td>
-              <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={selected.has(c.invoiceId)} disabled={!canManage} onChange={(e) => toggle(selected, setSelected, c.invoiceId, e.target.checked)} />
+              <input type="checkbox" className="size-4 accent-[var(--color-brand)]" checked={selected.has(c.invoiceId)} disabled={!canManage} onChange={(e) => toggle(selected, setSelected, c.invoiceId, e.target.checked)} />
             </Td>
             <Td>
               <Link href={`/kunder/${c.customerId}`} className="hover:underline">{c.customerName}</Link>
@@ -510,7 +510,7 @@ function NewPlanDialog({ onClose, onCreated }: { onClose: () => void; onCreated:
           <div className="space-y-1.5">
             {open.map((o) => (
               <label key={o.invoiceId} className="flex items-center gap-2 text-[13px]">
-                <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={selected.has(o.invoiceId)} onChange={(e) => toggle(selected, setSelected, o.invoiceId, e.target.checked)} />
+                <input type="checkbox" className="size-4 accent-[var(--color-brand)]" checked={selected.has(o.invoiceId)} onChange={(e) => toggle(selected, setSelected, o.invoiceId, e.target.checked)} />
                 Faktura {o.invoiceNr}, förföll {o.dueDate}, {fmtOre(o.balanceOre, true)}
               </label>
             ))}
@@ -541,7 +541,7 @@ function NewPlanDialog({ onClose, onCreated }: { onClose: () => void; onCreated:
           </Field>
         </div>
         <label className="flex items-center gap-2 text-[13px]">
-          <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={chargeInterest} onChange={(e) => setChargeInterest(e.target.checked)} />
+          <input type="checkbox" className="size-4 accent-[var(--color-brand)]" checked={chargeInterest} onChange={(e) => setChargeInterest(e.target.checked)} />
           Dröjsmålsränta fortsätter att löpa under planen
         </label>
         <ErrorNote message={error} />

@@ -172,7 +172,7 @@ function NewContract() {
                       type="checkbox"
                       checked={on}
                       onChange={() => setSelected(on ? selected.filter((x) => x !== o.id) : [...selected, o.id])}
-                      className="size-4 accent-[var(--color-accent)]"
+                      className="size-4 accent-[var(--color-brand)]"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="text-[13px] font-medium">
@@ -212,11 +212,11 @@ function NewContract() {
               </Field>
               <div className="col-span-2 flex gap-4 text-[13px]">
                 <label className="flex items-center gap-2">
-                  <input type="radio" checked={!fixed} onChange={() => setFixed(false)} className="accent-[var(--color-accent)]" />
+                  <input type="radio" checked={!fixed} onChange={() => setFixed(false)} className="accent-[var(--color-brand)]" />
                   Tills vidare
                 </label>
                 <label className="flex items-center gap-2">
-                  <input type="radio" checked={fixed} onChange={() => setFixed(true)} className="accent-[var(--color-accent)]" />
+                  <input type="radio" checked={fixed} onChange={() => setFixed(true)} className="accent-[var(--color-brand)]" />
                   Tidsbestämt
                 </label>
               </div>
@@ -240,7 +240,7 @@ function NewContract() {
                 </Select>
               </Field>
               <label className="col-span-2 flex items-center gap-2 text-[13px]">
-                <input type="checkbox" checked={useIndex} onChange={(e) => setUseIndex(e.target.checked)} className="size-4 accent-[var(--color-accent)]" />
+                <input type="checkbox" checked={useIndex} onChange={(e) => setUseIndex(e.target.checked)} className="size-4 accent-[var(--color-brand)]" />
                 Indexklausul (KPI, bas oktober {Number(startDate.slice(0, 4)) - 1})
                 <span className="text-[12px] text-ink-3">Vanligt för lokaler</span>
               </label>
@@ -250,7 +250,7 @@ function NewContract() {
                     value={specialTerms}
                     onChange={(e) => setSpecialTerms(e.target.value)}
                     rows={3}
-                    className="w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-[13px] focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+                    className="w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-[13px] transition-colors hover:border-ink-3/60 focus:border-accent focus:outline-none focus:ring-[3px] focus:ring-accent/20"
                   />
                 </Field>
               </div>

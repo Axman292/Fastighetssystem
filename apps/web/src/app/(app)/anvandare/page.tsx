@@ -451,7 +451,7 @@ function SecuritySettings({ myMfa }: { myMfa: boolean }) {
     <Card className="max-w-2xl p-5">
       <form onSubmit={save} className="space-y-5">
         <label className="flex items-start gap-3">
-          <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-accent)]" checked={v.requireMfa} onChange={(e) => setV({ ...v, requireMfa: e.target.checked })} />
+          <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-brand)]" checked={v.requireMfa} onChange={(e) => setV({ ...v, requireMfa: e.target.checked })} />
           <span>
             <span className="block text-[13px] font-medium">Kräv tvåstegsverifiering för alla</span>
             <span className="block text-[12px] text-ink-3">

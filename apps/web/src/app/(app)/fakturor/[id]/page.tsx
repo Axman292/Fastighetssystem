@@ -592,11 +592,11 @@ function CreditDialog({ open, invoice, onClose, onDone }: { open: boolean; invoi
         <p className="text-ink-2">En kreditfaktura skapas och skickas till kunden. Originalet ändras aldrig. Belopp anges exklusive moms; momsen krediteras i samma proportion.</p>
         <div className="flex gap-4">
           <label className="flex items-center gap-2">
-            <input type="radio" checked={mode === 'all'} onChange={() => setMode('all')} className="accent-[var(--color-accent)]" />
+            <input type="radio" checked={mode === 'all'} onChange={() => setMode('all')} className="accent-[var(--color-brand)]" />
             Hela det som återstår ({fmtOre(invoice.totalOre - invoice.creditedOre, true)})
           </label>
           <label className="flex items-center gap-2">
-            <input type="radio" checked={mode === 'lines'} onChange={() => setMode('lines')} className="accent-[var(--color-accent)]" />
+            <input type="radio" checked={mode === 'lines'} onChange={() => setMode('lines')} className="accent-[var(--color-brand)]" />
             Välj rader och belopp
           </label>
         </div>
@@ -626,7 +626,7 @@ function CreditDialog({ open, invoice, onClose, onDone }: { open: boolean; invoi
         </Field>
         {fromContract && (
           <label className="flex items-start gap-2">
-            <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-accent)]" checked={rebill} onChange={(e) => setRebill(e.target.checked)} />
+            <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-brand)]" checked={rebill} onChange={(e) => setRebill(e.target.checked)} />
             <span>
               Avisera perioden på nytt i nästa körning
               <span className="block text-[12px] text-ink-3">Välj detta om hyran var fel och rätt belopp ska debiteras. Låt bli om hyran ska efterskänkas.</span>

@@ -102,6 +102,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--color-brand);
+}
+
 ::selection {
   background: color-mix(in srgb, var(--color-brand) 35%, transparent);
 }

@@ -132,7 +132,7 @@ function SettingsTab() {
   const dirty = JSON.stringify(s) !== JSON.stringify(saved);
   const fieldErr = (k: string) => err?.fields.find((f) => f.path === k)?.message;
   const area =
-    'w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-[13px] text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20';
+    'w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-[13px] text-ink transition-colors hover:border-ink-3/60 focus:border-accent focus:outline-none focus:ring-[3px] focus:ring-accent/20';
 
   return (
     <div className="space-y-6">

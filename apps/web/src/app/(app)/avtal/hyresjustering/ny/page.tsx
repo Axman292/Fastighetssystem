@@ -316,7 +316,7 @@ export default function NewRentAdjustmentPage() {
                       key="all"
                       type="checkbox"
                       aria-label="Välj alla"
-                      className="size-4 accent-[var(--color-accent)]"
+                      className="size-4 accent-[var(--color-brand)]"
                       checked={allChecked}
                       onChange={() => setExcluded(allChecked ? new Set(readyRows.map((r) => r.key)) : new Set())}
                     />,
@@ -338,7 +338,7 @@ export default function NewRentAdjustmentPage() {
                           <input
                             type="checkbox"
                             aria-label={`Välj ${r.objectNr ?? ''}`}
-                            className="size-4 accent-[var(--color-accent)]"
+                            className="size-4 accent-[var(--color-brand)]"
                             disabled={!ready}
                             checked={on}
                             onChange={() => toggle(r.key)}
@@ -460,7 +460,7 @@ function CheckList({
     <div className="max-h-40 space-y-1 overflow-y-auto rounded-md border border-line p-2">
       {allLabel && (
         <label className="flex items-center gap-2 text-[13px]">
-          <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={!selected.length} onChange={() => onChange([])} />
+          <input type="checkbox" className="size-4 accent-[var(--color-brand)]" checked={!selected.length} onChange={() => onChange([])} />
           {allLabel}
         </label>
       )}
@@ -468,7 +468,7 @@ function CheckList({
         <label key={key} className="flex items-center gap-2 text-[13px]">
           <input
             type="checkbox"
-            className="size-4 accent-[var(--color-accent)]"
+            className="size-4 accent-[var(--color-brand)]"
             checked={selected.includes(key)}
             onChange={(e) => onChange(e.target.checked ? [...selected, key] : selected.filter((x) => x !== key))}
           />
@@ -482,7 +482,7 @@ function CheckList({
 function Toggle({ checked, onChange, label, hint }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string }) {
   return (
     <label className="flex items-start gap-2 text-[13px]">
-      <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-accent)]" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-brand)]" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span>
         {label}
         {hint && <span className="block text-[12px] text-ink-3">{hint}</span>}

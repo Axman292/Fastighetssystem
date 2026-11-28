@@ -382,7 +382,7 @@ export function SupplierInvoiceForm({
                   </button>
                 </div>
                 <label className="col-span-12 flex items-center gap-2 text-[12px] text-ink-2">
-                  <input type="checkbox" className="size-3.5 accent-[var(--color-accent)]" checked={l.vatDeductible} onChange={(e) => setLine(i, { vatDeductible: e.target.checked })} />
+                  <input type="checkbox" className="size-3.5 accent-[var(--color-brand)]" checked={l.vatDeductible} onChange={(e) => setLine(i, { vatDeductible: e.target.checked })} />
                   Momsen är avdragsgill
                   {!l.vatDeductible && <span className="text-ink-3">– momsen räknas som kostnad{prop?.category === 'residential' ? ' (bostadsfastighet)' : ''}</span>}
                 </label>

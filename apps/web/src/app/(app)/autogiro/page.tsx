@@ -260,7 +260,7 @@ export default function AutogiroPage() {
                 Tom medgivandeblankett (PDF)
               </a>
               <label className="ml-auto flex items-center gap-2 text-[13px] text-ink-2">
-                <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
+                <input type="checkbox" className="size-4 accent-[var(--color-brand)]" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
                 Visa avslutade
               </label>
             </div>
@@ -478,7 +478,7 @@ function Settings({ settings, canWrite, onSaved }: { settings: NonNullable<Overv
         <Input value={form.bankgiro} disabled={!canWrite} onChange={(e) => setForm({ ...form, bankgiro: e.target.value })} />
       </Field>
       <label className="flex items-center gap-2 text-[13px]">
-        <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={form.enabled} disabled={!canWrite} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} />
+        <input type="checkbox" className="size-4 accent-[var(--color-brand)]" checked={form.enabled} disabled={!canWrite} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} />
         Använd autogiro för bolaget
       </label>
       <p className="text-[12.5px] text-ink-3">
