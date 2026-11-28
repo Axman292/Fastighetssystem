@@ -4,73 +4,88 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Designsystem: lugna gråskalor, en accentfärg, tät men luftig typografi.
- * Inspiration: Linear och Stripe. Alla färger som tokens så att mörkt läge
- * kan läggas till genom att bara byta värdena.
+ * TerraMetry designsystem.
+ * Lugn, arkitektonisk och nordisk: varma neutrala ytor, grafit och en sober
+ * skogsgrön som enda accent. Alla färger är tokens så att ljust och mörkt läge
+ * bara byter värden. Ny kod använder alltid tokens, aldrig hex eller text-white.
+ *
+ *   brand        Fyllning för primära knappar och varumärket (skogsgrön)
+ *   accent       Läsbar grön för länkar, aktiva lägen, fokus och markeringar
+ *   accent-soft  Svag grön bakgrund för aktiva rader och menyval
+ *   good/warn/bad  Status: grön, varm dämpad orange, dämpad röd
  */
 @theme {
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
 
-  --color-canvas: #f7f7f8;
+  --color-canvas: #f5f4f0;
   --color-surface: #ffffff;
-  --color-subtle: #f1f1f3;
-  --color-line: #e4e4e8;
-  --color-line-strong: #d0d0d6;
-  --color-ink: #18181b;
-  --color-ink-2: #52525b;
-  --color-ink-3: #8a8a93;
-  --color-accent: #4f46e5;
-  --color-accent-hover: #4338ca;
-  --color-accent-soft: #eef0ff;
-  --color-good: #15803d;
-  --color-good-soft: #ecfdf3;
-  --color-warn: #b45309;
-  --color-warn-soft: #fff7ed;
-  --color-bad: #b91c1c;
-  --color-bad-soft: #fef2f2;
-  --color-on-accent: #ffffff;
-  --color-backdrop: rgb(16 16 20 / 0.2);
-  /* Diagram: två serier som går att skilja åt även vid färgblindhet */
-  --color-chart-1: #257de0;
-  --color-chart-2: #f47230;
+  --color-subtle: #efeee9;
+  --color-line: #e4e2db;
+  --color-line-strong: #cfccc3;
+  --color-ink: #141816;
+  --color-ink-2: #4b544f;
+  --color-ink-3: #78807b;
+  --color-brand: #1f4d3a;
+  --color-brand-hover: #2e6b52;
+  --color-on-brand: #f6f5f1;
+  --color-accent: #1f5b43;
+  --color-accent-hover: #173f2f;
+  --color-accent-soft: #e5eee8;
+  --color-on-accent: #f6f5f1;
+  --color-nav: #efeee9;
+  --color-good: #2c7a4e;
+  --color-good-soft: #e6f2ea;
+  --color-warn: #9a5c12;
+  --color-warn-soft: #faf0e1;
+  --color-bad: #a8382d;
+  --color-bad-soft: #f9ebe8;
+  --color-backdrop: rgb(11 13 12 / 0.28);
+  /* Diagram: mörk grön mot ljus sand, går att skilja åt även vid färgblindhet */
+  --color-chart-1: #2e6b52;
+  --color-chart-2: #c49a5f;
 
   --radius-md: 6px;
   --radius-lg: 10px;
-  --shadow-card: 0 1px 2px rgb(16 16 20 / 0.04), 0 0 0 1px rgb(16 16 20 / 0.06);
-  --shadow-pop: 0 8px 24px rgb(16 16 20 / 0.12), 0 0 0 1px rgb(16 16 20 / 0.08);
+  --shadow-card: 0 1px 2px rgb(20 24 22 / 0.04), 0 0 0 1px rgb(20 24 22 / 0.07);
+  --shadow-pop: 0 10px 28px rgb(20 24 22 / 0.14), 0 0 0 1px rgb(20 24 22 / 0.08);
 }
 
 /*
- * Mörkt läge: samma tokens med mörka värden. Klassen .dark sätts på <html>
- * av skriptet i layout.tsx innan sidan ritas, så att den inte blinkar vit.
- * Bara på skärm: utskrifter av avier och fakturor är alltid ljusa.
+ * Mörkt läge (huvudinriktningen): nästan svart grafit, mörka paneler och grönt
+ * för det som är aktivt. Klassen .dark sätts på <html> av skriptet i layout.tsx
+ * innan sidan ritas. Bara på skärm: utskrifter av avier och fakturor är ljusa.
  */
 @media screen {
   html.dark {
     color-scheme: dark;
-    --color-canvas: #0e0e10;
-    --color-surface: #18181b;
-    --color-subtle: #222226;
-    --color-line: #2a2a2f;
-    --color-line-strong: #3b3b42;
-    --color-ink: #ededf0;
-    --color-ink-2: #a9a9b3;
-    --color-ink-3: #75757f;
-    --color-accent: #6d6cf2;
-    --color-accent-hover: #8584f6;
-    --color-accent-soft: #24234a;
-    --color-good: #4ade80;
-    --color-good-soft: #0f2a1a;
-    --color-warn: #fbbf24;
-    --color-warn-soft: #2d2110;
-    --color-bad: #f87171;
-    --color-bad-soft: #321718;
-    --color-backdrop: rgb(0 0 0 / 0.6);
-    --color-chart-1: #338ced;
-    --color-chart-2: #e76624;
-    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 0 0 1px rgb(255 255 255 / 0.07);
-    --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.1);
+    --color-canvas: #0b0d0c;
+    --color-surface: #121615;
+    --color-subtle: #1a1f1d;
+    --color-line: #222927;
+    --color-line-strong: #323b37;
+    --color-ink: #f3f1ec;
+    --color-ink-2: #bcc2bd;
+    --color-ink-3: #9aa19c;
+    --color-brand: #2e6b52;
+    --color-brand-hover: #367c5f;
+    --color-on-brand: #f3f1ec;
+    --color-accent: #8fbfa5;
+    --color-accent-hover: #acd2bd;
+    --color-accent-soft: #15261e;
+    --color-on-accent: #f3f1ec;
+    --color-nav: #0e1110;
+    --color-good: #74c08f;
+    --color-good-soft: #12251a;
+    --color-warn: #d9a75e;
+    --color-warn-soft: #2a2115;
+    --color-bad: #e2867a;
+    --color-bad-soft: #2c1815;
+    --color-backdrop: rgb(0 0 0 / 0.62);
+    --color-chart-1: #4f9c78;
+    --color-chart-2: #d6b582;
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), 0 0 0 1px rgb(243 241 236 / 0.065);
+    --shadow-pop: 0 14px 36px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(243 241 236 / 0.1);
   }
 }
 
@@ -85,6 +100,10 @@ body {
   font-family: var(--font-sans);
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-brand) 35%, transparent);
 }
 
 .tabular {

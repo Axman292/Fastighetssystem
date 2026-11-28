@@ -32,7 +32,7 @@ export function Button({
       className={cx(
         'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50',
         size === 'sm' ? 'h-7 px-2.5 text-[13px]' : 'h-8 px-3 text-[13px]',
-        variant === 'primary' && 'bg-accent text-on-accent hover:bg-accent-hover',
+        variant === 'primary' && 'bg-brand text-on-brand shadow-[inset_0_1px_0_rgb(255_255_255/0.08)] hover:bg-brand-hover',
         variant === 'secondary' && 'bg-surface text-ink shadow-card hover:bg-subtle',
         variant === 'ghost' && 'text-ink-2 hover:bg-subtle hover:text-ink',
         variant === 'danger' && 'bg-surface text-bad shadow-card hover:bg-bad-soft',
@@ -80,12 +80,13 @@ export function Card({ children, className }: { children: ReactNode; className?:
   return <div className={cx('rounded-lg bg-surface shadow-card', className)}>{children}</div>;
 }
 
-export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
+export function PageHeader({ title, description, actions, eyebrow }: { title: string; description?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode }) {
   return (
-    <div className="mb-6 flex items-end justify-between gap-4">
-      <div>
-        <h1 className="text-[20px] font-semibold tracking-[-0.01em]">{title}</h1>
-        {description && <p className="mt-1 text-[13px] text-ink-2">{description}</p>}
+    <div className="mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <div className="min-w-0">
+        {eyebrow && <div className="mb-1.5 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-accent">{eyebrow}</div>}
+        <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.015em] text-ink">{title}</h1>
+        {description && <p className="mt-1.5 max-w-[70ch] text-[13.5px] leading-relaxed text-ink-2">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 gap-2">{actions}</div>}
     </div>
@@ -321,12 +322,29 @@ export function formatDateTime(iso: string) {
   return new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(iso));
 }
 
-export function Logo() {
+/**
+ * TerraMetrys märke: konturlinjer över en horisont, som på en karta.
+ * Skogsgrön ruta med varm ljus linje, samma i ljust och mörkt läge.
+ */
+export function Logo({ size = 26 }: { size?: number }) {
   return (
-    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden>
-      <rect width="24" height="24" rx="6" fill="var(--color-accent)" />
-      <path d="M6 17V10l6-4 6 4v7h-4v-4h-4v4z" fill="white" />
+    <svg width={size} height={size} viewBox="0 0 26 26" aria-hidden className="shrink-0">
+      <rect width="26" height="26" rx="7" fill="var(--color-brand)" />
+      <g fill="none" stroke="var(--color-on-brand)" strokeLinecap="round" strokeWidth="1.6">
+        <path d="M6 18.5h14" />
+        <path d="M7.5 15.5c1.6-3.6 3.4-5.6 5.5-5.6s3.9 2 5.5 5.6" opacity="0.95" />
+        <path d="M10.5 15.5c.8-1.6 1.6-2.4 2.5-2.4s1.7.8 2.5 2.4" opacity="0.6" />
+      </g>
     </svg>
+  );
+}
+
+/** TerraMetrys ordmärke. */
+export function Wordmark({ className }: { className?: string }) {
+  return (
+    <span className={cx('text-[15px] font-semibold tracking-[-0.015em] text-ink', className)}>
+      Terra<span className="font-normal text-ink-2">Metry</span>
+    </span>
   );
 }
 
@@ -354,10 +372,10 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { key:
 
 export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
   return (
-    <Card className="px-4 py-3.5">
-      <div className="text-[12px] text-ink-3">{label}</div>
-      <div className="mt-1 text-[20px] font-semibold tabular tracking-[-0.01em]">{value}</div>
-      {sub && <div className="mt-0.5 text-[12px] text-ink-3">{sub}</div>}
+    <Card className="px-5 py-4">
+      <div className="text-[12px] font-medium text-ink-3">{label}</div>
+      <div className="mt-1.5 text-[22px] font-semibold leading-none tabular tracking-[-0.02em]">{value}</div>
+      {sub && <div className="mt-1.5 text-[12px] text-ink-3">{sub}</div>}
     </Card>
   );
 }
