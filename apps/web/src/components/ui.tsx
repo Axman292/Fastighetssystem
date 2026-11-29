@@ -7,6 +7,7 @@ import {
   ReactElement,
   ReactNode,
   SelectHTMLAttributes,
+  cloneElement,
   isValidElement,
   useEffect,
   useLayoutEffect,
@@ -207,6 +208,8 @@ export function Table({
   foot,
   sortable = true,
   sortKey,
+  pageSize,
+  scrollX = false,
 }: {
   head: ReactNode[];
   children: ReactNode;
@@ -217,6 +220,10 @@ export function Table({
   sortable?: boolean;
   /** Egen nyckel för att spara sorteringen. Standard är sidan och rubrikerna. */
   sortKey?: string;
+  /** Visa raderna sida för sida. Sorteringen gäller alltid alla rader. */
+  pageSize?: number;
+  /** Rulla i sidled när kolumnerna inte får plats (rubrikraden slutar då vara klibbig). */
+  scrollX?: boolean;
 }) {
   const items = Children.toArray(children).filter(isValidElement) as ReactElement[];
   const labels = head.map(headText);
@@ -230,6 +237,7 @@ export function Table({
   const [order, setOrder] = useState<string[] | null>(null);
   const [rowsMatch, setRowsMatch] = useState(true);
   const tbodyRef = useRef<HTMLTableSectionElement>(null);
+  const [page, setPage] = useState(0);
 
   let shown = items;
   if (active && order) {
@@ -246,13 +254,27 @@ export function Table({
     for (const el of items) if (!seen.has(String(el.key))) shown.push(el);
   }
 
+  // Sidindelning: utan sortering ritas bara sidans rader. Med sortering ritas alla
+  // (övriga dolda) så att sorteringen kan läsa cellerna och gälla hela listan.
+  const pages = pageSize ? Math.max(1, Math.ceil(items.length / pageSize)) : 1;
+  useEffect(() => setPage(0), [items.length, pageSize, active?.col, active?.dir]);
+  const current = Math.min(page, pages - 1);
+  const start = pageSize ? current * pageSize : 0;
+  const end = pageSize ? start + pageSize : items.length;
+  const rendered =
+    pages <= 1
+      ? shown
+      : active
+        ? shown.map((el, i) => (i >= start && i < end ? el : cloneElement(el as ReactElement<{ hidden?: boolean }>, { hidden: true })))
+        : shown.slice(start, end);
+
   // Läser de visade cellerna efter varje rendering och ordnar raderna. Körs innan
   // skärmen ritas, så ingen hoppande lista syns. Ordningen är entydig (lika värden
   // behåller ursprunglig ordning) och blir därför stabil efter en omgång.
   useLayoutEffect(() => {
     const tbody = tbodyRef.current;
     if (!tbody) return;
-    const match = tbody.rows.length === shown.length;
+    const match = tbody.rows.length === rendered.length;
     if (match !== rowsMatch) setRowsMatch(match);
     if (!active || !match) {
       if (order) setOrder(null);
@@ -274,6 +296,7 @@ export function Table({
   return (
     // overflow-clip i stället för hidden: rundade hörn utan att stoppa den klibbiga rubrikraden.
     <Card className="overflow-clip">
+      <div className={scrollX ? 'overflow-x-auto' : undefined}>
       <table className="w-full text-left text-[13px]">
         <thead className="sticky top-0 z-10">
           <tr className="bg-subtle shadow-[inset_0_-1px_0_var(--color-line)]">
@@ -297,11 +320,30 @@ export function Table({
           </tr>
         </thead>
         <tbody ref={tbodyRef} className="divide-y divide-line [&>tr]:transition-colors [&>tr:hover]:bg-subtle/45">
-          {shown}
+          {rendered}
         </tbody>
         {foot && <tfoot className="border-t border-line">{foot}</tfoot>}
       </table>
+      </div>
       {items.length === 0 && empty && <EmptyState>{empty}</EmptyState>}
+      {pages > 1 && (
+        <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-2.5 text-[12.5px] text-ink-3">
+          <span className="tabular">
+            Visar {start + 1}–{Math.min(end, items.length)} av {items.length}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <Button size="sm" variant="ghost" disabled={current === 0} onClick={() => setPage(current - 1)}>
+              ← Föregående
+            </Button>
+            <span className="tabular px-1">
+              Sida {current + 1} av {pages}
+            </span>
+            <Button size="sm" variant="ghost" disabled={current >= pages - 1} onClick={() => setPage(current + 1)}>
+              Nästa →
+            </Button>
+          </div>
+        </div>
+      )}
     </Card>
   );
 }
