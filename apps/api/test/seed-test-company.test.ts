@@ -24,7 +24,7 @@ describe('påhittade bolagsuppgifter i testmiljön', () => {
   it('fyller bara i tomma fält och skriver aldrig över', async () => {
     const c = new Client({ connectionString: url });
     await c.connect();
-    await c.query(`update company set plusgiro = '12345-6', city = 'Lund' where name = 'Hardebergabanan AB'`);
+    await c.query(`update company set plusgiro = '12345-6', city = 'Lund' where name = 'Fastighets AB Hardebergabanan'`);
     await c.end();
 
     const { seedTestCompanyData } = await import('../src/scripts/seed-test-company');
@@ -37,7 +37,7 @@ describe('påhittade bolagsuppgifter i testmiljön', () => {
       expect(r.address_line).toBeTruthy();
       expect(r.invoice_email).toMatch(/@example\.se$/);
     }
-    const hbb = rows.find((r) => r.name === 'Hardebergabanan AB')!;
+    const hbb = rows.find((r) => r.name === 'Fastighets AB Hardebergabanan')!;
     expect(hbb.bankgiro).toBeNull();
     expect(hbb.plusgiro).toBe('12345-6');
     expect(hbb.city).toBe('Lund');

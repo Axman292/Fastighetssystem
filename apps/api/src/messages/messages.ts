@@ -5,6 +5,7 @@ import { allowlistBlock, deliverEmail, deliveryMode } from '../billing/delivery'
 import { CONTRACT_TYPES } from '../contracts/contract.schemas';
 import { OBJECT_TYPES } from '../properties/property.schemas';
 import { deliverSms, normalizePhone, smsAllowlistBlock, smsMode, smsParts, smsSender } from './sms';
+import { today as swedishToday } from '../common/money';
 
 // -------------------------------------------------------------------- urval
 
@@ -266,7 +267,7 @@ export function valuesFor(t: Tenant, companyName: string): Record<string, string
     lägenhet: t.apartments.join(', '),
     avtal: t.contracts.join(', '),
     bolag: companyName,
-    datum: new Date().toISOString().slice(0, 10),
+    datum: swedishToday(),
   };
 }
 

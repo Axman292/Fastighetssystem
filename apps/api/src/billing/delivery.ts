@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import nodemailer, { Transporter } from 'nodemailer';
+import nodemailer, { type SendMailOptions, type Transporter } from 'nodemailer';
 import type { PoolClient } from 'pg';
 import { autogiroState, renderInvoicePdf } from './invoice-pdf';
 import { InvoiceDetail, loadInvoice } from './invoice-store';
@@ -78,7 +78,7 @@ export function allowlistBlock(to: string): string | null {
   return ok ? null : `Inte skickat: testmiljön skickar bara till tillåtna testadresser och ${to} finns inte bland dem.`;
 }
 
-function toNodemailer(m: OutgoingMail, from: string): nodemailer.SendMailOptions {
+function toNodemailer(m: OutgoingMail, from: string): SendMailOptions {
   return {
     from: `"${m.fromName.replace(/"/g, '')}" <${from}>`,
     replyTo: m.replyTo ?? undefined,

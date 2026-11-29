@@ -13,6 +13,9 @@ services:
     startCommand: bash deploy/start.sh
     healthCheckPath: /login
     envVars:
+      # Svensk tid för loggar och schemalagda jobb (datum räknas ändå alltid i svensk tid i koden).
+      - key: TZ
+        value: Europe/Stockholm
       - key: NODE_VERSION
         value: "22"
       - key: COOKIE_SECURE

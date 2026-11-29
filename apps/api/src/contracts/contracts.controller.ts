@@ -47,6 +47,7 @@ import { extendedEndDate, noticeDeadline, terminationEndDate } from './contract-
 import { applyIndexation, previewIndexation } from './indexation';
 import { attentionItems } from './attention';
 import { renderContractPdf } from './contract-pdf';
+import { guardPersonalId } from '../common/personal-id';
 
 type ContractRow = typeof contract.$inferSelect;
 
@@ -203,7 +204,7 @@ export class ContractsController {
         ...k,
         companyName: company?.name as string,
         company,
-        customer,
+        customer: guardPersonalId(ctx, k.companyId, customer),
         objects,
         lines,
         indexClause: indexClause ?? null,

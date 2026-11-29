@@ -24,6 +24,7 @@ import { normalizePersonalId } from '../customers/customers.controller';
 import { AutogiroFileError, parseAutogiroFile } from './autogiro-format';
 import { cancelMandate, createMandateFile, createPaymentFile, importIncoming, loadSettings, planPayments } from './autogiro-store';
 import { renderMandateForm } from './mandate-pdf';
+import { guardHolderId, guardPersonalId } from '../common/personal-id';
 
 const settingsSchema = z.object({
   enabled: z.boolean(),
@@ -93,7 +94,7 @@ export function splitClearing(clearing: string, account: string): { clearingNr: 
 }
 
 const MANDATE_SQL = `
-  select m.id, m.customer_id as "customerId", c.name as "customerName", c.customer_nr as "customerNr", m.payer_nr as "payerNr",
+  select m.id, m.company_id as "companyId", m.customer_id as "customerId", c.name as "customerName", c.customer_nr as "customerNr", m.payer_nr as "payerNr",
          m.clearing_nr as "clearingNr", m.account_nr as "accountNr", m.holder_id as "holderId", m.holder_name as "holderName",
          m.source, m.status, m.response, m.signed_date::text as "signedDate", m.info_code as "infoCode", m.comment_code as "commentCode",
          m.bgc_message as "bgcMessage", m.activated_date::text as "activatedDate", m.cancelled_date::text as "cancelledDate", m.note,
@@ -172,7 +173,7 @@ export class AutogiroController {
            order by (m.status in ('rejected','cancelled')), c.name, m.created_at desc limit 2000`,
           [customerId || null],
         )
-      ).rows,
+      ).rows.map((m) => ({ ...m, holderId: guardHolderId(ctx, m.companyId, m.holderId) })),
     );
   }
 
@@ -256,7 +257,7 @@ export class AutogiroController {
       const customer = customerId
         ? (
             await client.query(
-              `select company_id, name, customer_nr as "customerNr", national_id as "nationalId", address_line as "addressLine",
+              `select company_id, kind, name, customer_nr as "customerNr", national_id as "nationalId", address_line as "addressLine",
                       postal_code as "postalCode", city from customer where id = $1`,
               [customerId],
             )
@@ -270,7 +271,7 @@ export class AutogiroController {
           [customer?.company_id ?? companyId],
         )
       ).rows[0];
-      return { company, customer };
+      return { company, customer: customer ? guardPersonalId(ctx, customer.company_id, customer) : null };
     });
     const buf = await renderMandateForm(data);
     res.setHeader('Content-Type', 'application/pdf');

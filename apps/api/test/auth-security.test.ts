@@ -98,6 +98,44 @@ describe('inbjudan och nytt lösenord', () => {
   });
 });
 
+describe('länk för nytt lösenord visas inte för avsändaren', () => {
+  it('bolagsadministratör får ingen länk och kan inte återställa konton med större behörighet', async () => {
+    const admin = await login(app);
+    const a = await companyId(admin);
+    const b = await companyId(admin, 'Fastighet AB Hemporten K');
+    await admin.post('/auth/switch-company').send({ companyId: a }).expect(200);
+    await admin
+      .post('/users')
+      .send({ name: 'Bo Bolagsadmin', email: 'bo@example.se', roleKey: 'group_admin', password: 'Bo-har-ett-langt-losen-1' })
+      .expect(201);
+    const both = await admin
+      .post('/users')
+      .send({ name: 'Cia Två Bolag', email: 'cia@example.se', roleKey: 'reader', password: 'Cia-har-ett-langt-losen-2' })
+      .expect(201);
+    await admin.post('/auth/switch-company').send({ companyId: b }).expect(200);
+    await admin.post(`/users/${both.body.id}/membership`).send({ roleKey: 'finance' }).expect(200);
+
+    const bo = await login(app, 'bo@example.se', 'Bo-har-ett-langt-losen-1');
+    await bo.post('/auth/switch-company').send({ companyId: a }).expect(200);
+    const invited = await bo.post('/users').send({ name: 'Dan Ny', email: 'dan@example.se', roleKey: 'reader' }).expect(201);
+    expect(invited.body.invite.link).toBeNull();
+    expect(JSON.stringify(invited.body)).not.toContain('token=');
+    // Mejlet med länken finns i utkorgen (testläge)
+    expect(linkFromOutbox('inbjudan-')).toBeTruthy();
+    const resent = await bo.post(`/users/${invited.body.id}/invite`).expect(200);
+    expect(resent.body.link).toBeNull();
+
+    const adminId = (await db.query(`select id from app_user where email = $1`, [ADMIN_EMAIL])).rows[0].id;
+    await bo.post(`/users/${adminId}/invite`).expect(403);
+    await bo.post(`/users/${both.body.id}/invite`).expect(403);
+
+    // Koncernadministratören ser länken när e-posten inte gick att skicka (testläge)
+    await admin.post('/auth/switch-company').send({ companyId: a }).expect(200);
+    const own = await admin.post(`/users/${both.body.id}/invite`).expect(200);
+    expect(own.body.link).toContain('/nytt-losenord?token=');
+  });
+});
+
 describe('kontospärr', () => {
   it('spärrar kontot efter fem fel och administratören kan häva spärren', async () => {
     for (let i = 0; i < 5; i++) {

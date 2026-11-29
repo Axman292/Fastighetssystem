@@ -16,7 +16,9 @@ import { z } from 'zod';
 import { luhnValid, normalizeOrgNr, parse, text } from '../common/validation';
 import { withContext } from '../db/db';
 import { customer, customerContact } from '../db/schema';
-import { Ctx, dbContext, RequestContext, requireCompany } from '../auth/request-context';
+import { Ctx, dbContext, readableCompanyIds, RequestContext, requireCompany } from '../auth/request-context';
+import { canSeePersonalIdEverywhere, guardPersonalId } from '../common/personal-id';
+import { currentYear } from '../common/money';
 
 /** Personnummer till ÅÅÅÅMMDD-NNNN. Tio siffror tolkas som under 100 år om inte "+" används. */
 export function normalizePersonalId(input: string): string | null {
@@ -26,7 +28,7 @@ export function normalizePersonalId(input: string): string | null {
   if (digits.length === 12) full = digits;
   else if (digits.length === 10) {
     const yy = Number(digits.slice(0, 2));
-    const now = new Date().getFullYear();
+    const now = currentYear();
     let century = Math.floor(now / 100) * 100;
     if (century + yy > now) century -= 100;
     if (plus) century -= 100;
@@ -97,7 +99,7 @@ const LIST_SQL = `
   join company co on co.id = c.company_id
   left join contract k on k.customer_id = c.id
   left join contract_line l on l.contract_id = k.id and l.valid_from <= current_date and (l.valid_to is null or l.valid_to >= current_date)
-  where ($1::text is null or c.name ilike '%' || $1 || '%' or c.national_id like '%' || $1 || '%' or c.customer_nr::text = $1
+  where ($1::text is null or c.name ilike '%' || $1 || '%' or ($2 and c.national_id like '%' || $1 || '%') or c.customer_nr::text = $1
          or c.email ilike '%' || $1 || '%')
   group by c.id, co.name
   order by c.name`;
@@ -106,7 +108,11 @@ const LIST_SQL = `
 export class CustomersController {
   @Get()
   list(@Ctx() ctx: RequestContext, @Query('q') q?: string) {
-    return withContext(dbContext(ctx), async (_db, client) => (await client.query(LIST_SQL, [q?.trim() || null])).rows);
+    // Sökning på personnummer bara för den som får se dem i alla bolag som visas
+    const searchIds = canSeePersonalIdEverywhere(ctx, readableCompanyIds(ctx));
+    return withContext(dbContext(ctx), async (_db, client) =>
+      (await client.query(LIST_SQL, [q?.trim() || null, searchIds])).rows.map((r) => guardPersonalId(ctx, r.companyId, r)),
+    );
   }
 
   @Post()
@@ -152,7 +158,7 @@ export class CustomersController {
         )
       ).rows;
       const companyName = (await client.query('select name from company where id = $1', [c.companyId])).rows[0]?.name;
-      return { ...c, companyName, contacts, contracts };
+      return { ...guardPersonalId(ctx, c.companyId, c), companyName, contacts, contracts };
     });
   }
 

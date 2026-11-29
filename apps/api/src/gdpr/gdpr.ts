@@ -2,6 +2,7 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { kr } from '../billing/invoice-pdf';
 import { deleteRegistrations } from '../vacancies/vacancies';
+import { today as swedishToday } from '../common/money';
 
 /**
  * GDPR-gallring av tidigare hyresgäster.
@@ -73,7 +74,7 @@ export async function saveSettings(client: PoolClient, companyId: string, s: z.i
 // ---------------------------------------------------------------------
 
 export function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return swedishToday();
 }
 
 export function addMonths(iso: string, months: number): string {

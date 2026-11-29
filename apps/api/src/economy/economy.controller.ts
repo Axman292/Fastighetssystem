@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseIntPipe, ParseUUIDPipe, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
-import { kronor } from '../common/money';
+import { currentYear, kronor } from '../common/money';
 import { parse } from '../common/validation';
 import { withContext } from '../db/db';
 import { Ctx, dbContext, RequestContext, requireCompany } from '../auth/request-context';
@@ -8,7 +8,7 @@ import { computeEconomy, Period, periodDays, PropertyEconomy, STATEMENT_GROUPS, 
 import { REPORT_GROUP_LABEL, reportGroupOf } from './report-groups';
 
 function readPeriod(from?: string, to?: string): Period {
-  const year = new Date().getFullYear();
+  const year = currentYear();
   const p = { from: from || `${year}-01-01`, to: to || `${year}-12-31` };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(p.from) || !/^\d{4}-\d{2}-\d{2}$/.test(p.to) || Number.isNaN(Date.parse(p.from)) || Number.isNaN(Date.parse(p.to))) {
     throw new BadRequestException('Ange perioden som ÅÅÅÅ-MM-DD');
