@@ -32,8 +32,8 @@ export function Button({
       className={cx(
         'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50',
         size === 'sm' ? 'h-7 px-2.5 text-[13px]' : 'h-8 px-3 text-[13px]',
-        variant === 'primary' && 'bg-accent text-on-accent hover:bg-accent-hover',
-        variant === 'secondary' && 'bg-surface text-ink shadow-card hover:bg-subtle',
+        variant === 'primary' && 'bg-brand text-on-brand shadow-[inset_0_1px_0_rgb(255_255_255/0.08)] hover:bg-brand-hover',
+        variant === 'secondary' && 'bg-surface text-ink shadow-card hover:bg-subtle hover:shadow-[0_0_0_1px_var(--color-line-strong)]',
         variant === 'ghost' && 'text-ink-2 hover:bg-subtle hover:text-ink',
         variant === 'danger' && 'bg-surface text-bad shadow-card hover:bg-bad-soft',
         className,
@@ -42,16 +42,23 @@ export function Button({
   );
 }
 
+const inputBase =
+  'h-8 w-full rounded-md border border-line-strong bg-surface px-2.5 text-[13px] text-ink shadow-[0_1px_0_rgb(0_0_0/0.02)] transition-colors placeholder:text-ink-3 hover:border-ink-3/60 focus:border-accent focus:outline-none focus:ring-[3px] focus:ring-accent/20 disabled:cursor-not-allowed disabled:bg-subtle disabled:text-ink-3 read-only:bg-subtle/50';
+
+/** Textfält. Sökfält (type="search" eller platshållare som börjar med "Sök") får ett förstoringsglas. */
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
-  return (
-    <input
-      {...props}
-      className={cx(
-        'h-8 w-full rounded-md border border-line-strong bg-surface px-2.5 text-[13px] text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20',
-        className,
-      )}
-    />
-  );
+  const search = props.type === 'search' || (typeof props.placeholder === 'string' && /^Sök\b/.test(props.placeholder));
+  if (search) {
+    return (
+      <div className={cx('relative w-full', className)}>
+        <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3">
+          <path d="M9 15A6 6 0 1 0 9 3a6 6 0 0 0 0 12zM17 17l-3.8-3.8" />
+        </svg>
+        <input {...props} className={cx(inputBase, 'pl-8')} />
+      </div>
+    );
+  }
+  return <input {...props} className={cx(inputBase, className)} />;
 }
 
 export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
@@ -59,7 +66,7 @@ export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectE
     <select
       {...props}
       className={cx(
-        'h-8 w-full rounded-md border border-line-strong bg-surface px-2 text-[13px] text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20',
+        'h-8 w-full cursor-pointer rounded-md border border-line-strong bg-surface px-2 text-[13px] text-ink transition-colors hover:border-ink-3/60 focus:border-accent focus:outline-none focus:ring-[3px] focus:ring-accent/20 disabled:cursor-not-allowed disabled:bg-subtle disabled:text-ink-3',
         className,
       )}
     />
@@ -68,10 +75,19 @@ export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectE
 
 export function Field({ label, error, hint, children }: { label: string; error?: string; hint?: string; children: ReactNode }) {
   return (
-    <label className="block space-y-1">
-      <span className="text-[12px] font-medium text-ink-2">{label}</span>
+    <label className="block space-y-1.5">
+      <span className="block text-[12.5px] font-medium text-ink-2">{label}</span>
       {children}
-      {error ? <span className="block text-[12px] text-bad">{error}</span> : hint ? <span className="block text-[12px] text-ink-3">{hint}</span> : null}
+      {error ? (
+        <span className="flex items-start gap-1.5 text-[12px] leading-snug text-bad" role="alert">
+          <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden className="mt-px shrink-0">
+            <path d="M10 17.5a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM10 6.5v4.5M10 13.8v.1" />
+          </svg>
+          {error}
+        </span>
+      ) : hint ? (
+        <span className="block text-[12px] leading-snug text-ink-3">{hint}</span>
+      ) : null}
     </label>
   );
 }
@@ -80,30 +96,33 @@ export function Card({ children, className }: { children: ReactNode; className?:
   return <div className={cx('rounded-lg bg-surface shadow-card', className)}>{children}</div>;
 }
 
-export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
+export function PageHeader({ title, description, actions, eyebrow }: { title: string; description?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode }) {
   return (
-    <div className="mb-6 flex items-end justify-between gap-4">
-      <div>
-        <h1 className="text-[20px] font-semibold tracking-[-0.01em]">{title}</h1>
-        {description && <p className="mt-1 text-[13px] text-ink-2">{description}</p>}
+    <div className="mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <div className="min-w-0">
+        {eyebrow && <div className="mb-1.5 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-accent">{eyebrow}</div>}
+        <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.015em] text-ink">{title}</h1>
+        {description && <p className="mt-1.5 max-w-[70ch] text-[13.5px] leading-relaxed text-ink-2">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 gap-2">{actions}</div>}
     </div>
   );
 }
 
+/** Statusmärke. Färgade märken får en liten prick så att status syns även utan färgseende. */
 export function Badge({ tone = 'neutral', children }: { tone?: 'neutral' | 'good' | 'warn' | 'bad' | 'accent'; children: ReactNode }) {
   return (
     <span
       className={cx(
-        'inline-flex h-5 items-center whitespace-nowrap rounded px-1.5 text-[11.5px] font-medium',
-        tone === 'neutral' && 'bg-subtle text-ink-2',
+        'inline-flex h-[22px] items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-[11.5px] font-medium leading-none',
+        tone === 'neutral' && 'bg-subtle text-ink-2 ring-1 ring-inset ring-line',
         tone === 'good' && 'bg-good-soft text-good',
         tone === 'warn' && 'bg-warn-soft text-warn',
         tone === 'bad' && 'bg-bad-soft text-bad',
         tone === 'accent' && 'bg-accent-soft text-accent',
       )}
     >
+      {tone !== 'neutral' && <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden />}
       {children}
     </span>
   );
@@ -253,17 +272,18 @@ export function Table({
 
   const canSort = sortable && rowsMatch && items.length > 1;
   return (
-    <Card className="overflow-hidden">
+    // overflow-clip i stället för hidden: rundade hörn utan att stoppa den klibbiga rubrikraden.
+    <Card className="overflow-clip">
       <table className="w-full text-left text-[13px]">
-        <thead>
-          <tr className="border-b border-line bg-subtle/60">
+        <thead className="sticky top-0 z-10">
+          <tr className="bg-subtle shadow-[inset_0_-1px_0_var(--color-line)]">
             {head.map((h, i) => {
               const label = labels[i].trim();
               const dir = active?.col === i ? active.dir : null;
               return (
                 <th
                   key={i}
-                  className="h-8 px-4 text-[12px] font-medium text-ink-3"
+                  className="h-9 whitespace-nowrap px-4 text-[12px] font-medium text-ink-3 first:pl-5 last:pr-5"
                   aria-sort={dir ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}
                 >
                   {canSort && label ? (
@@ -276,19 +296,44 @@ export function Table({
             })}
           </tr>
         </thead>
-        <tbody ref={tbodyRef} className="divide-y divide-line">
+        <tbody ref={tbodyRef} className="divide-y divide-line [&>tr]:transition-colors [&>tr:hover]:bg-subtle/45">
           {shown}
         </tbody>
         {foot && <tfoot className="border-t border-line">{foot}</tfoot>}
       </table>
-      {items.length === 0 && empty && <div className="px-4 py-10 text-center text-[13px] text-ink-3">{empty}</div>}
+      {items.length === 0 && empty && <EmptyState>{empty}</EmptyState>}
     </Card>
   );
 }
 
+/** Tomt läge i listor och kort: lugn ikon och en rad text. */
+export function EmptyState({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-2.5 px-4 py-12 text-center text-[13px] text-ink-3">
+      <span className="flex size-9 items-center justify-center rounded-full bg-subtle text-ink-3" aria-hidden>
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 11.5 5.5 5h9l2.5 6.5V16H3zM3 11.5h4.5l1 2h3l1-2H17" />
+        </svg>
+      </span>
+      <div className="max-w-[46ch]">{children}</div>
+    </div>
+  );
+}
+
+/** Korta värden (datum, belopp, perioder, nummer) bryts aldrig över två rader. */
+function isShortText(c: ReactNode): boolean {
+  if (typeof c === 'number') return true;
+  if (typeof c === 'string') return c.length <= 24;
+  if (Array.isArray(c)) return c.every((x) => typeof x === 'string' || typeof x === 'number') && c.join('').length <= 24;
+  return false;
+}
+
 export function Td({ children, className, sortValue }: { children?: ReactNode; className?: string; sortValue?: string | number | null }) {
   return (
-    <td className={cx('h-10 px-4', className)} data-sort={sortValue === undefined ? undefined : String(sortValue ?? '')}>
+    <td
+      className={cx('h-11 px-4 first:pl-5 last:pr-5', isShortText(children) && 'whitespace-nowrap', className)}
+      data-sort={sortValue === undefined ? undefined : String(sortValue ?? '')}
+    >
       {children}
     </td>
   );
@@ -304,9 +349,22 @@ export function Dialog({ open, onClose, title, children, wide }: { open: boolean
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-backdrop p-4 pt-[8vh]" onMouseDown={onClose}>
-      <div role="dialog" aria-label={title} className={cx('w-full rounded-lg bg-surface shadow-pop', wide ? 'max-w-2xl' : 'max-w-md')} onMouseDown={(e) => e.stopPropagation()}>
-        <div className="border-b border-line px-5 py-3.5 text-[14px] font-semibold">{title}</div>
-        <div className="p-5">{children}</div>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className={cx('w-full rounded-xl bg-surface shadow-pop', wide ? 'max-w-2xl' : 'max-w-md')}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between gap-3 border-b border-line py-3.5 pl-6 pr-3">
+          <div className="text-[15px] font-semibold tracking-[-0.01em]">{title}</div>
+          <button type="button" onClick={onClose} title="Stäng" className="rounded-md p-1.5 text-ink-3 hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
+            <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden>
+              <path d="M5 5l10 10M15 5 5 15" />
+            </svg>
+          </button>
+        </div>
+        <div className="px-6 py-5">{children}</div>
       </div>
     </div>
   );
@@ -314,25 +372,49 @@ export function Dialog({ open, onClose, title, children, wide }: { open: boolean
 
 export function ErrorNote({ message }: { message?: string | null }) {
   if (!message) return null;
-  return <div className="rounded-md bg-bad-soft px-3 py-2 text-[13px] text-bad">{message}</div>;
+  return (
+    <div className="flex items-start gap-2 rounded-md bg-bad-soft px-3 py-2.5 text-[13px] text-bad ring-1 ring-inset ring-bad/20" role="alert">
+      <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden className="mt-px shrink-0">
+        <path d="M10 17.5a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM10 6.5v4.5M10 13.8v.1" />
+      </svg>
+      <span>{message}</span>
+    </div>
+  );
 }
 
 export function formatDateTime(iso: string) {
   return new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(iso));
 }
 
-export function Logo() {
+/**
+ * TerraMetrys märke: konturlinjer över en horisont, som på en karta.
+ * Skogsgrön ruta med varm ljus linje, samma i ljust och mörkt läge.
+ */
+export function Logo({ size = 26 }: { size?: number }) {
   return (
-    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden>
-      <rect width="24" height="24" rx="6" fill="var(--color-accent)" />
-      <path d="M6 17V10l6-4 6 4v7h-4v-4h-4v4z" fill="white" />
+    <svg width={size} height={size} viewBox="0 0 26 26" aria-hidden className="shrink-0">
+      <rect width="26" height="26" rx="7" fill="var(--color-brand)" />
+      <g fill="none" stroke="var(--color-on-brand)" strokeLinecap="round" strokeWidth="1.6">
+        <path d="M6 18.5h14" />
+        <path d="M7.5 15.5c1.6-3.6 3.4-5.6 5.5-5.6s3.9 2 5.5 5.6" opacity="0.95" />
+        <path d="M10.5 15.5c.8-1.6 1.6-2.4 2.5-2.4s1.7.8 2.5 2.4" opacity="0.6" />
+      </g>
     </svg>
+  );
+}
+
+/** TerraMetrys ordmärke. */
+export function Wordmark({ className }: { className?: string }) {
+  return (
+    <span className={cx('text-[15px] font-semibold tracking-[-0.015em] text-ink', className)}>
+      Terra<span className="font-normal text-ink-2">Metry</span>
+    </span>
   );
 }
 
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { key: T; label: string; count?: number }[]; value: T; onChange: (t: T) => void }) {
   return (
-    <div className="mb-5 flex gap-1 overflow-x-auto border-b border-line" role="tablist">
+    <div className="mb-6 flex gap-1 overflow-x-auto border-b border-line" role="tablist">
       {tabs.map((t) => (
         <button
           key={t.key}
@@ -340,12 +422,14 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { key:
           aria-selected={value === t.key}
           onClick={() => onChange(t.key)}
           className={cx(
-            '-mb-px flex h-9 shrink-0 items-center gap-1.5 border-b-2 px-2.5 text-[13px] font-medium',
-            value === t.key ? 'border-accent text-ink' : 'border-transparent text-ink-3 hover:text-ink',
+            '-mb-px flex h-10 shrink-0 items-center gap-1.5 border-b-2 px-3 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent',
+            value === t.key ? 'border-accent text-ink' : 'border-transparent text-ink-3 hover:border-line-strong hover:text-ink',
           )}
         >
           {t.label}
-          {t.count !== undefined && <span className="rounded bg-subtle px-1 text-[11px] text-ink-3">{t.count}</span>}
+          {t.count !== undefined && (
+            <span className={cx('rounded-full px-1.5 py-px text-[11px] tabular', value === t.key ? 'bg-accent-soft text-accent' : 'bg-subtle text-ink-3')}>{t.count}</span>
+          )}
         </button>
       ))}
     </div>
@@ -354,10 +438,10 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { key:
 
 export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
   return (
-    <Card className="px-4 py-3.5">
-      <div className="text-[12px] text-ink-3">{label}</div>
-      <div className="mt-1 text-[20px] font-semibold tabular tracking-[-0.01em]">{value}</div>
-      {sub && <div className="mt-0.5 text-[12px] text-ink-3">{sub}</div>}
+    <Card className="px-5 py-4">
+      <div className="text-[12px] font-medium text-ink-3">{label}</div>
+      <div className="mt-1.5 text-[22px] font-semibold leading-none tabular tracking-[-0.02em]">{value}</div>
+      {sub && <div className="mt-1.5 text-[12px] text-ink-3">{sub}</div>}
     </Card>
   );
 }

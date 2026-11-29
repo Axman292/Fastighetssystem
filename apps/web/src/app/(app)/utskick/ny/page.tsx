@@ -326,7 +326,7 @@ function NewMessage() {
                       key="all"
                       type="checkbox"
                       aria-label="Välj alla"
-                      className="size-4 accent-[var(--color-accent)]"
+                      className="size-4 accent-[var(--color-brand)]"
                       checked={allChecked}
                       onChange={() => setExcluded(allChecked ? new Set(rows.map((r) => r.customerId)) : new Set())}
                     />,
@@ -348,7 +348,7 @@ function NewMessage() {
                           <input
                             type="checkbox"
                             aria-label={`Välj ${r.name}`}
-                            className="size-4 accent-[var(--color-accent)]"
+                            className="size-4 accent-[var(--color-brand)]"
                             checked={on}
                             onClick={(e) => e.stopPropagation()}
                             onChange={() => toggle(r.customerId)}

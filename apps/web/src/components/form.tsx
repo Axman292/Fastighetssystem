@@ -70,7 +70,7 @@ export function FormFields({
 }) {
   const fe = (k: string) => error?.fields.find((f) => f.path === k)?.message;
   return (
-    <fieldset disabled={disabled} className="grid grid-cols-2 gap-x-4 gap-y-3.5">
+    <fieldset disabled={disabled} className="grid grid-cols-2 gap-x-5 gap-y-4">
       {fields.map((f) => (
         <div key={f.key} className={f.half ? '' : 'col-span-2'}>
           {f.type === 'checkbox' ? (
@@ -79,7 +79,7 @@ export function FormFields({
                 type="checkbox"
                 checked={!!values[f.key]}
                 onChange={(e) => onChange({ ...values, [f.key]: e.target.checked })}
-                className="size-4 accent-[var(--color-accent)]"
+                className="size-4 accent-[var(--color-brand)]"
               />
               {f.label}
               {f.hint && <span className="text-[12px] text-ink-3">{f.hint}</span>}
@@ -103,7 +103,7 @@ export function FormFields({
                   value={String(values[f.key] ?? '')}
                   onChange={(e) => onChange({ ...values, [f.key]: e.target.value })}
                   rows={3}
-                  className="w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-[13px] focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+                  className="w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-[13px] transition-colors hover:border-ink-3/60 focus:border-accent focus:outline-none focus:ring-[3px] focus:ring-accent/20"
                 />
               ) : (
                 <Input

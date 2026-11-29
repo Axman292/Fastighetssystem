@@ -14,7 +14,7 @@ export function useWorkOrderOptions(version?: number) {
 }
 
 const textarea =
-  'w-full rounded-md border border-line-strong bg-surface px-2.5 py-2 text-[13px] text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20';
+  'w-full rounded-md border border-line-strong bg-surface px-2.5 py-2 text-[13px] text-ink placeholder:text-ink-3 transition-colors hover:border-ink-3/60 focus:border-accent focus:outline-none focus:ring-[3px] focus:ring-accent/20';
 
 export function TextArea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea rows={4} {...props} className={`${textarea} ${props.className ?? ''}`} />;

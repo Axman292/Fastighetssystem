@@ -167,11 +167,11 @@ export function AssignDialog({ tx, companyId, onClose, onDone }: { tx: BankTx | 
         {tx.kind === 'payment' && (
           <div className="flex gap-4 text-[13px]">
             <label className="flex items-center gap-2">
-              <input type="radio" checked={mode === 'assign'} onChange={() => setMode('assign')} className="accent-[var(--color-accent)]" />
+              <input type="radio" checked={mode === 'assign'} onChange={() => setMode('assign')} className="accent-[var(--color-brand)]" />
               Bokför på en kund
             </label>
             <label className="flex items-center gap-2">
-              <input type="radio" checked={mode === 'ignore'} onChange={() => setMode('ignore')} className="accent-[var(--color-accent)]" />
+              <input type="radio" checked={mode === 'ignore'} onChange={() => setMode('ignore')} className="accent-[var(--color-brand)]" />
               Hanterad utanför systemet
             </label>
           </div>
@@ -297,11 +297,11 @@ export function UnallocatedDialog({ payment, onClose, onDone }: { payment: Payme
         </p>
         <div className="flex gap-4 text-[13px]">
           <label className="flex items-center gap-2">
-            <input type="radio" checked={mode === 'allocate'} disabled={!invoices.length} onChange={() => setMode('allocate')} className="accent-[var(--color-accent)]" />
+            <input type="radio" checked={mode === 'allocate'} disabled={!invoices.length} onChange={() => setMode('allocate')} className="accent-[var(--color-brand)]" />
             Använd till obetald faktura
           </label>
           <label className="flex items-center gap-2">
-            <input type="radio" checked={mode === 'refund'} onChange={() => setMode('refund')} className="accent-[var(--color-accent)]" />
+            <input type="radio" checked={mode === 'refund'} onChange={() => setMode('refund')} className="accent-[var(--color-brand)]" />
             Betala tillbaka
           </label>
         </div>

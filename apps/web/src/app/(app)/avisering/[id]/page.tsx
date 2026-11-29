@@ -541,7 +541,7 @@ function ApproveDialog({ open, run, warnings, onClose, onDone }: { open: boolean
         </p>
         {warnings > 0 && (
           <label className="flex items-start gap-2 rounded-md bg-warn-soft px-3 py-2 text-warn">
-            <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-accent)]" checked={ack} onChange={(e) => setAck(e.target.checked)} />
+            <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-brand)]" checked={ack} onChange={(e) => setAck(e.target.checked)} />
             Jag har gått igenom de {warnings} varningarna.
           </label>
         )}
@@ -609,7 +609,7 @@ function SettingsDialog({ open, run, onClose, onDone }: { open: boolean; run: Ru
                 key={m}
                 className={cx('flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-[13px]', mode === m ? 'border-accent bg-accent-soft' : 'border-line')}
               >
-                <input type="radio" className="size-4 accent-[var(--color-accent)]" checked={mode === m} onChange={() => setMode(m)} />
+                <input type="radio" className="size-4 accent-[var(--color-brand)]" checked={mode === m} onChange={() => setMode(m)} />
                 {m === 'separate' ? 'En avi per månad' : 'En samlad faktura för perioden'}
               </label>
             ))}
@@ -641,14 +641,14 @@ function SettingsDialog({ open, run, onClose, onDone }: { open: boolean; run: Ru
           <div className="mb-1.5 text-[12px] font-medium text-ink-2">Fastigheter</div>
           <div className="max-h-44 space-y-1 overflow-y-auto rounded-md border border-line p-2">
             <label className="flex items-center gap-2 text-[13px]">
-              <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={!selected.length} onChange={() => setSelected([])} />
+              <input type="checkbox" className="size-4 accent-[var(--color-brand)]" checked={!selected.length} onChange={() => setSelected([])} />
               Alla fastigheter
             </label>
             {properties.map((p) => (
               <label key={p.id} className="flex items-center gap-2 text-[13px]">
                 <input
                   type="checkbox"
-                  className="size-4 accent-[var(--color-accent)]"
+                  className="size-4 accent-[var(--color-brand)]"
                   checked={selected.includes(p.id)}
                   onChange={(e) => setSelected(e.target.checked ? [...selected, p.id] : selected.filter((x) => x !== p.id))}
                 />

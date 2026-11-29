@@ -189,7 +189,7 @@ export default function RemindersPage() {
               </Field>
             </div>
             <label className="flex h-8 items-center gap-2 text-[13px]">
-              <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={chargeFee} onChange={(e) => setChargeFee(e.target.checked)} />
+              <input type="checkbox" className="size-4 accent-[var(--color-brand)]" checked={chargeFee} onChange={(e) => setChargeFee(e.target.checked)} />
               Ta ut påminnelseavgift på första påminnelsen
             </label>
             <div className="flex-1" />
@@ -211,7 +211,7 @@ export default function RemindersPage() {
                 <Td>
                   <input
                     type="checkbox"
-                    className="size-4 accent-[var(--color-accent)]"
+                    className="size-4 accent-[var(--color-brand)]"
                     checked={selected.has(c.invoiceId)}
                     disabled={!canSend}
                     onChange={(e) => toggle(c.invoiceId, e.target.checked)}

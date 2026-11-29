@@ -71,7 +71,7 @@ export default function LedgerPage() {
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Sök kund" />
         </div>
         <label className="flex items-center gap-2 text-[13px]">
-          <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={onlyOverdue} onChange={(e) => setOnlyOverdue(e.target.checked)} />
+          <input type="checkbox" className="size-4 accent-[var(--color-brand)]" checked={onlyOverdue} onChange={(e) => setOnlyOverdue(e.target.checked)} />
           Bara kunder med förfallet
         </label>
       </div>

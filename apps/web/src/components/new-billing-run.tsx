@@ -441,7 +441,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function Choice({ checked, onChange, title, children }: { checked: boolean; onChange: () => void; title: string; children: ReactNode }) {
   return (
     <label className={cx('flex cursor-pointer gap-2.5 rounded-md border px-3 py-2.5 text-[13px]', checked ? 'border-accent bg-accent-soft' : 'border-line hover:bg-subtle/60')}>
-      <input type="radio" className="mt-0.5 size-4 accent-[var(--color-accent)]" checked={checked} onChange={onChange} />
+      <input type="radio" className="mt-0.5 size-4 accent-[var(--color-brand)]" checked={checked} onChange={onChange} />
       <span>
         <span className="block font-medium text-ink">{title}</span>
         <span className="mt-0.5 block text-[12px] text-ink-2">{children}</span>
@@ -487,14 +487,14 @@ function Picker({
           )}
           <div className="max-h-40 space-y-1 overflow-y-auto">
             <label className="flex items-center gap-2 text-[13px]">
-              <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={!selected.length} onChange={() => onChange([])} />
+              <input type="checkbox" className="size-4 accent-[var(--color-brand)]" checked={!selected.length} onChange={() => onChange([])} />
               {allLabel}
             </label>
             {shown.map((r) => (
               <label key={r.id} className="flex items-center gap-2 text-[13px]">
                 <input
                   type="checkbox"
-                  className="size-4 accent-[var(--color-accent)]"
+                  className="size-4 accent-[var(--color-brand)]"
                   checked={selected.includes(r.id)}
                   onChange={(e) => onChange(e.target.checked ? [...selected, r.id] : selected.filter((x) => x !== r.id))}
                 />
