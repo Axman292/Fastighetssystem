@@ -5,8 +5,9 @@ import { useRouter } from 'next/navigation';
 import { use, useCallback, useEffect, useState } from 'react';
 import { SectionHeader } from '@/components/edit-form';
 import { InvoiceForm } from '@/components/invoice-form';
+import { InvoicePaymentDialog } from '@/components/invoice-payment-dialog';
 import { InvoiceRow, InvoiceStateBadge } from '@/components/invoice-table';
-import { Badge, Button, Card, Dialog, ErrorNote, Field, Input, PageHeader, Select, Stat, Table, Td, cx } from '@/components/ui';
+import { Badge, Button, Card, Dialog, ErrorNote, Field, Input, PageHeader, Stat, Table, Td, cx } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import {
   DELIVERY_LABEL,
@@ -17,7 +18,6 @@ import {
   fmtOre,
   fmtPeriod,
   formatDate,
-  todayIso,
   REMINDER_LEVEL_LABEL,
   REMINDER_STATUS,
 } from '@/lib/format';
@@ -425,7 +425,7 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
         </>
       )}
 
-      <PaymentDialog open={dialog === 'pay'} invoice={d} onClose={() => setDialog(null)} onDone={(msg) => { setDialog(null); setNotice(msg); load(); }} />
+      <InvoicePaymentDialog invoice={dialog === 'pay' ? d : null} onClose={() => setDialog(null)} onDone={(msg) => { setDialog(null); setNotice(msg); load(); }} />
       <CreditDialog open={dialog === 'credit'} invoice={d} onClose={() => setDialog(null)} onDone={(creditId) => router.push(`/fakturor/${creditId}`)} />
       <EmailDialog
         open={dialog === 'email'}
@@ -491,80 +491,6 @@ function Info({ label, children }: { label: string; children: React.ReactNode })
       <div className="text-[11.5px] text-ink-3">{label}</div>
       <div>{children}</div>
     </div>
-  );
-}
-
-function PaymentDialog({ open, invoice, onClose, onDone }: { open: boolean; invoice: Detail; onClose: () => void; onDone: (msg: string) => void }) {
-  const [amount, setAmount] = useState('');
-  const [date, setDate] = useState(todayIso());
-  const [method, setMethod] = useState('bankgiro');
-  const [reference, setReference] = useState('');
-  const [error, setError] = useState<ApiError | null>(null);
-  useEffect(() => {
-    if (open) {
-      setAmount(String(invoice.balanceOre / 100));
-      setDate(todayIso());
-      setMethod('bankgiro');
-      setReference(invoice.ocr ?? '');
-      setError(null);
-    }
-  }, [open, invoice]);
-  const fe = (p: string) => error?.fields.find((f) => f.path === p)?.message;
-  return (
-    <Dialog open={open} onClose={onClose} title="Registrera betalning">
-      <div className="space-y-3.5">
-        <p className="text-[13px] text-ink-2">Kvar att betala: {fmtOre(invoice.balanceOre, true)}. Ett lägre belopp blir en delbetalning.</p>
-        <div className="grid grid-cols-2 gap-4">
-          <Field label="Belopp (kr)" error={fe('amount')}>
-            <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-          </Field>
-          <Field label="Betalningsdag" error={fe('paymentDate')}>
-            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          </Field>
-          <Field label="Betalsätt">
-            <Select value={method} onChange={(e) => setMethod(e.target.value)}>
-              {Object.entries(PAYMENT_METHOD_LABEL).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Referens">
-            <Input value={reference} onChange={(e) => setReference(e.target.value)} />
-          </Field>
-        </div>
-        {error && !error.fields.length && <ErrorNote message={error.message} />}
-        <div className="flex justify-end gap-2 pt-1">
-          <Button variant="ghost" onClick={onClose}>
-            Avbryt
-          </Button>
-          <Button
-            onClick={async () => {
-              setError(null);
-              try {
-                const r = await api<{ unallocatedOre: number; state: string }>(`/invoices/${invoice.id}/payments`, {
-                  method: 'POST',
-                  body: { amount: Number(amount.replace(/\s/g, '').replace(',', '.')), paymentDate: date, method, reference: reference || null },
-                  companyId: invoice.companyId,
-                });
-                onDone(
-                  r.unallocatedOre > 0
-                    ? `Betalningen är registrerad. ${fmtOre(r.unallocatedOre, true)} var mer än fakturabeloppet och ligger kvar som ej fördelat på kunden.`
-                    : r.state === 'paid'
-                      ? 'Fakturan är betald.'
-                      : 'Delbetalningen är registrerad.',
-                );
-              } catch (e) {
-                setError(e as ApiError);
-              }
-            }}
-          >
-            Registrera
-          </Button>
-        </div>
-      </div>
-    </Dialog>
   );
 }
 

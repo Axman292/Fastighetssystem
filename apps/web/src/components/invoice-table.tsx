@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Badge, Table, Td } from './ui';
+import { Badge, Button, Table, Td } from './ui';
 import { INVOICE_KIND_LABEL, INVOICE_STATE, fmtOre, fmtPeriod } from '@/lib/format';
 
 export interface InvoiceRow {
@@ -47,16 +47,19 @@ export function InvoiceTable({
   showCustomer = true,
   showCompany = false,
   empty = 'Inga fakturor.',
+  onPay,
 }: {
   rows: InvoiceRow[];
   showCustomer?: boolean;
   showCompany?: boolean;
   empty?: string;
+  /** Visar en knapp för att registrera betalning på obetalda rader. Returnerar false för rader användaren inte får betala. */
+  onPay?: { canPay: (row: InvoiceRow) => boolean; pay: (row: InvoiceRow) => void };
 }) {
   const router = useRouter();
   return (
     <Table
-      head={['Nr', 'Typ', ...(showCustomer ? ['Kund'] : []), ...(showCompany ? ['Bolag'] : []), 'Period', 'Förfaller', 'Belopp', 'Kvar att betala', 'Status']}
+      head={['Nr', 'Typ', ...(showCustomer ? ['Kund'] : []), ...(showCompany ? ['Bolag'] : []), 'Period', 'Förfaller', 'Belopp', 'Kvar att betala', 'Status', ...(onPay ? [''] : [])]}
       empty={empty}
     >
       {rows.map((r) => (
@@ -81,8 +84,31 @@ export function InvoiceTable({
           <Td>
             <InvoiceStateBadge state={r.state} />
           </Td>
+          {onPay && (
+            <Td className="w-px text-right">
+              {isPayable(r) && onPay.canPay(r) && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  title="Registrera betalning utan att öppna fakturan"
+                  aria-label={`Registrera betalning på faktura ${r.invoiceNr}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onPay.pay(r);
+                  }}
+                >
+                  + Betalning
+                </Button>
+              )}
+            </Td>
+          )}
         </tr>
       ))}
     </Table>
   );
+}
+
+/** Utfärdade fakturor (inte krediteringar) med något kvar att betala. */
+export function isPayable(r: InvoiceRow) {
+  return r.status === 'issued' && r.kind !== 'credit_note' && r.balanceOre > 0;
 }

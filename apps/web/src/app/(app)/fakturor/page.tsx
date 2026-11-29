@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { InvoicePaymentDialog } from '@/components/invoice-payment-dialog';
 import { InvoiceRow, InvoiceTable } from '@/components/invoice-table';
 import { Button, Input, PageHeader, Stat, Tabs } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -28,10 +29,13 @@ export default function InvoicesPage() {
   const [q, setQ] = useState('');
   const [rows, setRows] = useState<InvoiceRow[] | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [paying, setPaying] = useState<InvoiceRow | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
     api<Summary>('/invoices/summary').then(setSummary);
-  }, [version]);
+  }, [version, refresh]);
 
   useEffect(() => {
     const p = new URLSearchParams();
@@ -40,7 +44,7 @@ export default function InvoicesPage() {
     if (tab === 'credit_note') p.set('kind', 'credit_note');
     const t = setTimeout(() => api<InvoiceRow[]>(`/invoices?${p}`).then(setRows), q ? 200 : 0);
     return () => clearTimeout(t);
-  }, [q, tab, version]);
+  }, [q, tab, version, refresh]);
 
   return (
     <>
@@ -80,7 +84,28 @@ export default function InvoicesPage() {
       <div className="mb-3">
         <Input className="max-w-xs" placeholder="Sök kund, fakturanummer, OCR eller avtal" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
-      <InvoiceTable rows={rows ?? []} showCompany={!active} empty={rows ? 'Inga fakturor.' : 'Laddar…'} />
+      {notice && <div className="mb-3 rounded-md bg-accent-soft px-3 py-2 text-[13px] text-accent">{notice}</div>}
+      <InvoiceTable
+        rows={rows ?? []}
+        showCompany={!active}
+        empty={rows ? 'Inga fakturor.' : 'Laddar…'}
+        onPay={{
+          canPay: (r) => can('payment.write', r.companyId),
+          pay: (r) => {
+            setNotice(null);
+            setPaying(r);
+          },
+        }}
+      />
+      <InvoicePaymentDialog
+        invoice={paying}
+        onClose={() => setPaying(null)}
+        onDone={(msg) => {
+          setPaying(null);
+          setNotice(msg);
+          setRefresh((n) => n + 1);
+        }}
+      />
     </>
   );
 }
