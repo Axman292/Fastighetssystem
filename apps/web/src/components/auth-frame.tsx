@@ -10,9 +10,9 @@ export function AuthFrame({ title, subtitle, children }: { title: string; subtit
     <main className="relative flex min-h-screen items-center justify-center p-4">
       <ThemeToggle className="absolute right-4 top-4 w-24" />
       <div className="w-full max-w-[360px]">
-        <div className="mb-8 flex items-center gap-2.5">
-          <Logo />
-          <Wordmark className="text-[16px]" />
+        <div className="mb-10 flex items-center gap-3.5">
+          <Logo size={24} />
+          <Wordmark className="text-[27px]" />
         </div>
         <h1 className="text-[22px] font-semibold tracking-[-0.01em]">{title}</h1>
         {subtitle && <p className="mt-1 text-[13px] text-ink-2">{subtitle}</p>}

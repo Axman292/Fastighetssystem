@@ -116,10 +116,10 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen">
       <aside className="sticky top-0 flex h-screen w-[248px] shrink-0 flex-col border-r border-line bg-nav">
-        <div className="px-4 pb-3 pt-4">
-          <Link href="/" className="flex items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-accent" aria-label="TerraMetry, till översikten">
-            <Logo />
-            <Wordmark />
+        <div className="px-5 pb-4 pt-5">
+          <Link href="/" className="flex items-center gap-3 rounded-md focus-visible:outline-2 focus-visible:outline-accent" aria-label="TerraMetry, till översikten">
+            <Logo size={19} />
+            <Wordmark className="text-[21px]" />
           </Link>
         </div>
         <div className="px-3">
