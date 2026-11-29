@@ -5,6 +5,7 @@ import { withContext } from '../db/db';
 import { Ctx, dbContext, RequestContext, requireGroupAdmin } from '../auth/request-context';
 import { BankFileError } from './bank-import';
 import { encryptSecret, folderPath, generateKeyPair, runConnection } from './bank-fetch';
+import { today } from '../common/money';
 
 const SELECT = `
   select c.id, c.name, c.kind, c.host, c.port, c.username, c.remote_dir as "remoteDir", c.file_pattern as "filePattern",
@@ -121,7 +122,7 @@ export class BankConnectionsController {
       let enc: string;
       let pub: string;
       try {
-        const k = generateKeyPair(`fastighetssystem-${new Date().toISOString().slice(0, 10)}`);
+        const k = generateKeyPair(`fastighetssystem-${today()}`);
         enc = encryptSecret(k.privateKey);
         pub = k.publicKey;
       } catch (err) {

@@ -1,6 +1,6 @@
 import { BadRequestException, Controller, Get, NotFoundException, Param, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
-import { today } from '../common/money';
+import { currentYear, today } from '../common/money';
 import { withContext } from '../db/db';
 import { Ctx, dbContext, readableCompanyIds, RequestContext } from '../auth/request-context';
 import type { Report, ReportFilters } from './report';
@@ -16,7 +16,7 @@ function validDate(s: string) {
 }
 
 function readFilters(mode: 'period' | 'date', from?: string, to?: string, propertyId?: string): ReportFilters {
-  const year = new Date().getFullYear();
+  const year = currentYear();
   const t = to || (mode === 'date' ? today() : `${year}-12-31`);
   const f = mode === 'date' ? t : from || `${year}-01-01`;
   if (!validDate(f) || !validDate(t)) throw new BadRequestException('Ange datum som ÅÅÅÅ-MM-DD');

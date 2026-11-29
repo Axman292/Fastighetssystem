@@ -1,5 +1,6 @@
 import { Pool, PoolClient } from 'pg';
 import { drizzle, NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { TIME_ZONE } from '../common/money';
 import * as schema from './schema';
 
 export type Db = NodePgDatabase<typeof schema>;
@@ -20,6 +21,11 @@ export function getPool(): Pool {
     const connectionString = process.env.DATABASE_URL;
     if (!connectionString) throw new Error('DATABASE_URL saknas');
     pool = new Pool({ connectionString, max: 10 });
+    // current_date, now()::date och datumtext i databasen ska följa svensk tid, inte UTC.
+    // Migrering 0024 sätter samma standard på databasen; det här täcker en databas där den inte gick att sätta.
+    pool.on('connect', (client) => {
+      client.query(`set timezone to '${TIME_ZONE}'`).catch(() => undefined);
+    });
   }
   return pool;
 }
@@ -43,8 +49,9 @@ export async function withContext<T>(ctx: DbContext, fn: (db: Db, client: PoolCl
       `select set_config('app.user_id', $1, true),
               set_config('app.group_id', $2, true),
               set_config('app.company_ids', $3, true),
-              set_config('app.request_id', $4, true)`,
-      [ctx.userId, ctx.groupId, toPgArray(ctx.companyIds), ctx.requestId ?? ''],
+              set_config('app.request_id', $4, true),
+              set_config('timezone', $5, true)`,
+      [ctx.userId, ctx.groupId, toPgArray(ctx.companyIds), ctx.requestId ?? '', TIME_ZONE],
     );
     const result = await fn(drizzle(client, { schema }), client);
     await client.query('commit');

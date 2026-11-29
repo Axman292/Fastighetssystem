@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { fmtOre, OBJECT_TYPE_LABEL } from '@/lib/format';
+import { fmtOre, OBJECT_TYPE_LABEL, todayIso } from '@/lib/format';
 import { describeWishes, INTEREST_STATUS, OFFER_STATUS, Registration, Vacancy } from '@/lib/vacancies';
 import { Badge, Button, cx, Dialog, ErrorNote, Field, Input, Select } from './ui';
 
@@ -341,7 +341,7 @@ export function ConvertDialog({
   }, [open, fixedObject, objects]);
   useEffect(() => {
     const o = objects.find((x) => x.objectId === objectId);
-    if (o) setStartDate(o.vacantFrom > new Date().toISOString().slice(0, 10) ? o.vacantFrom : nextMonthStart());
+    if (o) setStartDate(o.vacantFrom > todayIso() ? o.vacantFrom : nextMonthStart());
   }, [objectId, objects]);
 
   if (!registration) return null;

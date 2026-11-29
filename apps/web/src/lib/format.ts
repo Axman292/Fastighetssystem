@@ -75,7 +75,7 @@ type Tone = 'neutral' | 'good' | 'warn' | 'bad' | 'accent';
 
 /** Status som visas för ett avtal, med hänsyn till datum. */
 export function contractStatus(c: { status: string; startDate: string; endDate: string | null }): { label: string; tone: Tone } {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIso();
   if (c.status === 'draft') return { label: 'Utkast', tone: 'neutral' };
   if (c.status === 'cancelled') return { label: 'Makulerat', tone: 'neutral' };
   if (c.endDate && c.endDate < today) return { label: 'Avslutat', tone: 'neutral' };
@@ -105,8 +105,11 @@ export const DELIVERY_LABEL: Record<string, string> = { email: 'E-post', post: '
 
 export const MONTH_LABEL = ['januari', 'februari', 'mars', 'april', 'maj', 'juni', 'juli', 'augusti', 'september', 'oktober', 'november', 'december'];
 
+const swedishDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** Dagens datum i Sverige (ÅÅÅÅ-MM-DD), inte i UTC. */
 export function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return swedishDate.format(new Date());
 }
 
 export const INVOICE_KIND_LABEL: Record<string, string> = { rent_notice: 'Hyresavi', invoice: 'Faktura', credit_note: 'Kreditfaktura' };

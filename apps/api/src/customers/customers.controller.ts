@@ -18,6 +18,7 @@ import { withContext } from '../db/db';
 import { customer, customerContact } from '../db/schema';
 import { Ctx, dbContext, readableCompanyIds, RequestContext, requireCompany } from '../auth/request-context';
 import { canSeePersonalIdEverywhere, guardPersonalId } from '../common/personal-id';
+import { currentYear } from '../common/money';
 
 /** Personnummer till ÅÅÅÅMMDD-NNNN. Tio siffror tolkas som under 100 år om inte "+" används. */
 export function normalizePersonalId(input: string): string | null {
@@ -27,7 +28,7 @@ export function normalizePersonalId(input: string): string | null {
   if (digits.length === 12) full = digits;
   else if (digits.length === 10) {
     const yy = Number(digits.slice(0, 2));
-    const now = new Date().getFullYear();
+    const now = currentYear();
     let century = Math.floor(now / 100) * 100;
     if (century + yy > now) century -= 100;
     if (plus) century -= 100;

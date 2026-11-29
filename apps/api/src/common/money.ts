@@ -32,6 +32,17 @@ export function dayBefore(iso: string): string {
   return d.toISOString().slice(0, 10);
 }
 
-export function today(): string {
-  return new Date().toISOString().slice(0, 10);
+/** Systemets tidszon. Datum som "i dag", förfallodag och räntedagar räknas alltid i svensk tid. */
+export const TIME_ZONE = 'Europe/Stockholm';
+
+const swedishDate = new Intl.DateTimeFormat('sv-SE', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** Dagens datum i Sverige (ÅÅÅÅ-MM-DD), inte i UTC. Strax efter midnatt är det alltså redan den nya dagen. */
+export function today(at: Date = new Date()): string {
+  return swedishDate.format(at);
+}
+
+/** Innevarande år i Sverige. */
+export function currentYear(at: Date = new Date()): number {
+  return Number(today(at).slice(0, 4));
 }

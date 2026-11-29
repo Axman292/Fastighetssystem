@@ -20,7 +20,7 @@ import type { Response } from 'express';
 import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
-import { isoDate, kronorToOre } from '../common/money';
+import { currentYear, isoDate, kronorToOre } from '../common/money';
 import { parse } from '../common/validation';
 import { withContext } from '../db/db';
 import { Ctx, dbContext, RequestContext, requireCompany, requirePermission } from '../auth/request-context';
@@ -523,7 +523,7 @@ export class SupplierInvoicesController {
       if (!cur) throw new NotFoundException('Fakturan finns inte i valt bolag');
       if (cur.status === 'cancelled') throw new BadRequestException('Fakturan är makulerad');
       // Bokföringslagen: underlaget sparas i minst sju år efter räkenskapsårets slut
-      const retain = `${new Date().getFullYear() + 8}-01-01`;
+      const retain = `${currentYear() + 8}-01-01`;
       const doc = (
         await client.query(
           `insert into document (company_id, kind, file_name, mime_type, sha256, size_bytes, entity_type, entity_id, retain_until)
