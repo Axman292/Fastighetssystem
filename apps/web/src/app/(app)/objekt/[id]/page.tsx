@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { use, useCallback, useEffect, useState } from 'react';
 import { FieldDef, FormDialog, FormFields, fromRow, toBody } from '@/components/form';
 import { Badge, Button, Card, Dialog, ErrorNote, PageHeader, Stat, Table, Td } from '@/components/ui';
+import { KeysSection } from '@/components/keys';
 import { api, ApiError } from '@/lib/api';
 import { objectFields } from '@/lib/fields';
 import { OBJECT_STATUS, OBJECT_TYPE_LABEL, RESIDENTIAL_TYPES, fmtInt, fmtM2, fmtNum, fmtOre } from '@/lib/format';
@@ -176,6 +177,10 @@ export default function ObjectPage({ params }: { params: Promise<{ id: string }>
             ))}
           </Table>
         </section>
+      </div>
+
+      <div className="mt-10">
+        <KeysSection companyId={o.companyId} objectId={o.id} propertyId={o.propertyId} />
       </div>
 
       <ObjectForm object={o} editable={editable} onSaved={load} />

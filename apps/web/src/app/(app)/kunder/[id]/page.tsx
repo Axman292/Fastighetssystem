@@ -14,6 +14,7 @@ import { InvoiceRow, InvoiceTable } from '@/components/invoice-table';
 import { CustomerLedger } from '@/components/customer-ledger';
 import { CustomerGdprActions } from '@/components/customer-gdpr';
 import { CustomerMessages } from '@/components/customer-messages';
+import { KeysSection } from '@/components/keys';
 
 interface Contact {
   id: string;
@@ -166,6 +167,8 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
       <CustomerLedger customerId={id} companyId={c.companyId} onChange={loadInvoices} />
 
       <CustomerMessages customerId={id} />
+
+      <KeysSection companyId={c.companyId} customerId={id} />
 
       <div className="grid grid-cols-[3fr_2fr] gap-6">
         <section>

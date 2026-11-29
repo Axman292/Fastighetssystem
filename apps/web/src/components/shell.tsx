@@ -28,6 +28,7 @@ const groups: NavGroup[] = [
       { href: '/objekt', label: 'Objekt', icon: <Icon d="M4 4h5v5H4zM11 4h5v5h-5zM4 11h5v5H4zM11 11h5v5h-5z" /> },
       { href: '/lediga', label: 'Lediga objekt', icon: <Icon d="M4 4h12v12H4zM8 10h4M10 8v4" /> },
       { href: '/arenden', label: 'Felanmälan', icon: <Icon d="M14.5 3.5a3 3 0 0 0-3.9 3.9L4 14v2h2l6.6-6.6a3 3 0 0 0 3.9-3.9l-1.8 1.8-1.7-.3-.3-1.7z" /> },
+      { href: '/nycklar', label: 'Nycklar', icon: <Icon d="M7.5 12.5a3.5 3.5 0 1 1 3.2-4.9L17 7.5v2.5h-2v2h-2.5v-2h-1.8a3.5 3.5 0 0 1-3.2 2.5zM6.5 9h.01" /> },
     ],
   },
   {
