@@ -187,6 +187,9 @@ export async function issueInvoices(client: PoolClient, companyId: string, invoi
   }
 }
 
+/** Sant för en faktura som dras eller har dragits via Autogiro. */
+export const AUTOGIRO_SQL = `exists (select 1 from autogiro_payment ap where ap.invoice_id = i.id and ap.status not in ('failed','cancelled'))`;
+
 export const INVOICE_LIST_SQL = `
   select i.id, i.company_id as "companyId", co.name as "companyName", i.kind, i.status,
          i.invoice_nr::float as "invoiceNr", i.ocr, i.invoice_date::text as "invoiceDate", i.due_date::text as "dueDate",
@@ -199,6 +202,9 @@ export const INVOICE_LIST_SQL = `
          (select d.status from invoice_delivery d where d.invoice_id = i.id order by d.created_at desc limit 1) as "deliveryStatus",
          coalesce((select string_agg(distinct o.object_nr, ', ') from invoice_line l join rental_object o on o.id = l.object_id
                    where l.invoice_id = i.id), '') as objects,
+         coalesce((select string_agg(distinct p.name, ', ') from invoice_line l left join rental_object o on o.id = l.object_id
+                   join property p on p.id = coalesce(l.property_id, o.property_id) where l.invoice_id = i.id), '') as properties,
+         ${AUTOGIRO_SQL} as autogiro,
          coalesce((select max(r.level) from reminder r where r.invoice_id = i.id), 0) as "reminderLevel"
   from invoice i
   join company co on co.id = i.company_id
@@ -245,6 +251,8 @@ export interface InvoiceListRow {
   deliveryMethod: string;
   deliveryStatus: string | null;
   objects: string;
+  properties: string;
+  autogiro: boolean;
 }
 
 export interface InvoiceLineRow {
