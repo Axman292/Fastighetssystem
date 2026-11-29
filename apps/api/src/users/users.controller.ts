@@ -333,18 +333,36 @@ export class UsersController {
       meta: clientMeta(req),
       detail: `Av ${ctx.name}. ${mail.status === 'sent' ? 'E-post skickad' : `E-post ej skickad: ${mail.note ?? 'testläge'}`}`,
     });
-    return { link, emailStatus: mail.status, emailNote: mail.note, expiresInDays: purpose === 'invite' ? 7 : null };
+    // Länken går bara till mottagarens e-post. Den som skickar ser den aldrig, eftersom den annars
+    // kunde byta lösenord åt kollegan och logga in som hen. Enda undantaget: e-posten kunde inte
+    // skickas (testläge eller fel) och avsändaren är koncernadministratör, som ändå styr alla konton.
+    const showLink = mail.status !== 'sent' && ctx.isGroupAdmin;
+    return {
+      link: showLink ? link : null,
+      emailStatus: mail.status,
+      emailNote: mail.note,
+      expiresInDays: purpose === 'invite' ? 7 : null,
+    };
   }
 
-  /** Den som har user.manage i valt bolag får hantera användare med roll där. Koncernadministratören alla. */
+  /**
+   * Den som har user.manage i valt bolag får hantera användare med roll där. Koncernadministratören alla.
+   * Ett konto som är koncernadministratör, eller har roll i ett bolag där man själv inte får hantera
+   * användare, kan bara koncernadministratören skicka ny länk till.
+   */
   private async requireManageUser(ctx: RequestContext, userId: string) {
     if (ctx.isGroupAdmin) return;
     const companyId = requireCompany(ctx, 'user.manage');
-    const [m] = await systemDb()
-      .select({ id: membership.id })
+    const target = await this.groupUser(ctx, userId);
+    const memberships = await systemDb()
+      .select({ companyId: membership.companyId })
       .from(membership)
-      .where(and(eq(membership.userId, userId), eq(membership.companyId, companyId)));
-    if (!m) throw new ForbiddenException('Användaren har ingen roll i valt bolag');
+      .where(eq(membership.userId, userId));
+    if (!memberships.some((m) => m.companyId === companyId)) throw new ForbiddenException('Användaren har ingen roll i valt bolag');
+    const manageable = new Set(ctx.access.filter((a) => a.permissions.includes('user.manage')).map((a) => a.companyId));
+    if (target.isGroupAdmin || memberships.some((m) => !manageable.has(m.companyId))) {
+      throw new ForbiddenException('Bara koncernadministratören kan skicka ny länk till den här användaren');
+    }
   }
 
   private async groupUser(ctx: RequestContext, userId: string) {

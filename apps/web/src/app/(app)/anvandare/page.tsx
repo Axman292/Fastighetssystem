@@ -35,7 +35,8 @@ interface Role {
   description: string | null;
 }
 interface Invite {
-  link: string;
+  /** Visas bara för koncernadministratören när e-posten inte kunde skickas. */
+  link: string | null;
   emailStatus: 'sent' | 'test' | 'failed';
   emailNote: string | null;
 }
@@ -348,24 +349,33 @@ function InviteResult({ value, onClose }: { value: { name: string; invite: Invit
   return (
     <Dialog open onClose={onClose} title={`Länk till ${value.name}`}>
       {invite.emailStatus === 'sent' ? (
-        <div className="rounded-md bg-good-soft px-3 py-2 text-[13px] text-good">E-post med länken är skickad.</div>
+        <div className="rounded-md bg-good-soft px-3 py-2 text-[13px] text-good">
+          E-post med länken är skickad till {value.name}. Av säkerhetsskäl visas länken bara i mejlet.
+        </div>
       ) : (
         <div className="rounded-md bg-warn-soft px-3 py-2 text-[13px] text-warn">
-          E-posten skickades inte{invite.emailNote ? `: ${invite.emailNote}` : ' (testläge)'}. Skicka länken nedan själv, till exempel i ett sms.
+          E-posten skickades inte{invite.emailNote ? `: ${invite.emailNote}` : ' (testläge)'}.
+          {invite.link ? ' Skicka länken nedan själv, till exempel i ett sms.' : ' Be en koncernadministratör skicka länken igen.'}
         </div>
       )}
-      <p className="mt-4 text-[13px] text-ink-2">Länken kan bara användas en gång. Dela den bara med {value.name}.</p>
-      <div className="mt-2 break-all rounded-md bg-subtle p-3 font-mono text-[12px]">{invite.link}</div>
+      {invite.link && (
+        <>
+          <p className="mt-4 text-[13px] text-ink-2">Länken kan bara användas en gång. Dela den bara med {value.name}.</p>
+          <div className="mt-2 break-all rounded-md bg-subtle p-3 font-mono text-[12px]">{invite.link}</div>
+        </>
+      )}
       <div className="mt-4 flex justify-end gap-2">
-        <Button
-          variant="secondary"
-          onClick={async () => {
-            await navigator.clipboard?.writeText(invite.link);
-            setCopied(true);
-          }}
-        >
-          {copied ? 'Kopierad' : 'Kopiera länk'}
-        </Button>
+        {invite.link && (
+          <Button
+            variant="secondary"
+            onClick={async () => {
+              await navigator.clipboard?.writeText(invite.link!);
+              setCopied(true);
+            }}
+          >
+            {copied ? 'Kopierad' : 'Kopiera länk'}
+          </Button>
+        )}
         <Button onClick={onClose}>Klar</Button>
       </div>
     </Dialog>
