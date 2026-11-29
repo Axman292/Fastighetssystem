@@ -206,6 +206,14 @@ Påminnelserna räknas fram ur avtalen vid varje visning, så de stämmer alltid
 - Varje tal länkar till listan det är räknat ur. Talen kommer från `GET /dashboard` (`apps/api/src/dashboard`).
 - **Andra moduler kan lägga till egna kort**, till exempel öppna felanmälningar, med `registerDashboardExtra` i `apps/api/src/dashboard/extras.ts`.
 
+## Myndighetskrav och egenkontroll
+
+- **Krav per fastighet** (och byggnad) under Förvaltning → Myndighetskrav och på fastighetens flik Myndighetskrav: vad som ska kontrolleras, kategori, extern besiktning eller egenkontroll, intervall, nästa datum, ansvarig, utförare och checklista.
+- **Färdiga mallar** för OVK, systematiskt brandskyddsarbete, brandlarm, hiss, motordrivna portar, cistern, oljeavskiljare, elrevision, radon, energideklaration, köldmedier, varmvatten/legionella, lekplats och avfallsutrymmen (`apps/api/src/compliance/templates.ts`). *Lägg till standardkontroller* lägger valda mallar på många fastigheter på en gång och hämtar senaste OVK och energideklaration från Teknik och underhåll. Intervallen är vanliga standardvärden och ska stämmas av mot fastigheten.
+- **Registrera utförd kontroll** med datum, utförare, ifylld checklista (OK, anmärkning, ej aktuellt), resultat, protokoll och signering. Nästa datum flyttas fram med intervallet. Anmärkningar bevakas tills de markerats som åtgärdade.
+- **Påminnelser** under Att göra, i kalendern (med beräknade framtida tillfällen och nedladdningsbar kalenderfil), på startsidan och i en e-postsammanfattning per bolag (dagligen eller veckovis, efter kl. 07). Stängs av med `COMPLIANCE_ALERTS_AUTO=off`.
+- Behörigheten `compliance.manage` har koncernadministratör, ekonomiansvarig och förvaltare.
+
 ## Struktur
 
 ```
