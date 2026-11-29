@@ -23,7 +23,7 @@ import { withContext } from '../db/db';
 import { Ctx, dbContext, RequestContext, requireCompany } from '../auth/request-context';
 import { addDays } from '../contracts/contract-rules';
 import { bankDayOnOrAfter, vatFor } from './billing-rules';
-import { billToFor, INVOICE_LIST_SQL, insertLines, issueInvoices, loadInvoice, NewLine, paymentState, recalcInvoice, resolveChannel } from './invoice-store';
+import { AUTOGIRO_SQL, billToFor, INVOICE_LIST_SQL, insertLines, issueInvoices, loadInvoice, NewLine, paymentState, recalcInvoice, resolveChannel } from './invoice-store';
 import { renderInvoicePdf } from './invoice-pdf';
 import { peppolXml } from './peppol';
 import { sendQueued } from './delivery';
@@ -76,38 +76,91 @@ const paymentSchema = z.object({
   note: z.string().trim().max(500).nullable().optional(),
 });
 
+const yearMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Ange månad som ÅÅÅÅ-MM');
+const optional = <T extends z.ZodTypeAny>(t: T) => z.preprocess((v) => (v === '' ? undefined : v), t.optional());
+/** Filter för fakturalistan. Tomma värden räknas som inget filter. */
+const listSchema = z.object({
+  state: optional(z.enum(['open', 'overdue', 'draft', 'paid', 'unpaid', 'partially_paid', 'credited', 'credit_note'])),
+  kind: optional(z.enum(['rent_notice', 'invoice', 'credit_note'])),
+  customerId: optional(z.string().uuid('Ogiltigt id')),
+  contractId: optional(z.string().uuid('Ogiltigt id')),
+  companyId: optional(z.string().uuid('Ogiltigt id')),
+  propertyId: optional(z.string().uuid('Ogiltigt id')),
+  q: optional(z.string().trim().max(100)),
+  invoiceNr: optional(z.string().trim().max(40)),
+  customer: optional(z.string().trim().max(100)),
+  periodFrom: optional(yearMonth),
+  periodTo: optional(yearMonth),
+  dateFrom: optional(isoDate),
+  dateTo: optional(isoDate),
+  dueFrom: optional(isoDate),
+  dueTo: optional(isoDate),
+  deliveryMethod: optional(z.enum(['email', 'post', 'e_invoice'])),
+  deliveryStatus: optional(z.enum(['queued', 'sent', 'test', 'failed', 'none'])),
+  autogiro: optional(z.enum(['yes', 'no'])),
+  vat: optional(z.enum(['yes', 'no'])),
+  limit: z.preprocess((v) => (v === '' || v === undefined ? 500 : Number(v)), z.number().int().min(1).max(5000)),
+});
+
 @Controller('invoices')
 export class InvoicesController {
+  /**
+   * Fakturalistan med filter. Alla filter är valfria och kombineras med "och".
+   * Perioder anges som YYYY-MM och träffar fakturor vars period (eller fakturadatum
+   * om perioden saknas) överlappar de valda månaderna.
+   */
   @Get()
-  async list(
-    @Ctx() ctx: RequestContext,
-    @Query('state') state?: string,
-    @Query('kind') kind?: string,
-    @Query('customerId') customerId?: string,
-    @Query('contractId') contractId?: string,
-    @Query('q') q?: string,
-    @Query('limit') limit?: string,
-  ) {
-    for (const v of [customerId, contractId]) if (v && !/^[0-9a-f-]{36}$/i.test(v)) throw new BadRequestException('Ogiltigt id');
-    const max = Math.min(Number(limit) || 500, 2000);
+  async list(@Ctx() ctx: RequestContext, @Query() query: Record<string, unknown>) {
+    const f = parse(listSchema, query);
+    const where: string[] = ["(i.billing_run_id is null or i.status = 'issued' or $1::uuid is not null)"];
+    const params: unknown[] = [f.customerId ?? null];
+    const add = (sql: (n: string) => string, value: unknown) => {
+      params.push(value);
+      where.push(sql(`$${params.length}`));
+    };
+    if (f.customerId) where.push('i.customer_id = $1');
+    if (f.contractId) add((n) => `i.contract_id = ${n}`, f.contractId);
+    if (f.companyId) add((n) => `i.company_id = ${n}`, f.companyId);
+    if (f.kind) add((n) => `i.kind = ${n}`, f.kind);
+    if (f.q) add((n) => `(cu.name ilike '%' || ${n} || '%' or i.invoice_nr::text = ${n} or i.ocr = ${n} or k.contract_nr::text = ${n})`, f.q);
+    if (f.invoiceNr) add((n) => `(i.invoice_nr::text like ${n} || '%' or i.ocr = ${n})`, f.invoiceNr);
+    if (f.customer)
+      add((n) => `(cu.name ilike '%' || ${n} || '%' or cu.customer_nr::text = ${n} or i.bill_to->>'name' ilike '%' || ${n} || '%')`, f.customer);
+    if (f.periodFrom) add((n) => `coalesce(i.period_to, i.period_from, i.invoice_date) >= (${n} || '-01')::date`, f.periodFrom);
+    if (f.periodTo) add((n) => `coalesce(i.period_from, i.invoice_date) < (${n} || '-01')::date + interval '1 month'`, f.periodTo);
+    if (f.dateFrom) add((n) => `i.invoice_date >= ${n}::date`, f.dateFrom);
+    if (f.dateTo) add((n) => `i.invoice_date <= ${n}::date`, f.dateTo);
+    if (f.dueFrom) add((n) => `i.due_date >= ${n}::date`, f.dueFrom);
+    if (f.dueTo) add((n) => `i.due_date <= ${n}::date`, f.dueTo);
+    if (f.deliveryMethod) add((n) => `i.delivery_method = ${n}`, f.deliveryMethod);
+    if (f.deliveryStatus === 'none') where.push('not exists (select 1 from invoice_delivery d where d.invoice_id = i.id)');
+    else if (f.deliveryStatus)
+      add((n) => `(select d.status from invoice_delivery d where d.invoice_id = i.id order by d.created_at desc limit 1) = ${n}`, f.deliveryStatus);
+    if (f.propertyId)
+      add(
+        (n) => `exists (select 1 from invoice_line l left join rental_object o on o.id = l.object_id
+                         where l.invoice_id = i.id and coalesce(l.property_id, o.property_id) = ${n})`,
+        f.propertyId,
+      );
+    if (f.autogiro) where.push(`${f.autogiro === 'no' ? 'not ' : ''}${AUTOGIRO_SQL}`);
+    if (f.vat) where.push(f.vat === 'yes' ? 'i.vat_ore <> 0' : 'i.vat_ore = 0');
     const rows = await withContext(dbContext(ctx), async (_db, client) =>
       (
         await client.query(
           `${INVOICE_LIST_SQL}
-           where ($1::uuid is null or i.customer_id = $1) and ($2::uuid is null or i.contract_id = $2)
-             and ($3::text is null or i.kind = $3)
-             and ($4::text is null or cu.name ilike '%' || $4 || '%' or i.invoice_nr::text = $4 or i.ocr = $4 or k.contract_nr::text = $4)
-             and (i.billing_run_id is null or i.status = 'issued' or $1::uuid is not null)
+           where ${where.join('\n             and ')}
            order by i.status = 'draft' desc, i.invoice_nr desc nulls first, i.created_at desc
-           limit ${max}`,
-          [customerId || null, contractId || null, kind || null, q?.trim() || null],
+           limit ${f.limit}`,
+          params,
         )
       ).rows,
     );
     const t = today();
     const withState = rows.map((r) => ({ ...r, state: paymentState(r, t) }));
+    const state = f.state;
     if (!state) return withState;
     if (state === 'open') return withState.filter((r) => ['unpaid', 'partially_paid', 'overdue'].includes(r.state));
+    if (state === 'paid') return withState.filter((r) => ['paid', 'overpaid'].includes(r.state));
     return withState.filter((r) => r.state === state);
   }
 

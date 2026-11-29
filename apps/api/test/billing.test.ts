@@ -375,4 +375,55 @@ describe('utskick, betalning och kreditering', () => {
     expect(s.body.openCount).toBeGreaterThan(0);
     expect(s.body.openOre).toBeGreaterThan(0);
   });
+
+  it('filtrerar fakturalistan på period, datum, bolag, fastighet, moms och mer', async () => {
+    type Row = {
+      id: string;
+      kind: string;
+      state: string;
+      invoiceNr: number | null;
+      invoiceDate: string;
+      periodFrom: string | null;
+      periodTo: string | null;
+      companyId: string;
+      customerName: string;
+      vatOre: number;
+      deliveryMethod: string;
+      properties: string;
+      autogiro: boolean;
+    };
+    const list = async (qs: string) => (await agent.get(`/invoices?${qs}`).expect(200)).body as Row[];
+    const all = await list('limit=5000');
+    expect(all.length).toBeGreaterThan(3);
+    expect(all.every((r) => typeof r.autogiro === 'boolean')).toBe(true);
+    expect(all.some((r) => r.properties.includes('Kvarnen'))).toBe(true);
+
+    // Period december–februari: fakturans period (eller fakturadatum) överlappar månaderna
+    const span = await list('periodFrom=2026-12&periodTo=2027-02');
+    const overlaps = (r: Row) => (r.periodTo ?? r.periodFrom ?? r.invoiceDate) >= '2026-12-01' && (r.periodFrom ?? r.invoiceDate) <= '2027-02-28';
+    expect(span.length).toBeGreaterThan(0);
+    expect(span.every(overlaps)).toBe(true);
+    expect(span.length).toBe(all.filter(overlaps).length);
+
+    const dated = await list('dateFrom=2027-01-01&dateTo=2027-02-28');
+    expect(dated.every((r) => r.invoiceDate >= '2027-01-01' && r.invoiceDate <= '2027-02-28')).toBe(true);
+    expect(dated.length).toBe(all.filter((r) => r.invoiceDate >= '2027-01-01' && r.invoiceDate <= '2027-02-28').length);
+
+    expect((await list(`companyId=${companyB}`)).every((r) => r.companyId === companyB)).toBe(true);
+    expect((await list(`propertyId=${id.property}`)).every((r) => r.properties.includes('Kvarnen'))).toBe(true);
+    expect((await list('vat=yes')).every((r) => r.vatOre !== 0)).toBe(true);
+    expect((await list('vat=no')).every((r) => r.vatOre === 0)).toBe(true);
+    expect((await list('deliveryMethod=post')).every((r) => r.deliveryMethod === 'post')).toBe(true);
+    expect((await list('kind=rent_notice')).every((r) => r.kind === 'rent_notice')).toBe(true);
+    expect((await list('autogiro=yes')).length).toBe(0);
+    expect((await list('autogiro=no&limit=5000')).length).toBe(all.length);
+    expect((await list('customer=bageri')).every((r) => r.customerName === 'Bageriet AB')).toBe(true);
+    const nr = all.find((r) => r.invoiceNr)!.invoiceNr!;
+    expect((await list(`invoiceNr=${nr}`)).some((r) => r.invoiceNr === nr)).toBe(true);
+    expect((await list('state=paid')).every((r) => ['paid', 'overpaid'].includes(r.state))).toBe(true);
+    // Tomma fält räknas som inget filter, felaktiga värden stoppas
+    expect((await list('periodFrom=&vat=&limit=5000')).length).toBe(all.length);
+    await agent.get('/invoices?periodFrom=2027-13').expect(400);
+    await agent.get('/invoices?propertyId=abc').expect(400);
+  });
 });
