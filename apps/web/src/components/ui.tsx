@@ -387,29 +387,20 @@ export function formatDateTime(iso: string) {
 }
 
 /**
- * TerraMetrys märke: konturlinjer över en horisont, som på en karta.
- * Skogsgrön ruta med varm ljus linje, samma i ljust och mörkt läge.
+ * TerraMetrys märke: en kvadratisk ram av fyra hörn med en romb i mitten.
+ * Ritas i textfärgen (currentColor), så den fungerar i både ljust och mörkt läge.
  */
-export function Logo({ size = 26 }: { size?: number }) {
+export function Logo({ size = 22, className }: { size?: number; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 26 26" aria-hidden className="shrink-0">
-      <rect width="26" height="26" rx="7" fill="var(--color-brand)" />
-      <g fill="none" stroke="var(--color-on-brand)" strokeLinecap="round" strokeWidth="1.6">
-        <path d="M6 18.5h14" />
-        <path d="M7.5 15.5c1.6-3.6 3.4-5.6 5.5-5.6s3.9 2 5.5 5.6" opacity="0.95" />
-        <path d="M10.5 15.5c.8-1.6 1.6-2.4 2.5-2.4s1.7.8 2.5 2.4" opacity="0.6" />
-      </g>
+    <svg width={size} height={size} viewBox="0 0 44 44" aria-hidden className={cx('shrink-0 text-ink', className)} fill="currentColor">
+      <path d="M0 0h17v6H6v11H0zM27 0h17v17h-6V6H27zM0 27h6v11h11v6H0zM38 27h6v17H27v-6h11zM22 13.5 30.5 22 22 30.5 13.5 22z" />
     </svg>
   );
 }
 
-/** TerraMetrys ordmärke. */
+/** TerraMetrys ordmärke: märket och namnet i en enkel, ren stil. */
 export function Wordmark({ className }: { className?: string }) {
-  return (
-    <span className={cx('text-[15px] font-semibold tracking-[-0.015em] text-ink', className)}>
-      Terra<span className="font-normal text-ink-2">Metry</span>
-    </span>
-  );
+  return <span className={cx('text-[17px] font-normal leading-none tracking-[-0.015em] text-ink', className)}>TerraMetry</span>;
 }
 
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { key: T; label: string; count?: number }[]; value: T; onChange: (t: T) => void }) {
