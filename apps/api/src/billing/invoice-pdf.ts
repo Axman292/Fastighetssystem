@@ -140,7 +140,8 @@ function drawInvoice(doc: Doc, d: InvoiceDetail) {
     const desc = l.quantity !== 1 ? `${l.description} (${l.quantity.toLocaleString('sv-SE')} à ${kr(l.unitPriceOre)})` : l.description;
     doc.font('Helvetica').fontSize(9).fillColor(ink).text(desc, col.desc + (l.objectNr ? 8 : 0), y, { width: col.period - col.desc - 12 });
     const rowBottom = doc.y;
-    const period = l.periodFrom && l.periodTo ? (l.periodFrom === l.periodTo ? l.periodFrom : `${l.periodFrom} – ${l.periodTo}`) : '';
+    // Hela månader skrivs ut som "januari 2027", så att det syns vilken månad varje belopp avser
+    const period = l.periodFrom && l.periodTo ? (l.periodFrom === l.periodTo ? l.periodFrom : periodLabel({ from: l.periodFrom, to: l.periodTo })) : '';
     doc.fillColor(muted).fontSize(8.5).text(period, col.period, y + 0.5, { width: 125 });
     doc.text(l.vatRateBp ? `${l.vatRateBp / 100} %` : '–', col.vat, y + 0.5, { width: 30, align: 'right' });
     doc.fillColor(ink).fontSize(9).text(kr(l.netOre), col.amount, y, { width: 90, align: 'right' });

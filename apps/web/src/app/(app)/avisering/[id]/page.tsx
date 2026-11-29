@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Fragment, use, useCallback, useEffect, useState } from 'react';
 import { SectionHeader } from '@/components/edit-form';
 import { InvoiceRow } from '@/components/invoice-table';
-import { Badge, Button, Card, Dialog, ErrorNote, Field, Input, PageHeader, Stat, cx } from '@/components/ui';
+import { Badge, Button, Card, Dialog, ErrorNote, Field, Input, PageHeader, Select, Stat, cx } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { RUN_STATUS, RunRow } from '@/lib/billing';
 import { DELIVERY_LABEL, DELIVERY_STATUS, LINE_KIND_LABEL, fmtOre, fmtPeriod } from '@/lib/format';
@@ -153,9 +153,25 @@ export default function RunPage({ params }: { params: Promise<{ id: string }> })
         <Badge tone={status.tone}>{status.label}</Badge>
         <span>Fakturadatum {run.invoiceDate}</span>
         <span>·</span>
-        <span>{run.dueDate ? `Förfaller ${run.dueDate}` : 'Förfallodag per avtal'}</span>
+        <span>{run.dueDate ? `Förfaller ${run.dueDate}` : run.paymentTermsDays != null ? `${run.paymentTermsDays} dagar netto` : 'Förfallodag per avtal'}</span>
+        {run.periodKind && run.periodKind !== 'month' && (
+          <>
+            <span>·</span>
+            <span>{run.invoiceMode === 'combined' ? 'En samlad faktura per hyresgäst' : 'En avi per månad'}</span>
+          </>
+        )}
         <span>·</span>
         <span>{run.properties.length ? run.properties.map((p) => p.name).join(', ') : 'Alla fastigheter'}</span>
+        {(run.customerIds?.length || run.objectIds?.length) && (
+          <>
+            <span>·</span>
+            <span>
+              {[run.customerIds?.length ? `${run.customerIds.length} valda hyresgäster` : '', run.objectIds?.length ? `${run.objectIds.length} valda objekt` : '']
+                .filter(Boolean)
+                .join(', ')}
+            </span>
+          </>
+        )}
         {issued && run.issuedAt && (
           <>
             <span>·</span>
@@ -173,6 +189,9 @@ export default function RunPage({ params }: { params: Promise<{ id: string }> })
         </div>
       )}
       {notice && <div className="mb-4 rounded-md bg-accent-soft px-3 py-2 text-[13px] text-accent">{notice}</div>}
+      {draft && run.autoSend && run.autoResult && (
+        <div className="mb-4 rounded-md bg-warn-soft px-3 py-2 text-[13px] text-warn">Körningen skulle skickas automatiskt. {run.autoResult}</div>
+      )}
 
       <div className="mb-8 grid grid-cols-4 gap-3">
         <Stat label="Avier" value={run.invoiceCount} sub={`${new Set(run.invoices.map((i) => i.customerId)).size} hyresgäster`} />
@@ -337,7 +356,7 @@ export default function RunPage({ params }: { params: Promise<{ id: string }> })
                                       </span>
                                     )}
                                   </td>
-                                  <td className="w-56 py-1.5 pr-3 text-ink-3">{l.periodFrom ? `${l.periodFrom} – ${l.periodTo}` : ''}</td>
+                                  <td className="w-56 py-1.5 pr-3 text-ink-3">{l.periodFrom ? (l.periodFrom === l.periodTo ? l.periodFrom : fmtPeriod(l.periodFrom, l.periodTo)) : ''}</td>
                                   <td className="w-28 py-1.5 pr-3 text-right text-ink-3">{l.vatRateBp ? `${l.vatRateBp / 100} % moms` : 'momsfri'}</td>
                                   <td className="w-28 py-1.5 text-right tabular">{fmtOre(l.netOre, true)}</td>
                                 </tr>
@@ -559,15 +578,22 @@ function ApproveDialog({ open, run, warnings, onClose, onDone }: { open: boolean
 }
 
 function SettingsDialog({ open, run, onClose, onDone }: { open: boolean; run: RunDetail; onClose: () => void; onDone: () => void }) {
+  const explicit = !!run.periodKind && run.periodKind !== 'month';
   const [invoiceDate, setInvoiceDate] = useState(run.invoiceDate);
+  const [dueMode, setDueMode] = useState<'contract' | 'date' | 'terms'>('contract');
   const [dueDate, setDueDate] = useState(run.dueDate ?? '');
+  const [termsDays, setTermsDays] = useState(String(run.paymentTermsDays ?? 30));
+  const [mode, setMode] = useState<'separate' | 'combined'>(run.invoiceMode ?? 'separate');
   const [properties, setProperties] = useState<{ id: string; name: string; designation: string }[]>([]);
   const [selected, setSelected] = useState<string[]>(run.propertyIds ?? []);
   const [error, setError] = useState<ApiError | null>(null);
   useEffect(() => {
     if (!open) return;
     setInvoiceDate(run.invoiceDate);
+    setDueMode(run.dueDate ? 'date' : run.paymentTermsDays != null ? 'terms' : 'contract');
     setDueDate(run.dueDate ?? '');
+    setTermsDays(String(run.paymentTermsDays ?? 30));
+    setMode(run.invoiceMode ?? 'separate');
     setSelected(run.propertyIds ?? []);
     setError(null);
     api<{ id: string; name: string; designation: string }[]>('/properties', { companyId: run.companyId }).then(setProperties);
@@ -576,13 +602,40 @@ function SettingsDialog({ open, run, onClose, onDone }: { open: boolean; run: Ru
   return (
     <Dialog open={open} onClose={onClose} title="Ändra urval och datum" wide>
       <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-4">
+        {explicit && (
+          <div className="grid grid-cols-2 gap-2">
+            {(['separate', 'combined'] as const).map((m) => (
+              <label
+                key={m}
+                className={cx('flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-[13px]', mode === m ? 'border-accent bg-accent-soft' : 'border-line')}
+              >
+                <input type="radio" className="size-4 accent-[var(--color-brand)]" checked={mode === m} onChange={() => setMode(m)} />
+                {m === 'separate' ? 'En avi per månad' : 'En samlad faktura för perioden'}
+              </label>
+            ))}
+          </div>
+        )}
+        <div className="grid grid-cols-3 gap-4">
           <Field label="Fakturadatum" error={fe('invoiceDate')}>
             <Input type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} />
           </Field>
-          <Field label="Förfallodatum" error={fe('dueDate')} hint="Tomt = sista bankdagen före perioden">
-            <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+          <Field label="Förfallodag">
+            <Select value={dueMode} onChange={(e) => setDueMode(e.target.value as 'contract' | 'date' | 'terms')}>
+              <option value="contract">Enligt avtal</option>
+              <option value="date">Fast datum</option>
+              <option value="terms">Betalningsvillkor</option>
+            </Select>
           </Field>
+          {dueMode === 'date' && (
+            <Field label="Förfallodatum" error={fe('dueDate')}>
+              <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            </Field>
+          )}
+          {dueMode === 'terms' && (
+            <Field label="Dagar netto" error={fe('paymentTermsDays')}>
+              <Input type="number" min={0} max={365} value={termsDays} onChange={(e) => setTermsDays(e.target.value)} />
+            </Field>
+          )}
         </div>
         <div>
           <div className="mb-1.5 text-[12px] font-medium text-ink-2">Fastigheter</div>
@@ -610,12 +663,19 @@ function SettingsDialog({ open, run, onClose, onDone }: { open: boolean; run: Ru
             Avbryt
           </Button>
           <Button
+            disabled={dueMode === 'date' && !dueDate}
             onClick={async () => {
               setError(null);
               try {
                 await api(`/billing-runs/${run.id}`, {
                   method: 'PATCH',
-                  body: { invoiceDate, dueDate: dueDate || null, propertyIds: selected.length ? selected : null },
+                  body: {
+                    invoiceDate,
+                    dueDate: dueMode === 'date' ? dueDate : null,
+                    paymentTermsDays: dueMode === 'terms' ? Number(termsDays) : null,
+                    ...(explicit ? { invoiceMode: mode } : {}),
+                    propertyIds: selected.length ? selected : null,
+                  },
                   companyId: run.companyId,
                 });
                 onDone();

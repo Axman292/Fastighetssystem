@@ -206,18 +206,52 @@ export function ocrValid(ocr: string): boolean {
 
 const MONTHS = ['januari', 'februari', 'mars', 'april', 'maj', 'juni', 'juli', 'augusti', 'september', 'oktober', 'november', 'december'];
 
-/** "januari 2027", "kvartal 1 2027" eller "2027-01-15 – 2027-01-31". */
+/** "januari 2027", "kvartal 1 2027", "halvår 1 2027", "helår 2027", "januari–maj 2027" eller "2027-01-15 – 2027-01-31". */
 export function periodLabel(p: Period): string {
   const [y, m, d] = ymd(p.from);
-  const full = d === 1 && p.to === lastDayOfMonth(p.from);
-  if (full) return `${MONTHS[m - 1]} ${y}`;
-  if (d === 1 && (m - 1) % 3 === 0 && p.to === lastDayOfMonth(addMonths(p.from, 2))) {
-    return `kvartal ${(m - 1) / 3 + 1} ${y}`;
+  const [ty, tm] = ymd(p.to);
+  const wholeMonths = d === 1 && p.to === lastDayOfMonth(p.to);
+  if (!wholeMonths) return `${p.from} – ${p.to}`;
+  if (y === ty && m === tm) return `${MONTHS[m - 1]} ${y}`;
+  if (y === ty && (m - 1) % 3 === 0 && tm === m + 2) return `kvartal ${(m - 1) / 3 + 1} ${y}`;
+  if (y === ty && m === 1 && tm === 12) return `helår ${y}`;
+  if (y === ty && (m === 1 || m === 7) && tm === m + 5) return `halvår ${m === 1 ? 1 : 2} ${y}`;
+  if (y === ty) return `${MONTHS[m - 1]}–${MONTHS[tm - 1]} ${y}`;
+  return `${MONTHS[m - 1]} ${y} – ${MONTHS[tm - 1]} ${ty}`;
+}
+
+export type PeriodKind = 'month' | 'quarter' | 'half_year' | 'year' | 'custom';
+
+/** Längsta period som kan aviseras i en körning. */
+export const MAX_RUN_MONTHS = 24;
+
+/**
+ * Perioden för en aviseringskörning. Kvartal, halvår och år räknas från
+ * kalenderårets början: Q1 = januari–mars, halvår 1 = januari–juni.
+ * Egen period går från startmånaden till och med slutmånaden.
+ */
+export function runPeriod(kind: PeriodKind, startMonth: string, endMonth?: string | null): Period {
+  const [y, m] = ymd(startMonth);
+  const len = { month: 1, quarter: 3, half_year: 6, year: 12 } as const;
+  if (kind === 'custom') {
+    const from = fmt(y, m, 1);
+    return { from, to: lastDayOfMonth(endMonth ? monthStart(endMonth) : from) };
   }
-  if (d === 1 && p.to === lastDayOfMonth(addMonths(p.from, 2))) {
-    return `${MONTHS[m - 1]}–${MONTHS[ymd(p.to)[1] - 1]} ${y}`;
+  const n = len[kind];
+  const first = Math.floor((m - 1) / n) * n + 1;
+  const from = fmt(y, first, 1);
+  return { from, to: lastDayOfMonth(addMonths(from, n - 1)) };
+}
+
+/** Kalendermånaderna i en period, som egna perioder. */
+export function monthsIn(p: Period): Period[] {
+  const out: Period[] = [];
+  for (let cursor = monthStart(p.from); cursor <= p.to; cursor = addMonths(cursor, 1)) {
+    const from = cursor > p.from ? cursor : p.from;
+    const end = lastDayOfMonth(cursor);
+    out.push({ from, to: end < p.to ? end : p.to });
   }
-  return `${p.from} – ${p.to}`;
+  return out;
 }
 
 export function monthLabel(iso: string): string {

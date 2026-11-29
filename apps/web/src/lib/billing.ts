@@ -6,6 +6,17 @@ export interface RunRow {
   companyName: string;
   runNr: number;
   periodMonth: string;
+  /** "januari 2027", "kvartal 1 2027" osv. */
+  periodLabel?: string;
+  periodKind?: 'month' | 'quarter' | 'half_year' | 'year' | 'custom';
+  periodFrom?: string | null;
+  periodTo?: string | null;
+  invoiceMode?: 'separate' | 'combined';
+  paymentTermsDays?: number | null;
+  customerIds?: string[] | null;
+  objectIds?: string[] | null;
+  autoSend?: boolean;
+  autoResult?: string | null;
   invoiceDate: string;
   dueDate: string | null;
   status: string;
