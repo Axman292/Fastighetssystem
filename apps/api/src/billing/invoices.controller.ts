@@ -23,6 +23,7 @@ import { withContext } from '../db/db';
 import { Ctx, dbContext, RequestContext, requireCompany } from '../auth/request-context';
 import { addDays } from '../contracts/contract-rules';
 import { bankDayOnOrAfter, vatFor } from './billing-rules';
+import { guardPersonalId } from '../common/personal-id';
 import { billToFor, INVOICE_LIST_SQL, insertLines, issueInvoices, loadInvoice, NewLine, paymentState, recalcInvoice, resolveChannel } from './invoice-store';
 import { renderInvoicePdf } from './invoice-pdf';
 import { peppolXml } from './peppol';
@@ -167,7 +168,7 @@ export class InvoicesController {
   @Get(':id')
   async get(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
     const d = await withContext(dbContext(ctx, ctx.access.map((a) => a.companyId)), (_db, client) => loadInvoice(client, id));
-    return { ...d, state: paymentState(d, today()) };
+    return { ...d, billTo: guardPersonalId(ctx, d.companyId, d.billTo), state: paymentState(d, today()) };
   }
 
   @Patch(':id')
