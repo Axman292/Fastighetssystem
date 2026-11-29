@@ -31,14 +31,19 @@ export default function OverviewPage() {
 
   return (
     <>
-      <PageHeader title={`God ${greeting()}, ${me.user.name.split(' ')[0]}`} description={`Visar ${scope}${d ? ` per ${d.today}` : ''}.`} />
+      <PageHeader
+        eyebrow="Översikt"
+        title={`God ${greeting()}, ${me.user.name.split(' ')[0]}`}
+        description={`Läget för ${scope}${d ? ` per ${d.today}` : ''}. Klicka på ett tal för att se listan bakom.`}
+      />
       {error && <Card className="mb-4 px-4 py-3 text-[13px] text-bad">{error}</Card>}
 
       {/* Huvudtalen */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
           href="/rapporter/hyreslista"
           label="Uthyrningsgrad"
+          icon="M3 17h14M5 17V8l5-3 5 3v9M8.5 17v-4h3v4"
           value={o ? fmtPct(o.byValue) : undefined}
           sub={o ? `${o.let} av ${o.objects} objekt uthyrda (${fmtPct(o.byCount)})` : undefined}
           meter={o?.byValue ?? undefined}
@@ -47,6 +52,7 @@ export default function OverviewPage() {
         <Kpi
           href="/avtal?tab=all"
           label="Avtalad hyra per månad"
+          icon="M6 3h6l3 3v11H6zM9 9h4M9 12h4"
           value={d ? fmtOre(d.rent.monthlyOre) : undefined}
           sub={d ? `${fmtOre(d.rent.monthlyOre * 12)} per år · ${d.rent.contracts} avtal` : undefined}
           hint="Exklusive moms"
@@ -54,6 +60,7 @@ export default function OverviewPage() {
         <Kpi
           href="/fakturor?tab=open"
           label="Obetalt"
+          icon="M10 4v6l3.5 2M10 17.5a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15z"
           value={r ? fmtOre(r.openOre) : undefined}
           sub={r ? (r.overdueOre ? `varav ${fmtOre(r.overdueOre)} förfallet` : `${r.openCount} fakturor, inget förfallet`) : undefined}
           subTone={r && r.overdueOre > 0 ? 'warn' : undefined}
@@ -61,6 +68,7 @@ export default function OverviewPage() {
         <Kpi
           href="/inbetalningar?tab=payments"
           label="Inbetalt denna månad"
+          icon="M3 7h14v9H3zM3 10h14M6 13h3"
           value={p ? fmtOre(p.thisMonthOre) : undefined}
           sub={p ? `${p.thisMonthCount} betalningar · förra månaden ${fmtOre(p.lastMonthOre)}` : undefined}
           meter={p && p.dueThisMonthOre > 0 ? Math.min(1, (p.dueThisMonthOre - p.dueThisMonthOpenOre) / p.dueThisMonthOre) : undefined}
@@ -69,7 +77,8 @@ export default function OverviewPage() {
       </div>
 
       {/* Saker att hålla koll på */}
-      <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+      <Section title="Att hålla koll på" description="Det som kan behöva göras något åt.">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <Small
           href="/rapporter/hyreslista"
           label="Lediga objekt"
@@ -99,30 +108,34 @@ export default function OverviewPage() {
         />
         {d?.extras.map((e) => <Small key={e.key} href={e.href} label={e.label} value={e.value} sub={e.sub} tone={e.tone === 'neutral' ? undefined : e.tone} />)}
         {d && !d.extras.some((e) => e.key === 'fault-reports') && (
-          <Card className="px-4 py-3">
-            <div className="text-[12px] text-ink-3">Öppna felanmälningar</div>
-            <div className="mt-1.5 text-[13px] text-ink-3">Visas här när felanmälan är på plats</div>
+          <Card className="px-4 py-3.5">
+            <div className="text-[12px] font-medium text-ink-3">Öppna felanmälningar</div>
+            <div className="mt-2 text-[12.5px] text-ink-3">Visas här när felanmälan är på plats</div>
           </Card>
         )}
       </div>
+      </Section>
 
       {/* Diagram */}
-      <div className="mt-8 grid grid-cols-1 gap-3 xl:grid-cols-3">
-        <Card className="px-5 pb-4 pt-4 xl:col-span-2">
-          <SectionHead title="Fakturerat och inbetalt per månad" href="/rapporter/manadsanalys" link="Månadsanalys" />
+      <Section title="Ekonomi" description="Fakturering, inbetalningar och kundreskontra de senaste tolv månaderna.">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <Card className="px-6 pb-5 pt-5 xl:col-span-2">
+          <CardHead title="Fakturerat och inbetalt per månad" href="/rapporter/manadsanalys" link="Månadsanalys" />
           {d ? <MonthChart months={d.months} /> : <ChartSkeleton />}
         </Card>
-        <Card className="px-5 pb-4 pt-4">
-          <SectionHead title="Obetalt efter ålder" href="/reskontra" link="Kundreskontra" />
+        <Card className="px-6 pb-5 pt-5">
+          <CardHead title="Obetalt efter ålder" href="/reskontra" link="Kundreskontra" />
           {r ? <AgingBars aging={r.aging} /> : <ChartSkeleton />}
         </Card>
       </div>
+      </Section>
 
       {/* Avtal */}
-      <div className="mt-8 grid grid-cols-1 gap-3 xl:grid-cols-2">
+      <Section title="Avtal" description="Avtal som behöver en åtgärd, avtal som snart slutar och nya uppsägningar.">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <div>
-          <SectionHead title="Avtal att hantera" href="/avtal" link="Alla att hantera" />
           <Card className="divide-y divide-line">
+            <CardHead title="Att hantera" href="/avtal" link="Alla att hantera" count={c?.attentionCount} inset />
             {c?.attention.map((a, i) => (
               <ListLink key={i} href={`/avtal/${a.contractId}`} badge={<Badge tone={a.severity === 'high' ? 'warn' : 'neutral'}>{a.date}</Badge>} title={a.customerName} text={a.message} right={a.objects} />
             ))}
@@ -130,9 +143,9 @@ export default function OverviewPage() {
             {!c && <Empty>Hämtar …</Empty>}
           </Card>
         </div>
-        <div>
-          <SectionHead title="Avtal som slutar inom 90 dagar" href="/rapporter/in-och-avflyttning" link="In- och avflyttningar" />
+        <div className="space-y-4">
           <Card className="divide-y divide-line">
+            <CardHead title="Slutar inom 90 dagar" href="/rapporter/in-och-avflyttning" link="In- och avflyttningar" count={c?.ending.length} inset />
             {c?.ending.slice(0, 6).map((e) => (
               <ListLink
                 key={e.contractId}
@@ -146,8 +159,8 @@ export default function OverviewPage() {
             {c && c.ending.length === 0 && <Empty>Inga avtal slutar de närmaste 90 dagarna.</Empty>}
             {!c && <Empty>Hämtar …</Empty>}
           </Card>
-          <h3 className="mb-2 mt-5 text-[13px] font-semibold">Uppsägningar senaste 30 dagarna</h3>
           <Card className="divide-y divide-line">
+            <CardHead title="Uppsägningar senaste 30 dagarna" count={c?.notices.length} inset />
             {c?.notices.slice(0, 5).map((n) => (
               <ListLink
                 key={n.contractId}
@@ -163,13 +176,13 @@ export default function OverviewPage() {
           </Card>
         </div>
       </div>
+      </Section>
 
       {/* Uthyrning per fastighet */}
-      <div className="mt-8">
-        <SectionHead title="Uthyrning per fastighet" href="/fastigheter" link="Alla fastigheter" />
+      <Section title="Uthyrning per fastighet" href="/fastigheter" link="Alla fastigheter">
         <Card className="divide-y divide-line">
           {d?.properties.map((pr) => (
-            <Link key={pr.id} href={`/fastigheter/${pr.id}`} className="flex items-center gap-4 px-4 py-3 hover:bg-subtle/60">
+            <Link key={pr.id} href={`/fastigheter/${pr.id}`} className="flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-subtle/60">
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[13px] font-medium">{pr.name}</div>
                 {!active && <div className="truncate text-[12px] text-ink-3">{pr.companyName}</div>}
@@ -186,45 +199,44 @@ export default function OverviewPage() {
           {d && d.properties.length === 0 && <Empty>Inga fastigheter med objekt än.</Empty>}
           {!d && <Empty>Hämtar …</Empty>}
         </Card>
-      </div>
+      </Section>
 
       {/* Per bolag i koncernvyn */}
       {!active && d && d.companies.length > 1 && (
-        <div className="mt-8">
-          <SectionHead title="Per bolag" href="/bolag" link="Alla bolag" />
+        <Section title="Per bolag" href="/bolag" link="Alla bolag">
           <Card className="overflow-x-auto">
             <table className="w-full text-[13px]">
               <thead>
-                <tr className="border-b border-line text-left text-[12px] text-ink-3">
-                  <th className="px-4 py-2.5 font-medium">Bolag</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Uthyrningsgrad</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Hyra per månad</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Obetalt</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Förfallet</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Omatchade</th>
+                <tr className="border-b border-line bg-subtle/60 text-left text-[12px] text-ink-3">
+                  <th className="px-5 py-3 font-medium">Bolag</th>
+                  <th className="px-5 py-3 text-right font-medium">Uthyrningsgrad</th>
+                  <th className="px-5 py-3 text-right font-medium">Hyra per månad</th>
+                  <th className="px-5 py-3 text-right font-medium">Obetalt</th>
+                  <th className="px-5 py-3 text-right font-medium">Förfallet</th>
+                  <th className="px-5 py-3 text-right font-medium">Omatchade</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {d.companies.map((co) => (
                   <tr key={co.id} className="hover:bg-subtle/60">
-                    <td className="px-4 py-2.5">
+                    <td className="px-5 py-3">
                       <Link href={`/bolag/${co.id}`} className="font-medium hover:underline">
                         {co.name}
                       </Link>
                     </td>
-                    <td className="px-4 py-2.5 text-right tabular">
+                    <td className="px-5 py-3 text-right tabular">
                       {fmtPct(co.occupancy)} <span className="text-ink-3">({co.let}/{co.objects})</span>
                     </td>
-                    <td className="px-4 py-2.5 text-right tabular">{fmtOre(co.monthlyRentOre)}</td>
-                    <td className="px-4 py-2.5 text-right tabular">{fmtOre(co.openOre)}</td>
-                    <td className={cx('px-4 py-2.5 text-right tabular', co.overdueOre > 0 && 'text-warn')}>{fmtOre(co.overdueOre)}</td>
-                    <td className={cx('px-4 py-2.5 text-right tabular', co.unmatched > 0 && 'text-warn')}>{co.unmatched}</td>
+                    <td className="px-5 py-3 text-right tabular">{fmtOre(co.monthlyRentOre)}</td>
+                    <td className="px-5 py-3 text-right tabular">{fmtOre(co.openOre)}</td>
+                    <td className={cx('px-5 py-3 text-right tabular', co.overdueOre > 0 && 'text-warn')}>{fmtOre(co.overdueOre)}</td>
+                    <td className={cx('px-5 py-3 text-right tabular', co.unmatched > 0 && 'text-warn')}>{co.unmatched}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </Card>
-        </div>
+        </Section>
       )}
     </>
   );
@@ -274,44 +286,77 @@ interface Dashboard {
 // Byggstenar
 // ---------------------------------------------------------------------
 
-function Kpi({ href, label, value, sub, hint, meter, subTone }: { href: string; label: string; value?: string; sub?: string; hint?: string; meter?: number; subTone?: 'warn' }) {
+function Kpi({
+  href,
+  label,
+  value,
+  sub,
+  hint,
+  meter,
+  subTone,
+  icon,
+}: {
+  href: string;
+  label: string;
+  value?: string;
+  sub?: string;
+  hint?: string;
+  meter?: number;
+  subTone?: 'warn';
+  icon: string;
+}) {
   return (
-    <Link href={href} className="group block rounded-lg bg-surface px-4 py-3.5 shadow-card transition-colors hover:bg-subtle/50">
-      <div className="flex items-center justify-between text-[12px] text-ink-3">
-        <span>{label}</span>
+    <Link
+      href={href}
+      className="group flex h-full flex-col rounded-lg bg-surface px-5 pb-4 pt-4 shadow-card transition-colors hover:bg-subtle/40 focus-visible:outline-2 focus-visible:outline-accent"
+    >
+      <div className="flex items-center gap-2.5">
+        <span className="flex size-7 items-center justify-center rounded-md bg-accent-soft text-accent" aria-hidden>
+          <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+            <path d={icon} />
+          </svg>
+        </span>
+        <span className="flex-1 truncate text-[12.5px] font-medium text-ink-2">{label}</span>
         <Arrow />
       </div>
-      <div className="mt-1 text-[24px] font-semibold tabular tracking-[-0.01em]">{value ?? '–'}</div>
-      {sub && <div className={cx('mt-0.5 text-[12px]', subTone === 'warn' ? 'text-warn' : 'text-ink-2')}>{sub}</div>}
-      {meter !== undefined && (
-        <div className="mt-2.5">
-          <Meter value={meter} />
-        </div>
-      )}
-      {hint && <div className="mt-1.5 text-[11px] text-ink-3">{hint}</div>}
+      <div className="mt-4 text-[28px] font-semibold leading-none tabular tracking-[-0.025em] text-ink">{value ?? '–'}</div>
+      {sub && <div className={cx('mt-2 text-[12.5px] leading-snug', subTone === 'warn' ? 'text-warn' : 'text-ink-2')}>{sub}</div>}
+      <div className="mt-auto">
+        {meter !== undefined && (
+          <div className="pt-4">
+            <Meter value={meter} />
+          </div>
+        )}
+        {hint && <div className={cx('text-[11.5px] text-ink-3', meter !== undefined ? 'mt-2' : 'pt-3')}>{hint}</div>}
+      </div>
     </Link>
   );
 }
 
 function Small({ href, label, value, sub, tone }: { href: string; label: string; value?: string; sub?: string; tone?: 'warn' | 'bad' }) {
   return (
-    <Link href={href} className="group block rounded-lg bg-surface px-4 py-3 shadow-card transition-colors hover:bg-subtle/50">
-      <div className="flex items-center justify-between text-[12px] text-ink-3">
+    <Link
+      href={href}
+      className={cx(
+        'group relative block overflow-hidden rounded-lg bg-surface px-4 py-3.5 shadow-card transition-colors hover:bg-subtle/40 focus-visible:outline-2 focus-visible:outline-accent',
+      )}
+    >
+      {tone && <span className={cx('absolute inset-y-0 left-0 w-[3px]', tone === 'bad' ? 'bg-bad' : 'bg-warn')} aria-hidden />}
+      <div className="flex items-center justify-between gap-2 text-[12px] font-medium text-ink-3">
         <span className="truncate">{label}</span>
         <Arrow />
       </div>
-      <div className="mt-0.5 flex items-center gap-2">
-        {tone && <span className={cx('h-1.5 w-1.5 rounded-full', tone === 'bad' ? 'bg-bad' : 'bg-warn')} aria-hidden />}
-        <span className="text-[18px] font-semibold tabular">{value ?? '–'}</span>
+      <div className={cx('mt-2 text-[20px] font-semibold leading-none tabular tracking-[-0.02em]', tone === 'bad' ? 'text-bad' : tone === 'warn' ? 'text-warn' : 'text-ink')}>
+        {value ?? '–'}
       </div>
-      {sub && <div className="truncate text-[12px] text-ink-3">{sub}</div>}
+      {sub && <div className="mt-1.5 truncate text-[12px] text-ink-3">{sub}</div>}
     </Link>
   );
 }
 
 function Arrow() {
   return (
-    <svg viewBox="0 0 16 16" className="h-3 w-3 text-ink-3 opacity-0 transition-opacity group-hover:opacity-100" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+    <svg viewBox="0 0 16 16" className="h-3 w-3 shrink-0 text-ink-3 opacity-0 transition-opacity group-hover:opacity-100" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
       <path d="M6 3.5 10.5 8 6 12.5" />
     </svg>
   );
@@ -321,29 +366,58 @@ function Meter({ value }: { value: number }) {
   const v = Math.max(0, Math.min(1, value));
   return (
     <div className="h-1.5 w-full overflow-hidden rounded-full bg-subtle" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v * 100)}>
-      <div className="h-full rounded-full bg-accent" style={{ width: `${v * 100}%` }} />
+      <div className="h-full rounded-full bg-chart-1" style={{ width: `${v * 100}%` }} />
     </div>
   );
 }
 
-function SectionHead({ title, href, link }: { title: string; href: string; link: string }) {
+/** Sektion på startsidan: rubrik, kort förklaring och länk till hela listan. */
+function Section({ title, description, href, link, children }: { title: string; description?: string; href?: string; link?: string; children: ReactNode }) {
   return (
-    <div className="mb-3 flex items-end justify-between">
-      <h2 className="text-[14px] font-semibold">{title}</h2>
-      <Link href={href} className="text-[12px] text-accent hover:underline">
-        {link}
-      </Link>
+    <section className="mt-11">
+      <div className="mb-4 flex items-end justify-between gap-4 border-b border-line pb-2.5">
+        <div>
+          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">{title}</h2>
+          {description && <p className="mt-0.5 text-[12.5px] text-ink-3">{description}</p>}
+        </div>
+        {href && link && <MoreLink href={href}>{link}</MoreLink>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** Rubrik inne i ett kort. `inset` när kortet är en lista med rader under. */
+function CardHead({ title, href, link, count, inset }: { title: string; href?: string; link?: string; count?: number; inset?: boolean }) {
+  return (
+    <div className={cx('flex items-center justify-between gap-3', inset ? 'px-5 py-3.5' : 'mb-4')}>
+      <h3 className="flex items-center gap-2 text-[13.5px] font-semibold text-ink">
+        {title}
+        {count !== undefined && count > 0 && <span className="rounded bg-subtle px-1.5 py-px text-[11.5px] font-medium text-ink-2 tabular">{count}</span>}
+      </h3>
+      {href && link && <MoreLink href={href}>{link}</MoreLink>}
     </div>
+  );
+}
+
+function MoreLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link href={href} className="group inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium text-accent hover:text-accent-hover">
+      {children}
+      <svg viewBox="0 0 16 16" className="h-3 w-3 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+        <path d="M6 3.5 10.5 8 6 12.5" />
+      </svg>
+    </Link>
   );
 }
 
 function ListLink({ href, badge, title, text, right }: { href: string; badge: ReactNode; title: string; text: string; right?: string }) {
   return (
-    <Link href={href} className="flex items-center gap-4 px-4 py-3 hover:bg-subtle/60">
-      <div className="shrink-0">{badge}</div>
+    <Link href={href} className="flex items-center gap-4 px-5 py-3 transition-colors hover:bg-subtle/60">
+      <div className="w-[88px] shrink-0">{badge}</div>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[13px] font-medium">{title}</div>
-        <div className="truncate text-[12px] text-ink-2">{text}</div>
+        <div className="truncate text-[13px] font-medium text-ink">{title}</div>
+        <div className="mt-0.5 truncate text-[12px] text-ink-2">{text}</div>
       </div>
       {right && <div className="hidden max-w-[30%] truncate text-[12px] text-ink-3 sm:block">{right}</div>}
     </Link>
@@ -351,7 +425,7 @@ function ListLink({ href, badge, title, text, right }: { href: string; badge: Re
 }
 
 function Empty({ children }: { children: ReactNode }) {
-  return <div className="px-4 py-6 text-center text-[13px] text-ink-3">{children}</div>;
+  return <div className="px-5 py-7 text-center text-[13px] text-ink-3">{children}</div>;
 }
 
 function ChartSkeleton() {

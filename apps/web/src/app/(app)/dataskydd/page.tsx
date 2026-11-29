@@ -333,7 +333,7 @@ function SettingsCard({ settings, onSaved }: { settings: Settings; onSaved: () =
           </div>
         </div>
         <label className="flex cursor-pointer items-center gap-2 text-[13px] font-medium">
-          <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={s.autoEnabled} onChange={(e) => setS({ ...s, autoEnabled: e.target.checked })} />
+          <input type="checkbox" className="size-4 accent-[var(--color-brand)]" checked={s.autoEnabled} onChange={(e) => setS({ ...s, autoEnabled: e.target.checked })} />
           Gallra automatiskt
         </label>
       </div>
@@ -351,7 +351,7 @@ function SettingsCard({ settings, onSaved }: { settings: Settings; onSaved: () =
       <label className="mt-4 flex cursor-pointer items-start gap-2 text-[13px]">
         <input
           type="checkbox"
-          className="mt-0.5 size-4 accent-[var(--color-accent)]"
+          className="mt-0.5 size-4 accent-[var(--color-brand)]"
           checked={s.includeOrganizations}
           onChange={(e) => setS({ ...s, includeOrganizations: e.target.checked })}
         />
