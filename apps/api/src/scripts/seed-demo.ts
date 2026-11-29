@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../app';
 import { closePool } from '../db/db';
+import { addDays, addMonths } from '../compliance/compliance';
 
 /**
  * Fyller en tom testmiljö med påhittade fastigheter, hyresgäster, avtal, avier och betalningar
@@ -324,6 +325,49 @@ export async function seedDemo(email: string, password: string, log = console.lo
     await interest({ name: 'Ivar Isaksson', email: 'ivar@example.se', objectTypes: ['apartment'], minRooms: 1, message: 'Söker etta eller tvåa nära centrum.' });
     await interest({ name: 'Johanna Jönsson', phone: '070-000 00 03', objectTypes: ['parking', 'storage'] });
     await interest({ kind: 'organization', name: 'Kaffebaren Exempel AB', contactPerson: 'Karl Kvist', email: 'karl@example.se', objectTypes: ['commercial', 'restaurant'], minAreaM2: 60 });
+
+    // ---------- Myndighetskrav och egenkontroll ----------
+    await s.post('/auth/switch-company', { companyId: pdf });
+    const day = today;
+    const vent = await supplier({ name: 'Ventilationskontroll Demo AB', defaultAccount: '5170' });
+    await s.post('/compliance/standard', { propertyIds: props.map((p) => p.id), templateKeys: ['sba', 'elrevision', 'radon', 'energideklaration'] });
+    const ovkAge = [37, 34, 22, 14];
+    for (const [i, p] of props.entries()) {
+      await s.post('/compliance/items', {
+        propertyId: p.id,
+        templateKey: 'ovk',
+        name: 'OVK, obligatorisk ventilationskontroll',
+        category: 'ventilation',
+        kind: 'external',
+        intervalMonths: 36,
+        leadDays: 120,
+        lastDone: addMonths(day, -(ovkAge[i % ovkAge.length])),
+        supplierId: vent.id,
+        checklist: ['Certifierad funktionskontrollant anlitad', 'Protokoll mottaget', 'Intyget uppsatt väl synligt i byggnaden', 'Anmärkningar åtgärdade'],
+      });
+    }
+    type Item = { id: string; templateKey: string; checklist: string[] };
+    const itemsOf = (propertyId: string) => s.get<Item[]>(`/compliance/items?propertyId=${propertyId}`);
+    const first = await itemsOf(props[0].id);
+    const sba = first.find((x) => x.templateKey === 'sba')!;
+    await s.post(`/compliance/items/${sba.id}/inspections`, {
+      performedDate: addDays(day, -20),
+      performedBy: 'Fastighetsservice Demo AB',
+      result: 'remarks',
+      summary: 'Nödbelysningen i trapphus B fungerar inte. Barnvagnar i trapphus A.',
+      checklist: sba.checklist.map((text, i) => ({ text, status: i === 3 || i === 2 ? 'remark' : 'ok', note: i === 3 ? 'Trapphus B' : i === 2 ? 'Barnvagnar i trapphus A' : null })),
+    });
+    if (props[1]) {
+      const second = await itemsOf(props[1].id);
+      for (const x of second.filter((i) => i.templateKey === 'elrevision' || i.templateKey === 'sba')) {
+        await s.post(`/compliance/items/${x.id}/inspections`, {
+          performedDate: addMonths(day, x.templateKey === 'sba' ? -11 : -30),
+          performedBy: x.templateKey === 'sba' ? 'Fastighetsservice Demo AB' : 'Elfirman Demo AB',
+          result: 'approved',
+          checklist: x.checklist.map((text) => ({ text, status: 'ok' })),
+        });
+      }
+    }
 
     log(
       `Demodata upplagd: 4 fastigheter, ${contracts.length} avtal och avier för ${months[0]} till ${months[months.length - 1]}.`,

@@ -7,6 +7,7 @@ import { CrudTable } from '@/components/crud-table';
 import { FieldDef, FormDialog, FormFields, fromRow, toBody } from '@/components/form';
 import { ObjectTable } from '@/components/object-table';
 import { PropertyEconomy } from '@/components/property-economy';
+import { PropertyCompliance } from '@/components/compliance';
 import { Badge, Button, Card, ErrorNote, PageHeader, Stat, Table, Tabs, Td } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { newObjectExtraFields, objectFields, propertyFields } from '@/lib/fields';
@@ -33,7 +34,7 @@ interface PropertyDetail {
   [k: string]: unknown;
 }
 
-type Tab = 'objekt' | 'resultat' | 'uppgifter' | 'byggnader' | 'ekonomi' | 'teknik';
+type Tab = 'objekt' | 'resultat' | 'uppgifter' | 'byggnader' | 'ekonomi' | 'teknik' | 'myndighetskrav';
 
 const technicalFields: FieldDef[] = [
   { key: 'heating', label: 'Uppvärmning', half: true, placeholder: 'Fjärrvärme' },
@@ -52,7 +53,7 @@ export default function PropertyPage({ params }: { params: Promise<{ id: string 
   const [p, setP] = useState<PropertyDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const search = useSearchParams();
-  const [tab, setTab] = useState<Tab>(search.get('flik') === 'resultat' ? 'resultat' : 'objekt');
+  const [tab, setTab] = useState<Tab>(search.get('flik') === 'resultat' ? 'resultat' : search.get('flik') === 'myndighetskrav' ? 'myndighetskrav' : 'objekt');
   const [objVersion, setObjVersion] = useState(0);
   const [addingObject, setAddingObject] = useState(false);
 
@@ -113,6 +114,7 @@ export default function PropertyPage({ params }: { params: Promise<{ id: string 
           { key: 'byggnader', label: 'Byggnader' },
           { key: 'ekonomi', label: 'Taxering, värdering och lån' },
           { key: 'teknik', label: 'Teknik och underhåll' },
+          { key: 'myndighetskrav', label: 'Myndighetskrav' },
         ]}
       />
 
@@ -134,6 +136,8 @@ export default function PropertyPage({ params }: { params: Promise<{ id: string 
           <ObjectTable propertyId={id} version={objVersion} hideProperty />
         </div>
       )}
+
+      {tab === 'myndighetskrav' && <PropertyCompliance propertyId={id} editable={can('compliance.manage', p.companyId)} />}
 
       {tab === 'resultat' && <PropertyEconomy propertyId={id} companyId={p.companyId} editable={can('budget.write', p.companyId)} />}
 

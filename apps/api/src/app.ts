@@ -45,6 +45,8 @@ import { InterestsController, PublicInterestController, VacanciesController } fr
 import { MessagesController } from './messages/messages.controller';
 import { DashboardController } from './dashboard/dashboard.controller';
 import { AutogiroController } from './autogiro/autogiro.controller';
+import { ComplianceController } from './compliance/compliance.controller';
+import { ComplianceAlertScheduler } from './compliance/compliance';
 
 @Module({
   controllers: [
@@ -93,11 +95,13 @@ import { AutogiroController } from './autogiro/autogiro.controller';
     MessagesController,
     DashboardController,
     AutogiroController,
+    ComplianceController,
   ],
   providers: [
     AuthService,
     GdprScheduler,
     ContractAlertScheduler,
+    ComplianceAlertScheduler,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: DbErrorsFilter },
   ],
