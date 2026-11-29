@@ -45,6 +45,7 @@ import { InterestsController, PublicInterestController, VacanciesController } fr
 import { MessagesController } from './messages/messages.controller';
 import { DashboardController } from './dashboard/dashboard.controller';
 import { AutogiroController } from './autogiro/autogiro.controller';
+import { KeysController } from './keys/keys.controller';
 
 @Module({
   controllers: [
@@ -93,6 +94,7 @@ import { AutogiroController } from './autogiro/autogiro.controller';
     MessagesController,
     DashboardController,
     AutogiroController,
+    KeysController,
   ],
   providers: [
     AuthService,
