@@ -16,6 +16,8 @@ Saker som inte är fel i dag men som gör systemet svårare att underhålla elle
 | T10 | Webb och API i samma gratisinstans | `deploy/start.sh`, `render.yaml` | Minnet delas (512 MB), och en krasch tar ner båda | Separata tjänster i produktion | Medel (vid produktion) |
 | T11 | Migreringsnummer 0014 saknas | `db/migrations` | Ofarligt, men förvirrande | Dokumentera, byt inte nummer i efterhand | Låg |
 | T12 | Testpersonnummer med giltig kontrollsiffra | `apps/api/test/*` | Kan i teorin tillhöra verkliga personer | Bara Skatteverkets officiella testpersonnummer | Låg |
+| T14 | Radering i stället för makulering | `keys.controller.ts` (`remove`), `compliance.controller.ts` (`removeInspection`, `removeDocument`), `payments` (ta bort betalning) | Underskrivna eller bokförda uppgifter kan försvinna. Revisionsloggen sparar rader men inte filer | Gemensamt mönster: `voided_at`, `voided_by`, `void_reason` och spärr mot radering när något är underskrivet eller bokfört | Medel |
+| T15 | Nummerserier som `max + 1` | `keys/keys.ts:262`, `vacancies.ts` (intresseanmälan), kundnummer | Raderas den senaste återanvänds numret, och en kvittens kan byta identitet | Räknartabell per bolag (som `invoice_series`) för nummer som syns utåt | Låg |
 | T13 | Felfiltret skickar databasens `detail` vid dubbletter | `common/db-errors.filter.ts` | Kan visa t.ex. ett personnummer i felmeddelandet | Skicka bara ett vänligt meddelande | Låg |
 
 ## Principer
@@ -24,3 +26,4 @@ Saker som inte är fel i dag men som gör systemet svårare att underhålla elle
 - Ändra inte fungerande delar utan anledning. Skulden betalas när en modul ändå öppnas.
 - Ny tabell med personuppgifter ska in i gallringen och registerutdraget (`gdpr/gdpr.ts`, `gdpr/extract.ts`) i samma PR.
 - Ny väg som registrerar pengar ska gå via `allocatePayment`.
+- Checklista för varje ny funktion: behörighet för läsning och ändring, maskning av personuppgifter, gallring och registerutdrag, revisionslogg, lås mot samtidiga ändringar, ingen radering av underskrivet eller bokfört, och tester för fel och kantfall.

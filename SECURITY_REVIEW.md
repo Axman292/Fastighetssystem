@@ -1,11 +1,12 @@
 # Säkerhets- och korrekthetsgranskning
 
-Senast uppdaterad: 2026-11-29, mot `main` commit `174e5d3`.
+Senast uppdaterad: 2026-11-29 (runda 2), mot `main` commit `ee718c0`.
 
 Underlag:
 1. Claudes granskning av commit `8a9b833`. Den kördes med migreringar och alla tester mot en riktig PostgreSQL.
 2. ChatGPTs oberoende statiska granskning av samma commit.
 3. Kontroll av varje fynd mot `174e5d3`. Två fynd är återskapade med ett test mot API:t.
+4. ChatGPTs andra granskning (commit `ee718c0`), kontrollerad mot samma commit. Två nya fynd är återskapade med test (19 och 22). Se avsnittet "Runda 2".
 
 Statusvärden: **Bekräftat**, **Delvis bekräftat**, **Motbevisat**, **Redan åtgärdat**, **Kräver verifiering**.
 Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
@@ -31,8 +32,19 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 | 15 | Lösenordslänk visades för den som skickade den | Claude | Redan åtgärdat (PR #38) | – | – |
 | 16 | Ingen CI, rött test på main | Claude | Redan åtgärdat (PR #38) | – | – |
 | 17 | Avrundning av negativa belopp (kredit) | Claude | Kräver verifiering | Låg | A1 |
+| 18 | Lösenordslänk visas för koncernadmin när e-post misslyckas | ChatGPT r2 | Delvis bekräftat (medvetet val) | Låg | A2 |
+| 19 | Dubblerade rader vid nyckelåterlämning | ChatGPT r2 | **Bekräftat, återskapat** | Medel | A9 |
+| 20 | Nyckel kontrolleras inte mot objekt och avtal | ChatGPT r2 | Delvis bekräftat | Låg | A9 |
+| 21 | Samtidiga kontroller på samma krav | ChatGPT r2 | Bekräftat i kod | Låg | A10 |
+| 22 | Fel nästa datum när enda kontrollen tas bort | ChatGPT r2 | **Bekräftat, återskapat** | Hög | A10 |
+| 23 | Tvåminutersregel i bokföringen av betalningar | ChatGPT r2 | Delvis bekräftat | Medel | A3 |
+| 24 | Nyckelkvittenser visar dagens kunduppgifter | ChatGPT r2 | Bekräftat | Låg | A9 |
+| 25 | Underskrivna nyckelkvittenser kan raderas | ChatGPT r2 | Bekräftat | Medel | A9 |
+| 26 | Kontrollprotokoll och dokument kan raderas | ChatGPT r2 | Bekräftat | Medel | A10 |
+| 27 | Läsbehörighet i nyckelregistret | ChatGPT r2 | Delvis bekräftat | Låg | A9 |
+| 28 | Dokumentuppladdning upp till 200 MB per anrop | ChatGPT r2 | Bekräftat | Medel | A10 |
 
-Åtgärdsnumren (A1–A8) finns i `PRODUCTION_READINESS.md`.
+Åtgärdsnumren (A1–A10) finns i `PRODUCTION_READINESS.md`.
 
 ---
 
@@ -102,8 +114,8 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 
 - **Risk:** Användare ser mer personuppgifter än rollen kräver.
 - **Berörd kod:** `auth/request-context.ts` (läsning kräver bara att man har en roll i bolaget), `customers/customers.controller.ts`, `common/personal-id.ts`, `autogiro/autogiro.controller.ts` (rad 98, 166, 319, 347), `vacancies/vacancies.controller.ts`, `gdpr/extract.ts`, `imports/*`.
-- **Befintliga skydd nu:** PR #38 (migrering 0023) inför `customer.personal_id.read`. Attestant och läsbehörig ser personnummer maskerade i kundregistret. Bolagsisoleringen (RLS) är verifierad i databasen.
-- **Kvar:** Maskningen gäller bara `customers.controller.ts`. Autogiromedgivanden visar kontoinnehavarens personnummer och kontonummer, och autogirofiler kan laddas ner av alla roller. Intresseanmälningar, importrader, inkassounderlag och avtals-PDF visar personnummer omaskerat.
+- **Befintliga skydd nu:** PR #38 (migrering 0023) inför `customer.personal_id.read`. Attestant och läsbehörig ser personnummer maskerade i kundregistret, avtalsdetaljer och avtals-PDF, fakturadetaljer samt i autogiromedgivanden och autogiroblanketter (`guardPersonalId`, `guardHolderId` i `common/personal-id.ts`). Rättat i runda 2: första versionen av detta dokument sa felaktigt att maskningen bara gällde kundregistret. Bolagsisoleringen (RLS) är verifierad i databasen.
+- **Kvar:** Kontonummer i autogiromedgivanden visas omaskerat. Autogirofiler (`GET /autogiro/files/:id/download`) och bankfiler kan laddas ner av alla roller och innehåller personnummer och kontonummer. Intresseanmälningar (`vacancies`), importrader (`imports/*`) och inkassounderlag (`collection/collection-pdf.ts`) visar personnummer omaskerat.
 - **Åtgärd:** Använd samma maskning i autogiro, intresselista, import och PDF. Lägg till egen behörighet för nedladdning av bankfiler och autogirofiler. Logga visning av omaskerat personnummer.
 - **Regressionstester:** Läsbehörig och attestant mot varje endpoint som returnerar personnummer eller kontonummer.
 - **Kvarstående risk:** Medel tills alla vägar är täckta.
@@ -183,6 +195,104 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 - **Bedömning:** `Math.round(-62.5)` ger −62 men `Math.round(62.5)` ger 63. Hel kreditering speglar originalets moms och påverkas inte. Delkreditering och inkassots fördelning över rader kan skilja 1 öre mot en symmetrisk avrundning.
 - **Åtgärd:** Symmetrisk avrundning (tecken × avrundat absolutbelopp) i `vatFor`, med test.
 - **Status:** Kräver verifiering.
+
+---
+
+## Runda 2 (ChatGPT, commit ee718c0)
+
+ChatGPTs kontroll av PR #38 stämmer i sak. Två punkter rättar detta dokument: maskningen av personnummer är bredare än vad som först stod (se 6), och kravet på grön CI före sammanslagning (branch protection) måste slås på av ägaren i GitHub. Det går inte att se härifrån om det är gjort. Frontenden räknar också dagens datum i svensk tid (`todayIso()` med `Europe/Stockholm` i `apps/web/src/lib/format.ts`). Det är kontrollerat i runda 2.
+
+### 18. Lösenordslänk visas för koncernadministratören när e-post misslyckas
+
+- **Berörd kod:** `users/users.controller.ts` (`sendInvite`, rad 316–345).
+- **Bedömning:** Länken visas bara när e-posten inte kunde skickas och avsändaren är koncernadministratör. Det är ett medvetet val. Koncernadministratören kan redan nollställa tvåsteg, inaktivera och bjuda in alla, så hen får ingen ny makt. Länken loggas inte i klartext.
+- **Åtgärd:** Visa länken bara när e-post inte är konfigurerad (testläge), inte vid tillfälliga e-postfel. Kräv att koncernadministratören själv har tvåsteg påslaget.
+- **Status:** Delvis bekräftat. Allvar: låg.
+
+### 19. Dubblerade rader vid nyckelåterlämning
+
+- **Risk:** Nyckelregistret visar fel antal nycklar. Fler nycklar kan registreras som borttappade eller återlämnade än som lämnats ut.
+- **Berörd kod:** `keys/keys.ts`, `returnSchema` (rad 88) och `registerReturn()` (rad 294–322).
+- **Grundorsak:** Utlämningen avvisar samma nyckel två gånger (`superRefine`), men återlämningen gör det inte. Varje rad jämförs med samma antal ute. Databasen har ingen regel om att återlämnat och borttappat högst får vara det utlämnade antalet.
+- **Återskapat:** Test mot API:t. 2 exemplar var ute. Två rader med "2 borttappade" för samma kvittensrad gav svar 200. Efteråt var antalet ute −1, nyckelns totala antal 0 och lediga 1.
+- **Befintliga skydd:** En enskild rad över antalet ute stoppas, och advisory lock per bolag skyddar mot samtidiga återlämningar.
+- **Åtgärd:** Avvisa dubbletter av `lineId` (samma `superRefine` som vid utlämning). Lägg till en databastrigger som stoppar att summan av `key_return.count` per rad överstiger `key_receipt_line.count`.
+- **Regressionstester:** Dubblerad rad ger 400. Summan av återlämnat och borttappat kan aldrig bli större än det utlämnade antalet.
+- **Status:** Bekräftat. Allvar: medel (fel i registret över fysisk åtkomst, inga pengar).
+
+### 20. Nyckel kontrolleras inte mot objekt och avtal
+
+- **Berörd kod:** `keys/keys.ts`, `createReceipt()` (rad 211–292).
+- **Bedömning:** Nyckeln måste höra till fastigheten. En nyckel med `object_id` (en lägenhetsnyckel) kan ändå lämnas ut på en kvittens för en annan lägenhet i samma fastighet. Ett angivet `contractId` kontrolleras mot hyresgästen men inte mot objektet. Det kan vara rätt i undantagsfall, t.ex. när en hantverkare får nycklar till flera lägenheter. Därför är det ingen säkerhetsbrist, men det ger fel uppgifter i registret.
+- **Åtgärd:** Varna (inte stoppa) när en objektnyckel lämnas ut på en kvittens för ett annat objekt. Kontrollera att avtalet omfattar objektet.
+- **Status:** Delvis bekräftat. Allvar: låg.
+
+### 21. Samtidiga kontroller på samma krav
+
+- **Berörd kod:** `compliance/compliance.controller.ts`, `addInspection()` (rad 607–645) och `ownItem()` (rad 244).
+- **Bedömning:** Kravet läses utan lås. Registrerar två personer kontroller på samma krav samtidigt kan en äldre kontroll skriva över `last_done`/`next_due` från en nyare. Det är möjligt i koden men osannolikt i praktiken. ChatGPT bedömde det som hög risk, vilket är för högt.
+- **Åtgärd:** `select … for update` i `ownItem` när kravet ska ändras, och beräkna `last_done`/`next_due` från alla kontroller i stället för att jämföra med det lästa värdet.
+- **Status:** Bekräftat i kod. Allvar: låg.
+
+### 22. Fel nästa datum när den enda kontrollen tas bort
+
+- **Risk:** En lagstadgad kontroll (t.ex. OVK) ser ut att vara gjord fast den inte är det. Bevakningen larmar inte, och kontrollen kan missas.
+- **Berörd kod:** `compliance/compliance.controller.ts`, `removeInspection()` (rad 664–690).
+- **Grundorsak:** När sista kvarvarande kontroll tas bort behålls kravets nuvarande `next_due`. Det värdet har redan flyttats fram av den borttagna kontrollen. Det ursprungliga datumet sparas inte.
+- **Återskapat:** Test mot API:t. Ett krav med intervall 36 månader och nästa datum om 5 dagar fick en kontroll i dag, och nästa datum blev 2029-11-29. När kontrollen togs bort blev `last_done` tomt, men nästa datum stod kvar på 2029-11-29 med status "ok". Rätt hade varit om 5 dagar och status "snart".
+- **Befintliga skydd:** Finns det en tidigare kontroll räknas datumet om korrekt (test "räknar om datumen när en felregistrerad kontroll tas bort").
+- **Åtgärd:** Spara kravets bevakningsdatum före första kontrollen (`initial_next_due`) och återställ till det. Hellre makulering än borttagning (se 26).
+- **Regressionstester:** Ta bort den enda kontrollen och få tillbaka det ursprungliga datumet och statusen.
+- **Status:** Bekräftat. Allvar: hög (kan leda till en missad myndighetskontroll).
+
+### 23. Tvåminutersregel i bokföringen av betalningar
+
+- **Berörd kod:** `accounting/accounting-events.ts`, `collectEvents()` (rad 184–230).
+- **Bedömning:** En fördelning räknas till betalningen om den skapades inom 2 minuter från betalningen. Annars blir den en senare händelse: förskott mot kundfordran på fördelningsdagen. I dag fungerar det, eftersom betalning och fördelning skapas i samma transaktion och `now()` i PostgreSQL är samma under hela transaktionen. Regeln är ändå skör. En betalning som registreras och sedan fördelas för hand inom 2 minuter blir en annan bokning än om det dröjer 3 minuter. Det går inte att se i data vilken regel som gällde.
+- **Åtgärd:** Ny kolumn `payment_allocation.at_payment boolean`, satt när fördelningen görs i samma anrop som betalningen. Bokföringen läser kolumnen i stället för tiden. Befintliga rader fylls i med dagens regel i migreringen, så att redan exporterade händelser inte ändras.
+- **Regressionstester:** Fördelning direkt, efter 1 minut och efter 3 minuter ger förväntad bokning. Månadsskifte mellan betalning och fördelning.
+- **Status:** Delvis bekräftat. Allvar: medel.
+
+### 24. Nyckelkvittenser visar dagens kunduppgifter
+
+- **Berörd kod:** `keys/keys.ts` (`RECEIPT_SELECT`, `receiptDetail`), `keys.controller.ts` (`pdf`).
+- **Bedömning:** PDF:en byggs varje gång från dagens kundregister och nyckelregister. Byter kunden namn, eller anonymiseras kunden, ändras en underskriven kvittens i efterhand.
+- **Åtgärd:** Spara mottagarens namn och nyckelns märkning på kvittensen när den skapas, och spara den underskrivna PDF:en med kontrollsumma.
+- **Status:** Bekräftat. Allvar: låg.
+
+### 25. Underskrivna nyckelkvittenser kan raderas
+
+- **Berörd kod:** `keys/keys.controller.ts`, `remove()` (rad 234–244). `keys/keys.ts:262` (kvittensnummer = högsta + 1).
+- **Bedömning:** En kvittens utan återlämningar kan raderas även när den är underskriven. Raderas den senaste återanvänds dess nummer. Raderingen tar inte samma lås som återlämningen, så i värsta fall raderas en återlämning som registreras samtidigt (kaskad).
+- **Åtgärd:** Underskrivna kvittenser makuleras med orsak i stället för att raderas. Nummerserie som inte återanvänds. Samma advisory lock i `remove()`.
+- **Status:** Bekräftat. Allvar: medel.
+
+### 26. Kontrollprotokoll och dokument kan raderas
+
+- **Berörd kod:** `compliance/compliance.controller.ts` (`removeInspection`, `removeDocument`), `0025_myndighetskrav.sql:45` och `:82` (`on delete cascade` från fastighet till krav till kontroller).
+- **Bedömning:** Även underskrivna kontroller och protokoll kan raderas. Revisionsloggen sparar raderna, men inte filerna. Kaskaden från fastighet raderar all kontrollhistorik om en fastighet tas bort. En fastighet med hyresobjekt kan inte tas bort (`properties.controller.ts:136`), men en fastighet utan objekt och med bara krav kan det.
+- **Åtgärd:** Makulering med orsak för underskrivna kontroller. Dokument på underskrivna kontroller får inte raderas. Byt `on delete cascade` mot `restrict` för kontroller.
+- **Status:** Bekräftat. Allvar: medel.
+
+### 27. Läsbehörighet i nyckelregistret
+
+- **Berörd kod:** `keys/keys.controller.ts`.
+- **Bedömning:** Ändringar kräver `key.manage`. Läsning kräver bara en roll i bolaget, som överallt i systemet (se 6). Nyckelregistret visar vem som har nycklar till vilken lägenhet och vilket låssystem som används. Det är känsligt för fysisk säkerhet.
+- **Åtgärd:** Egen läsbehörighet `key.read` för förvaltare och koncernadministratör. Dölj låssystem för övriga.
+- **Status:** Delvis bekräftat. Allvar: låg.
+
+### 28. Dokumentuppladdning upp till 200 MB per anrop
+
+- **Berörd kod:** `compliance/compliance.controller.ts`, `addDocuments()` (rad 692–740), `MAX_DOCS`/`MAX_DOC_BYTES`.
+- **Bedömning:** Upp till 10 filer à 20 MB läses in i minnet (multer memory storage). Testmiljön har 512 MB som delas mellan webb och API, så ett enda anrop kan få tjänsten att krascha. Filtypen kontrolleras bara mot MIME-typen som webbläsaren anger. Filerna visas med rätt `content-type` och `nosniff`, så risken för att köra kod i webbläsaren är låg.
+- **Åtgärd:** Total gräns per anrop (t.ex. 25 MB), kontroll av filens första byte (PDF, PNG, JPEG, Office), samma gräns för leverantörsfakturor och felanmälan.
+- **Status:** Bekräftat. Allvar: medel (tillgänglighet).
+
+### Nya moduler: övrigt
+
+- **Revisionslogg:** Både nyckel- och kravtabellerna har revisionslogg (`app.audit()`, migrering 0025 och 0026).
+- **GDPR:** `key_receipt` har mottagarens namn och telefon men saknas i gallringen och registerutdraget (som autogiro, se 8). Läggs till i A5.
+
 
 ## Det som är bra och ska behållas
 
