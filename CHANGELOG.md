@@ -1,0 +1,59 @@
+# Ändringslogg
+
+Alla märkbara ändringar i TerraMetry (Fastighetssystem). Nyast först. Varje rad är en sammanslagen pull request på `main`. Från och med 2026-11-29 läggs en rad till här i varje PR.
+
+## Ej släppt
+
+- Granskningsdokument: `SECURITY_REVIEW.md`, `PRODUCTION_READINESS.md`, `TECHNICAL_DEBT.md` och denna ändringslogg. Ingen kodändring.
+
+## 2026-11-29
+
+- Myndighetskrav och egenkontroll (#43)
+- Nyckelkvittenser: nyckelregister, utlämning och återlämning (#42)
+- Rätta fem fynd från kodgranskningen (#38). Säkerhetsrättningar efter kodgranskningen: uppdaterade beroenden (Next.js 15.5.29 m.fl.), CI och Dependabot, lösenordslänk bara via e-post, maskerade personnummer (migrering 0023), svensk tid (migrering 0024)
+- Fakturor: filterpanel, filter i adressen, kolumnval och sidlängd (#37)
+- TerraMetrys riktiga logga i sidomenyn och på inloggningen (#36)
+- Avisering för flera månader: kvartal, halvår, år och egen period (#35)
+- TerraMetry-design: grön palett, sidomeny, startsida, tabeller och formulär (#34)
+- Registrera betalning direkt i fakturalistan (#33)
+
+## 2026-11-28
+
+- Felanmälan och ärenden (#32)
+- Autogiro för hyresbetalning (#31)
+- Avtalsbevakning: påminnelser om uppsägning, avtalsslut, KPI och säkerheter (#30)
+- Lediga objekt och intresselista (#29)
+- Utskick till hyresgäster (e-post och SMS) (#28)
+- Startsida med nyckeltal (#27)
+- Sortera tabeller genom att klicka på kolumnrubriker (#26)
+- Dröjsmålsränta, avbetalningsplaner och inkasso (#25)
+- GDPR-gallring av tidigare hyresgäster (#24)
+- Automatisk inläsning av inbetalningar (camt.054 + SFTP-hämtning) (#23)
+- Säker inloggning: tvåstegsverifiering, inbjudningar, nytt lösenord, spärr och inloggningslogg (#22)
+- Aviseringskörning: räkna skickade avier, inte utskick ("2 av 1 skickade") (#21)
+- Bokföring som i Hogia DinHyresvärd: samma konton, serie E och konto per fastighet (#19)
+- Riktig e-post för avier och fakturor via Brevo, med spärrlista i testmiljön (#20)
+- Testmiljö: påhittade bankgiron på bolag som saknar dem (#18)
+- Bokföring: export av verifikationer till Hogia med SIE-fil (#17)
+- Hyresjustering för många avtal och objekt på en gång (#15)
+- Rapporter: hyreslista, aviseringsjournal, månadsanalys, kundfordran, moms, frivillig skattskyldighet, in- och avflyttning (#16)
+
+## 2026-11-27
+
+- Artikelregister per bolag med eget konto och moms (#14)
+- Mörkt läge: ljust, mörkt eller följ systemet (#13)
+- Importcentralen: tillägg och medhyresgäster i egna Excelfiler (#12)
+- Testmiljön börjar tom utan demodata (#11)
+- Ta bort objekt, enskilt eller alla inaktiva på en gång (#10)
+- Testmiljön startar även när ett bolag har bytt namn (#9)
+
+## 2026-11-26
+
+- Fas 6: leverantörer, leverantörsfakturor och fastighetsekonomi (#8)
+- Gratis testmiljö på Render och Neon med demodata (#7)
+- Fas 5: inbetalningar, påminnelser och kundreskontra (#6)
+- Importcentral: migrering från DinHyresvärd (#5)
+- Fas 4: avisering och fakturering (#4)
+- Fas 3: hyresgäster och hyresavtal (#3)
+- Fas 2: fastighetsregister, hyresobjekt och import från Excel (#2)
+- Fas 1: grund med bolag, behörigheter, bolagsisolering och revisionslogg (#1)
