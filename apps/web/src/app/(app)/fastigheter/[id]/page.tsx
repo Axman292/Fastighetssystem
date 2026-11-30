@@ -9,7 +9,7 @@ import { ObjectTable } from '@/components/object-table';
 import { PropertyEconomy } from '@/components/property-economy';
 import { PropertyCompliance } from '@/components/compliance';
 import { Badge, Button, Card, ErrorNote, PageHeader, Stat, Table, Tabs, Td } from '@/components/ui';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, errorsOutside } from '@/lib/api';
 import { newObjectExtraFields, objectFields, propertyFields } from '@/lib/fields';
 import { CATEGORY_LABEL, OBJECT_TYPE_LABEL, fmtInt, fmtM2, fmtMsek, fmtNum, fmtOre, fmtPct, fmtSek } from '@/lib/format';
 import { useSession } from '@/lib/session';
@@ -360,7 +360,7 @@ function PropertyForm({ property, editable, onSaved, onDeleted }: { property: Pr
           </Button>
           <div className="flex items-center gap-3">
             {saved && <span className="text-[12px] text-good">Sparat</span>}
-            {error && !error.fields.length && <ErrorNote message={error.message} />}
+            <ErrorNote message={errorsOutside(error, propertyFields.map((f) => f.key))} />
             <Button onClick={save}>Spara</Button>
           </div>
         </div>
@@ -394,7 +394,7 @@ function TechnicalForm({ propertyId, companyId, editable }: { propertyId: string
         {editable && (
           <div className="mt-5 flex items-center justify-end gap-3">
             {saved && <span className="text-[12px] text-good">Sparat</span>}
-            {error && !error.fields.length && <ErrorNote message={error.message} />}
+            <ErrorNote message={errorsOutside(error, technicalFields.map((f) => f.key))} />
             <Button
               onClick={async () => {
                 setError(null);

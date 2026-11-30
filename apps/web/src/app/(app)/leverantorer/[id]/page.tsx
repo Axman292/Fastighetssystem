@@ -5,7 +5,7 @@ import { use, useCallback, useEffect, useState } from 'react';
 import { FormFields, fromRow, toBody } from '@/components/form';
 import { SupplierInvoiceTable } from '@/components/supplier-invoice-table';
 import { Badge, Button, Card, ErrorNote, PageHeader, Stat, Tabs } from '@/components/ui';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, errorsOutside } from '@/lib/api';
 import { fmtOre } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { Supplier, SupplierInvoiceRow, supplierFields } from '@/lib/suppliers';
@@ -96,7 +96,7 @@ function SupplierForm({ supplier, editable, onSaved }: { supplier: Supplier; edi
       {editable && (
         <div className="mt-5 flex items-center justify-end gap-3">
           {saved && <span className="text-[12px] text-good">Sparat</span>}
-          {error && !error.fields.length && <ErrorNote message={error.message} />}
+          <ErrorNote message={errorsOutside(error, fields.map((f) => f.key))} />
           <Button
             onClick={async () => {
               setError(null);

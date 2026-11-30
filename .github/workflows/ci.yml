@@ -47,3 +47,69 @@ jobs:
         run: pnpm build
       - name: Kända säkerhetshål (kritiska)
         run: pnpm audit --prod --audit-level critical
+
+  e2e:
+    # Klickroboten: startar hela systemet med påhittad testdata och klickar igenom det som en användare.
+    name: Klickrobot
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: fastighet
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/fastighet
+      SEED_ADMIN_PASSWORD: Klickrobot-i-CI-2026!
+      COOKIE_SECURE: 'false'
+      TEST_COMPANY_DATA: 'true'
+      DEMO_DATA: 'true'
+      API_PORT: '4000'
+      API_URL: http://127.0.0.1:4000
+      TZ: Europe/Stockholm
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Bygge
+        run: pnpm build
+      - name: Databas och påhittad testdata
+        run: |
+          node apps/api/dist/scripts/migrate.js
+          node apps/api/dist/scripts/seed.js
+          node apps/api/dist/scripts/seed-test-company.js
+          node apps/api/dist/scripts/seed-demo.js
+      - name: Webbläsare för roboten
+        run: pnpm --filter e2e exec playwright install --with-deps chromium
+      - name: Starta systemet
+        run: |
+          (cd apps/api && nohup node dist/main.js > ../../api.log 2>&1 &)
+          (cd apps/web && nohup node node_modules/next/dist/bin/next start -p 3000 > ../../web.log 2>&1 &)
+          for i in $(seq 1 60); do curl -sf -o /dev/null http://localhost:3000/login && exit 0; sleep 2; done
+          echo "Systemet startade inte"; cat api.log web.log; exit 1
+      - name: Klickroboten
+        run: pnpm --filter e2e e2e
+      - name: Spara robotens rapport och skärmbilder
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: klickrobot-rapport
+          path: |
+            apps/e2e/playwright-report
+            apps/e2e/test-results
+            api.log
+            web.log
+          retention-days: 14

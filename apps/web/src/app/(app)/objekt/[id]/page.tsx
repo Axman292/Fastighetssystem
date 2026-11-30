@@ -6,7 +6,7 @@ import { use, useCallback, useEffect, useState } from 'react';
 import { FieldDef, FormDialog, FormFields, fromRow, toBody } from '@/components/form';
 import { Badge, Button, Card, Dialog, ErrorNote, PageHeader, Stat, Table, Td } from '@/components/ui';
 import { KeysSection } from '@/components/keys';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, errorsOutside } from '@/lib/api';
 import { objectFields } from '@/lib/fields';
 import { OBJECT_STATUS, OBJECT_TYPE_LABEL, RESIDENTIAL_TYPES, fmtInt, fmtM2, fmtNum, fmtOre } from '@/lib/format';
 import { useSession } from '@/lib/session';
@@ -246,7 +246,7 @@ function ObjectForm({ object, editable, onSaved }: { object: ObjectDetail; edita
             </div>
             <div className="flex items-center gap-3">
               {saved && <span className="text-[12px] text-good">Sparat</span>}
-              {error && !error.fields.length && <ErrorNote message={error.message} />}
+              <ErrorNote message={errorsOutside(error, objectFields.map((f) => f.key))} />
               <Button
                 onClick={async () => {
                   setError(null);

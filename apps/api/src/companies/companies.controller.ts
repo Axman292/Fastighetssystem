@@ -2,7 +2,7 @@ import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, 
 import { asc, eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { orgNrSchema, parse, text } from '../common/validation';
+import { giro, normalizeBankgiro, normalizePlusgiro, orgNrSchema, parse, text } from '../common/validation';
 import { setCompanyIds, withContext } from '../db/db';
 import { company } from '../db/schema';
 import {
@@ -21,8 +21,8 @@ const companyFields = {
   addressLine: text.optional,
   postalCode: text.optional,
   city: text.optional,
-  bankgiro: text.optional,
-  plusgiro: text.optional,
+  bankgiro: giro(normalizeBankgiro, 'Ogiltigt bankgironummer, kontrollera siffrorna (till exempel 5050-1055)'),
+  plusgiro: giro(normalizePlusgiro, 'Ogiltigt plusgironummer, kontrollera siffrorna'),
   fiscalYearStart: z.number().int().min(1).max(12).optional(),
   hogiaClientId: text.optional,
   invoiceEmail: z.string().trim().email('Ogiltig e-postadress').nullable().optional().or(z.literal('').transform(() => null)),

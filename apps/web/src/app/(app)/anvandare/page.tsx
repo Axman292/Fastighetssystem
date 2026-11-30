@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Dialog, ErrorNote, Field, formatDateTime, Input, PageHeader, Select, Table, Tabs, Td } from '@/components/ui';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, errorsOutside } from '@/lib/api';
 import { describeAgent } from '@/lib/format';
 import { useSession } from '@/lib/session';
 
@@ -327,7 +327,7 @@ function InviteDialog({
           </Select>
         </Field>
         <p className="text-[12px] text-ink-3">{roles.find((r) => r.key === v.roleKey)?.description}</p>
-        {error && !error.fields.length && <ErrorNote message={error.message} />}
+        <ErrorNote message={errorsOutside(error, ['email', 'name'])} />
         <div className="flex justify-end gap-2 pt-1">
           <Button type="button" variant="ghost" onClick={onClose}>
             Avbryt

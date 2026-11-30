@@ -40,6 +40,18 @@ export async function api<T>(
   return data as T;
 }
 
+/**
+ * Felmeddelande för fel som inte visas vid något av fälten i formuläret (keys).
+ * Gör att ett fel från API:et aldrig försvinner tyst. null när allt redan syns vid fälten.
+ */
+export function errorsOutside(error: ApiError | null | undefined, keys: string[]): string | null {
+  if (!error) return null;
+  if (!error.fields.length) return error.message;
+  const rest = error.fields.filter((f) => !keys.some((k) => f.path === k || f.path.startsWith(`${k}.`)));
+  if (!rest.length) return null;
+  return rest.map((f) => (f.path ? `${f.path}: ${f.message}` : f.message)).join('. ');
+}
+
 export interface CompanyAccess {
   companyId: string;
   companyName: string;

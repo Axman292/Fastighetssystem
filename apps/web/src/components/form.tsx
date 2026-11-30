@@ -1,7 +1,7 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
-import { ApiError } from '@/lib/api';
+import { ApiError, errorsOutside } from '@/lib/api';
 import { Button, Dialog, ErrorNote, Field, Input, Select } from './ui';
 
 export type FieldDef = {
@@ -123,6 +123,14 @@ export function FormFields({
   );
 }
 
+/**
+ * Fel som inte hör till något av de visade fälten. Visas samlat, så att ett fel från
+ * API:et aldrig försvinner tyst bara för att fältet inte finns i formuläret.
+ */
+export function otherErrors(error: ApiError | null | undefined, fields: FieldDef[]): string | null {
+  return errorsOutside(error, fields.map((f) => f.key));
+}
+
 /** Dialog med formulär. submit får färdig body; fel från API visas vid rätt fält. */
 export function FormDialog({
   open,
@@ -170,7 +178,7 @@ export function FormDialog({
     <Dialog open={open} onClose={onClose} title={title} wide={fields.length > 6}>
       <form onSubmit={onSubmit} className="space-y-4">
         <FormFields fields={fields} values={values} onChange={setValues} error={error} />
-        {error && !error.fields.length && <ErrorNote message={error.message} />}
+        <ErrorNote message={otherErrors(error, fields)} />
         <div className="flex justify-end gap-2 pt-1">
           <Button type="button" variant="ghost" onClick={onClose}>
             Avbryt

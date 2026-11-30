@@ -69,6 +69,8 @@ function NewContract() {
   const [startDate, setStartDate] = useState(firstOfNextMonth());
   const [fixed, setFixed] = useState(false);
   const [endDate, setEndDate] = useState('');
+  // Slutdatumet följer startdatumet (tre år) tills användaren själv ändrar det
+  const [endTouched, setEndTouched] = useState(false);
   const [noticeMonths, setNoticeMonths] = useState('3');
   const [extensionMonths, setExtensionMonths] = useState('');
   const [billingInterval, setBillingInterval] = useState('month');
@@ -99,8 +101,11 @@ function NewContract() {
     setUseIndex(d.index);
   }, [effectiveType]);
   useEffect(() => {
-    if (fixed && !endDate) setEndDate(plusYears(startDate, 3));
-  }, [fixed, startDate, endDate]);
+    if (fixed && (!endDate || !endTouched) && startDate >= '1990-01-01') {
+      const next = plusYears(startDate, 3);
+      if (next !== endDate) setEndDate(next);
+    }
+  }, [fixed, startDate, endDate, endTouched]);
 
   const visible = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -242,7 +247,14 @@ function NewContract() {
               {fixed && (
                 <>
                   <Field label="Avtalet slutar" error={fe('endDate')}>
-                    <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+                    <Input
+                      type="date"
+                      value={endDate}
+                      onChange={(e) => {
+                        setEndTouched(true);
+                        setEndDate(e.target.value);
+                      }}
+                    />
                   </Field>
                   <Field label="Förlängning (månader)" hint="Tom = upphör vid avtalstidens slut">
                     <Input inputMode="numeric" value={extensionMonths} onChange={(e) => setExtensionMonths(e.target.value)} />
