@@ -1,6 +1,7 @@
 import PDFDocument from 'pdfkit';
 import type { CompanyInfo, InvoiceDetail } from './invoice-store';
 import { periodLabel } from './billing-rules';
+import { headRule, paymentBox, sender } from './letterhead';
 
 export type Doc = InstanceType<typeof PDFDocument>;
 
@@ -61,7 +62,7 @@ export function footer(doc: Doc, d: { company: CompanyInfo }, page: number, page
     [c.name, c.addressLine, [c.postalCode, c.city].filter(Boolean).join(' ')],
     [`Org.nr ${c.orgNr}`, c.vatNr ? `Momsreg.nr ${c.vatNr}` : null, c.fTax ? 'Godkänd för F-skatt' : null],
     [c.bankgiro ? `Bankgiro ${c.bankgiro}` : null, c.plusgiro ? `Plusgiro ${c.plusgiro}` : null, c.iban ? `IBAN ${c.iban}${c.bic ? ` · BIC ${c.bic}` : ''}` : null],
-    [c.invoiceEmail, pages > 1 ? `Sida ${page} av ${pages}` : null],
+    [c.invoiceEmail, c.invoicePhone ? `Tel ${c.invoicePhone}` : null, c.invoiceWebsite, pages > 1 ? `Sida ${page} av ${pages}` : null],
   ];
   const cw = width / 4;
   cols.forEach((col, i) => {
@@ -78,9 +79,8 @@ function drawInvoice(doc: Doc, d: InvoiceDetail) {
   const credit = d.kind === 'credit_note';
   const draft = d.status === 'draft';
 
-  // Avsändare
-  doc.font('Helvetica-Bold').fontSize(14).fillColor(ink).text(c.name, L, 48, { width: width / 2 });
-  doc.font('Helvetica').fontSize(8.5).fillColor(muted).text([c.addressLine, [c.postalCode, c.city].filter(Boolean).join(' ')].filter(Boolean).join('\n'), { width: width / 2 });
+  // Avsändare: logotyp eller bolagsnamn överst till vänster
+  sender(doc, c, L, width / 2);
 
   // Rubrik
   const rx = L + width / 2;
@@ -123,7 +123,7 @@ function drawInvoice(doc: Doc, d: InvoiceDetail) {
   doc.text('MOMS', col.vat, y, { width: 30, align: 'right' });
   doc.text('BELOPP', col.amount, y, { width: 90, align: 'right' });
   y += 13;
-  doc.moveTo(L, y).lineTo(L + width, y).strokeColor(rule).lineWidth(0.6).stroke();
+  headRule(doc, c, L, y, width);
   y += 6;
 
   let lastObject: string | null | undefined = undefined;
@@ -179,9 +179,11 @@ function drawInvoice(doc: Doc, d: InvoiceDetail) {
     y = doc.y;
   }
 
-  if (d.message) {
+  // Avins eget meddelande, annars bolagets standardmeddelande (inte på kreditfakturor)
+  const message = d.message || (credit ? null : c.invoiceMessage);
+  if (message) {
     y += 12;
-    doc.font('Helvetica').fontSize(9).fillColor(ink).text(d.message, L, y, { width });
+    doc.font('Helvetica').fontSize(9).fillColor(ink).text(message, L, y, { width });
     y = doc.y;
   }
 
@@ -189,8 +191,7 @@ function drawInvoice(doc: Doc, d: InvoiceDetail) {
   const boxY = Math.max(y + 24, doc.page.height - 190);
   if (boxY + 90 > doc.page.height - 82) doc.addPage();
   const by = boxY + 90 > doc.page.height - 82 ? 60 : boxY;
-  doc.roundedRect(L, by, width, 74, 6).fillColor('#f9fafb').fill();
-  doc.roundedRect(L, by, width, 74, 6).strokeColor(rule).lineWidth(0.6).stroke();
+  paymentBox(doc, c, L, by, width, 74);
   if (credit) {
     doc.font('Helvetica-Bold').fontSize(10).fillColor(ink).text('Kreditfaktura', L + 16, by + 14);
     doc.font('Helvetica').fontSize(9).fillColor(ink).text(

@@ -177,6 +177,11 @@ export default function InvoicesPage() {
         description={active ? `Hyresavier, fakturor och krediteringar i ${active.companyName}.` : 'Hyresavier, fakturor och krediteringar i hela koncernen.'}
         actions={
           <>
+            {active && can('company.write') && (
+              <Link href={`/bolag/${active.companyId}/utseende`}>
+                <Button variant="ghost">Fakturans utseende</Button>
+              </Link>
+            )}
             <Link href="/avisering">
               <Button variant="secondary">Avisering</Button>
             </Link>

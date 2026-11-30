@@ -101,6 +101,14 @@ export interface Company {
   badDebtAccount: string;
   shortName: string | null;
   color: string | null;
+  invoiceAccent: string;
+  invoiceLogoSize: 'small' | 'medium' | 'large';
+  invoiceShowName: boolean;
+  invoicePhone: string | null;
+  invoiceWebsite: string | null;
+  invoiceMessage: string | null;
+  invoiceLogoName: string | null;
+  invoiceLogoUpdatedAt: string | null;
 }
 
 export interface BankAccount {

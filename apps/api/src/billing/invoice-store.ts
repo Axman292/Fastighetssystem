@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { ocrFor, roundingFor } from './billing-rules';
+import { attachLogo, loadCompanyLogo, type CompanyLogo } from './company-logo';
 
 export interface BillTo {
   customerNr: number;
@@ -371,17 +372,21 @@ export async function loadInvoice(client: PoolClient, id: string) {
 
 /** Bolagsuppgifter som visas på fakturor, påminnelser och kontoutdrag. */
 export async function companyInfo(client: PoolClient, companyId: string): Promise<CompanyInfo> {
-  return (
+  const info: CompanyInfo = (
     await client.query(
       `select name, org_nr as "orgNr", vat_nr as "vatNr", address_line as "addressLine", postal_code as "postalCode", city,
               bankgiro, plusgiro, invoice_email as "invoiceEmail", f_tax as "fTax", invoice_footer as "invoiceFooter",
-              round_to_krona as "roundToKrona",
+              round_to_krona as "roundToKrona", color, invoice_accent as "invoiceAccent", invoice_logo_size as "invoiceLogoSize",
+              invoice_show_name as "invoiceShowName", invoice_phone as "invoicePhone", invoice_website as "invoiceWebsite",
+              invoice_message as "invoiceMessage",
               (select iban from bank_account b where b.company_id = company.id and b.purpose = 'rent' and b.iban is not null limit 1) as iban,
               (select bic from bank_account b where b.company_id = company.id and b.purpose = 'rent' and b.iban is not null limit 1) as bic
        from company where id = $1`,
       [companyId],
     )
   ).rows[0];
+  if (info) attachLogo(info, await loadCompanyLogo(client, companyId));
+  return info;
 }
 
 export interface CompanyInfo {
@@ -399,6 +404,17 @@ export interface CompanyInfo {
   roundToKrona: boolean;
   iban: string | null;
   bic: string | null;
+  /** Bolagets färg (nyckel ur paletten) */
+  color?: string | null;
+  /** Fakturans utseende, se Bolag → Fakturans utseende */
+  invoiceAccent?: string;
+  invoiceLogoSize?: 'small' | 'medium' | 'large';
+  invoiceShowName?: boolean;
+  invoicePhone?: string | null;
+  invoiceWebsite?: string | null;
+  invoiceMessage?: string | null;
+  /** Logotypen. Syns inte i JSON (se attachLogo), bara i PDF:erna. */
+  logo?: CompanyLogo | null;
 }
 
 export type InvoiceDetail = Awaited<ReturnType<typeof loadInvoice>>;
