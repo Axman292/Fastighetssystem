@@ -12,7 +12,6 @@ import { COMPANY_COLORS, companyColor } from '@/lib/company-color';
 
 const invoiceSettingsFields: FormFieldDef[] = [
   { key: 'invoiceEmail', label: 'E-post för fakturor', half: true, hint: 'Avsändare och svarsadress för avier' },
-  { key: 'invoiceFooter', label: 'Text längst ned på fakturan', half: true },
   { key: 'fTax', label: 'Godkänd för F-skatt', type: 'checkbox' },
   { key: 'roundToKrona', label: 'Avrunda fakturor till hela kronor', type: 'checkbox' },
 ];
@@ -79,6 +78,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
               await refresh();
             }}
           />
+          <InvoiceAppearanceLink company={company} />
           <section>
             <SectionHeader title="Fakturering" description="Uppgifter som visas på hyresavier och fakturor." />
             <EditForm
@@ -115,6 +115,30 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
         <History companyId={id} canRead={can('audit.read', id)} version={company.updatedAt} />
       </div>
     </>
+  );
+}
+
+/** Genväg till sidan där fakturans logotyp, färg och texter ställs in. */
+function InvoiceAppearanceLink({ company }: { company: Company }) {
+  return (
+    <section>
+      <SectionHeader title="Fakturans utseende" description="Logotyp, färg och texter på hyresavier, fakturor och påminnelser." />
+      <Card className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
+        <div className="flex h-[56px] w-[140px] shrink-0 items-center justify-center rounded-md border border-line bg-[var(--color-paper)] p-2">
+          {company.invoiceLogoName ? (
+            <img src={`/api/companies/${company.id}/logo?v=${encodeURIComponent(company.invoiceLogoUpdatedAt ?? '')}`} alt={`Logotyp för ${company.name}`} className="max-h-full max-w-full object-contain" />
+          ) : (
+            <span className="text-[11.5px] text-[var(--color-paper-ink)]">Ingen logotyp</span>
+          )}
+        </div>
+        <p className="min-w-0 flex-1 text-[12.5px] text-ink-2">
+          {company.invoiceLogoName ? 'Logotypen står överst till vänster på avier och fakturor.' : 'Lägg till er logotyp överst till vänster, välj färg och se hur avin blir innan du sparar.'}
+        </p>
+        <Link href={`/bolag/${company.id}/utseende`}>
+          <Button variant="secondary">Anpassa utseendet</Button>
+        </Link>
+      </Card>
+    </section>
   );
 }
 

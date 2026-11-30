@@ -2,6 +2,7 @@ import PDFDocument from 'pdfkit';
 import { periodLabel } from '../billing/billing-rules';
 import { Doc, footer, ink, kr, L, muted, rule } from '../billing/invoice-pdf';
 import type { BillTo, CompanyInfo } from '../billing/invoice-store';
+import { headRule, paymentBox, sender } from '../billing/letterhead';
 import type { ReminderDetail } from './reminders';
 
 const KIND: Record<string, string> = { rent_notice: 'Hyresavi', invoice: 'Faktura', credit_note: 'Kreditfaktura' };
@@ -23,8 +24,7 @@ export function pdf(title: string, draw: (doc: Doc) => { company: CompanyInfo }[
 
 export function header(doc: Doc, c: CompanyInfo, title: string, b: BillTo, facts: [string, string | null | undefined][]) {
   const width = doc.page.width - 2 * L;
-  doc.font('Helvetica-Bold').fontSize(14).fillColor(ink).text(c.name, L, 48, { width: width / 2 });
-  doc.font('Helvetica').fontSize(8.5).fillColor(muted).text([c.addressLine, [c.postalCode, c.city].filter(Boolean).join(' ')].filter(Boolean).join('\n'), { width: width / 2 });
+  sender(doc, c, L, width / 2);
   const rx = L + width / 2;
   doc.font('Helvetica-Bold').fontSize(title.length > 22 ? 16 : 20).fillColor(ink).text(title, rx, 46, { width: width / 2, align: 'right' });
   const recipient = [b.name, b.careOf ? `c/o ${b.careOf}` : null, b.addressLine, [b.postalCode, b.city].filter(Boolean).join(' '), b.country && b.country !== 'SE' ? b.country : null]
@@ -81,7 +81,7 @@ function drawReminder(doc: Doc, r: ReminderDetail) {
   doc.text('BELOPP', cols.total, y, { width: 90, align: 'right' });
   doc.text('OBETALT', cols.open, y, { width: 90, align: 'right' });
   y += 13;
-  doc.moveTo(L, y).lineTo(L + width, y).strokeColor(rule).lineWidth(0.6).stroke();
+  headRule(doc, c, L, y, width);
   y += 6;
   const period = r.periodFrom && r.periodTo ? `, ${periodLabel({ from: r.periodFrom, to: r.periodTo })}` : '';
   doc.font('Helvetica').fontSize(9).fillColor(ink);
@@ -114,8 +114,7 @@ function drawReminder(doc: Doc, r: ReminderDetail) {
   );
 
   const by = doc.page.height - 190;
-  doc.roundedRect(L, by, width, 74, 6).fillColor('#f9fafb').fill();
-  doc.roundedRect(L, by, width, 74, 6).strokeColor(rule).lineWidth(0.6).stroke();
+  paymentBox(doc, c, L, by, width, 74);
   const cells: [string, string][] = [
     [c.bankgiro ? 'Bankgiro' : 'Plusgiro', c.bankgiro ?? c.plusgiro ?? 'saknas'],
     ['OCR-nummer', r.ocr ?? ''],
@@ -181,7 +180,7 @@ export function renderStatementPdf(s: Statement): Promise<Buffer> {
       doc.font('Helvetica-Bold').fontSize(8).fillColor(muted);
       for (const [t, x, w, align] of cols) doc.text(t, x, y, { width: w, align });
       y += 13;
-      doc.moveTo(L, y).lineTo(L + width, y).strokeColor(rule).lineWidth(0.6).stroke();
+      headRule(doc, s.company, L, y, width);
       y += 5;
     };
     const ensure = () => {

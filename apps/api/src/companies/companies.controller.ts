@@ -1,10 +1,29 @@
-import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Res,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import { asc, eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { giro, normalizeBankgiro, normalizePlusgiro, orgNrSchema, parse, text } from '../common/validation';
 import { setCompanyIds, withContext } from '../db/db';
 import { company } from '../db/schema';
+import { inspectLogo, MAX_LOGO_BYTES } from '../billing/company-logo';
+import { PREVIEW_KINDS, renderPreviewPdf } from '../billing/invoice-preview';
+import { companyInfo, type CompanyInfo } from '../billing/invoice-store';
 import {
   Ctx,
   dbContext,
@@ -30,7 +49,6 @@ const companyFields = {
   hogiaClientId: text.optional,
   invoiceEmail: z.string().trim().email('Ogiltig e-postadress').nullable().optional().or(z.literal('').transform(() => null)),
   fTax: z.boolean().optional(),
-  invoiceFooter: z.string().trim().max(500).nullable().optional(),
   roundToKrona: z.boolean().optional(),
   // Påminnelseavgift i kronor, högst 60 kr enligt förordningen om ersättning för inkassokostnader
   reminderFee: z.number().finite().min(0, 'Kan inte vara negativ').max(60, 'Högst 60 kr är tillåtet').optional(),
@@ -47,7 +65,32 @@ const companyFields = {
   shortName: z.string().trim().max(20, 'Högst 20 tecken').nullable().optional().transform((v) => (v === '' ? null : v)),
   color: z.enum(COMPANY_COLORS).nullable().optional(),
   badDebtAccount: z.string().regex(/^\d{4}$/, 'Ange ett kontonummer med fyra siffror').optional(),
+  ...invoiceLayoutFields(),
 };
+
+/** Fakturans utseende: accentfärg, logotypens storlek, kontaktuppgifter och standardmeddelande. */
+function invoiceLayoutFields() {
+  const optionalText = (max: number, message: string) =>
+    z.string().trim().max(max, message).nullable().optional().transform((v) => (v === '' ? null : v));
+  return {
+    invoiceAccent: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .refine((v) => v === 'company' || v === 'none' || (COMPANY_COLORS as readonly string[]).includes(v) || /^#[0-9a-f]{6}$/.test(v), 'Välj en färg eller ange en färgkod som #1d6b74')
+      .optional(),
+    invoiceLogoSize: z.enum(['small', 'medium', 'large']).optional(),
+    invoiceShowName: z.boolean().optional(),
+    invoicePhone: optionalText(40, 'Högst 40 tecken'),
+    invoiceWebsite: optionalText(100, 'Högst 100 tecken'),
+    invoiceMessage: optionalText(600, 'Högst 600 tecken'),
+    invoiceFooter: optionalText(500, 'Högst 500 tecken'),
+  };
+}
+const previewSchema = z.object({
+  kind: z.enum(PREVIEW_KINDS).default('rent_notice'),
+  settings: z.object(invoiceLayoutFields()).partial().default({}),
+});
 /** Kronor och procent från formuläret till öre och baspunkter i databasen. */
 function toColumns<T extends { reminderFee?: number; lateInterestRate?: number; lateInterestMargin?: number; lateInterestMin?: number }>(d: T) {
   const { reminderFee, lateInterestRate, lateInterestMargin, lateInterestMin, ...rest } = d;
@@ -107,5 +150,76 @@ export class CompaniesController {
     );
     if (!row) throw new NotFoundException('Bolaget finns inte');
     return row;
+  }
+
+  /** Logotypen som bild, för att visa den i webben. */
+  @Get(':id/logo')
+  async logo(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
+    const ids = ctx.access.map((a) => a.companyId);
+    const row = await withContext(dbContext(ctx, ids), async (_db, client) =>
+      (await client.query('select mime_type, content from company_logo where company_id = $1', [id])).rows[0],
+    );
+    if (!row) throw new NotFoundException('Bolaget har ingen logotyp');
+    res.setHeader('Content-Type', row.mime_type);
+    res.setHeader('Cache-Control', 'private, no-cache');
+    res.send(row.content);
+  }
+
+  /** Laddar upp eller byter logotyp. Den syns direkt på nya PDF:er. */
+  @Post(':id/logo')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_LOGO_BYTES } }))
+  async uploadLogo(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @UploadedFile() file?: Express.Multer.File) {
+    requirePermission(ctx, id, 'company.write');
+    if (!file?.buffer?.length) throw new BadRequestException('Välj en bildfil');
+    let image: ReturnType<typeof inspectLogo>;
+    try {
+      image = inspectLogo(file.buffer, file.mimetype ?? '');
+    } catch (e) {
+      throw new BadRequestException((e as Error).message);
+    }
+    return withContext(dbContext(ctx, [id]), async (db, client) => {
+      await client.query(
+        `insert into company_logo (company_id, mime_type, width, height, content, updated_at) values ($1, $2, $3, $4, $5, now())
+         on conflict (company_id) do update set mime_type = excluded.mime_type, width = excluded.width, height = excluded.height,
+           content = excluded.content, updated_at = now()`,
+        [id, image.mimeType, image.width, image.height, file.buffer],
+      );
+      const name = (file.originalname || 'logotyp').slice(0, 200);
+      const [row] = await db.update(company).set({ invoiceLogoName: name, invoiceLogoUpdatedAt: new Date() }).where(eq(company.id, id)).returning();
+      if (!row) throw new NotFoundException('Bolaget finns inte');
+      return row;
+    });
+  }
+
+  @Delete(':id/logo')
+  async deleteLogo(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
+    requirePermission(ctx, id, 'company.write');
+    return withContext(dbContext(ctx, [id]), async (db, client) => {
+      await client.query('delete from company_logo where company_id = $1', [id]);
+      const [row] = await db.update(company).set({ invoiceLogoName: null, invoiceLogoUpdatedAt: null }).where(eq(company.id, id)).returning();
+      if (!row) throw new NotFoundException('Bolaget finns inte');
+      return row;
+    });
+  }
+
+  /**
+   * Exempel-PDF med bolagets uppgifter och logotyp. settings är inställningar som
+   * ännu inte sparats, så att förhandsvisningen ändras medan man väljer.
+   */
+  @Post(':id/invoice-preview')
+  async preview(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Res() res: Response) {
+    const { kind, settings } = parse(previewSchema, body ?? {});
+    const ids = ctx.access.map((a) => a.companyId);
+    if (!ids.includes(id)) throw new NotFoundException('Bolaget finns inte');
+    const info = await withContext(dbContext(ctx, ids), (_db, client) => companyInfo(client, id));
+    if (!info) throw new NotFoundException('Bolaget finns inte');
+    const logo = info.logo;
+    const merged: CompanyInfo = Object.assign(info, Object.fromEntries(Object.entries(settings).filter(([, v]) => v !== undefined)));
+    merged.logo = logo;
+    const buf = await renderPreviewPdf(kind, merged);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'inline; filename="exempel.pdf"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(buf);
   }
 }

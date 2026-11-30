@@ -66,6 +66,10 @@
   --color-co-grafit: #5a625e;
 
   --color-on-co: #ffffff;
+
+  /* Papper: förhandsvisningar av utskrifter (fakturans logotyp) är vita i båda lägena, som på papperet. */
+  --color-paper: #ffffff;
+  --color-paper-ink: #6b7280;
 }
 
 /*
