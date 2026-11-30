@@ -1,5 +1,5 @@
 -- =====================================================================
--- 0031 Hyresgästportal (Mina sidor).
+-- 0032 Hyresgästportal (Mina sidor).
 --
 --  * Avstängd som standard. Slås på per bolag under Mina sidor.
 --  * Hyresgästen loggar in med en engångslänk som skickas med e-post
