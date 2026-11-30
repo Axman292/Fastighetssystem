@@ -7,6 +7,10 @@ export const ALL_COMPANIES = 'all';
 export interface CompanyAccess {
   companyId: string;
   companyName: string;
+  /** Kortnamn som visas i bolagsväljaren, eller null. */
+  shortName: string | null;
+  /** Bolagets färg, en nyckel ur COMPANY_COLORS. */
+  color: string | null;
   roleKey: string;
   roleName: string;
   permissions: string[];

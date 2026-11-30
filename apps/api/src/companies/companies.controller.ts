@@ -14,6 +14,9 @@ import {
   requirePermission,
 } from '../auth/request-context';
 
+/** Färgerna ett bolag kan få. Samma nycklar finns i databasens check och i webbens globals.css. */
+export const COMPANY_COLORS = ['gron', 'terrakotta', 'skiffer', 'guld', 'rosa', 'petrol', 'oliv', 'grafit'] as const;
+
 const companyFields = {
   name: z.string().trim().min(2, 'Ange bolagets namn').max(200),
   orgNr: orgNrSchema,
@@ -41,6 +44,8 @@ const companyFields = {
   lateInterestMin: z.number().finite().min(0).max(1000).optional(),
   lateInterestMethod: z.enum(['next_notice', 'invoice']).optional(),
   lateInterestFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ogiltigt datum').optional(),
+  shortName: z.string().trim().max(20, 'Högst 20 tecken').nullable().optional().transform((v) => (v === '' ? null : v)),
+  color: z.enum(COMPANY_COLORS).nullable().optional(),
   badDebtAccount: z.string().regex(/^\d{4}$/, 'Ange ett kontonummer med fyra siffror').optional(),
 };
 /** Kronor och procent från formuläret till öre och baspunkter i databasen. */
@@ -82,9 +87,12 @@ export class CompaniesController {
     return withContext(dbContext(ctx), async (db, client) => {
       // Det nya bolaget släpps in i kontexten så att det kan läsas tillbaka.
       await setCompanyIds(client, [...readableCompanyIds(ctx), id]);
+      // Ett nytt bolag får första färgen som inget annat bolag i koncernen har.
+      const used = (await client.query<{ color: string | null }>('select color from company where group_id = $1', [ctx.groupId])).rows.map((r) => r.color);
+      const color = data.color ?? COMPANY_COLORS.find((c) => !used.includes(c)) ?? COMPANY_COLORS[used.length % COMPANY_COLORS.length];
       const [row] = await db
         .insert(company)
-        .values({ ...data, id, groupId: ctx.groupId })
+        .values({ ...data, color, id, groupId: ctx.groupId })
         .returning();
       return row;
     });

@@ -20,12 +20,12 @@ export async function seed(connectionString: string, adminPassword: string, log 
       rows: [group],
     } = await client.query(`insert into company_group (name) values ('Dahlqvist-koncernen') returning id`);
     const companies = [
-      ['P Dahlqvist Förvaltning AB', withCheckDigit('556315142')],
-      ['Fastighet AB Hemporten K', withCheckDigit('556719791')],
-      ['Fastighets AB Hardebergabanan', withCheckDigit('556752060')],
+      ['P Dahlqvist Förvaltning AB', withCheckDigit('556315142'), 'PDF', 'skiffer'],
+      ['Fastighet AB Hemporten K', withCheckDigit('556719791'), 'Hemporten', 'terrakotta'],
+      ['Fastighets AB Hardebergabanan', withCheckDigit('556752060'), 'Hardebergabanan', 'gron'],
     ];
-    for (const [name, orgNr] of companies) {
-      await client.query(`insert into company (group_id, name, org_nr) values ($1, $2, $3)`, [group.id, name, orgNr]);
+    for (const [name, orgNr, shortName, color] of companies) {
+      await client.query(`insert into company (group_id, name, org_nr, short_name, color) values ($1, $2, $3, $4, $5)`, [group.id, name, orgNr, shortName, color]);
     }
     await client.query(
       `insert into app_user (group_id, email, name, password_hash, is_group_admin)
