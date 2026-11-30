@@ -196,7 +196,7 @@ export const INVOICE_LIST_SQL = `
          i.invoice_nr::float as "invoiceNr", i.ocr, i.invoice_date::text as "invoiceDate", i.due_date::text as "dueDate",
          i.period_from::text as "periodFrom", i.period_to::text as "periodTo",
          i.customer_id as "customerId", cu.name as "customerName", cu.customer_nr as "customerNr",
-         i.contract_id as "contractId", k.contract_nr as "contractNr", i.billing_run_id as "billingRunId",
+         i.contract_id as "contractId", k.contract_nr as "contractNr", i.billing_run_id as "billingRunId", i.legacy,
          i.net_ore::float as "netOre", i.vat_ore::float as "vatOre", i.total_ore::float as "totalOre",
          b.paid_ore::float as "paidOre", b.credited_ore::float as "creditedOre", b.balance_ore::float as "balanceOre",
          i.credits_invoice_id as "creditsInvoiceId", i.delivery_method as "deliveryMethod",
@@ -242,6 +242,8 @@ export interface InvoiceListRow {
   contractId: string | null;
   contractNr: number | null;
   billingRunId: string | null;
+  /** Inläst från tidigare system som ingående kundfordran */
+  legacy: boolean;
   netOre: number;
   vatOre: number;
   totalOre: number;

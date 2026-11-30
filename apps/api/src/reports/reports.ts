@@ -208,7 +208,7 @@ async function billingJournal({ client, f, multi }: BuildCtx): Promise<ReportBod
      join customer cu on cu.id = i.customer_id
      left join contract c on c.id = i.contract_id
      join invoice_line l on l.invoice_id = i.id
-     where i.status = 'issued' and i.invoice_date between $1::date and $2::date and ($3::uuid is null or l.property_id = $3::uuid)
+     where i.status = 'issued' and not i.legacy and i.invoice_date between $1::date and $2::date and ($3::uuid is null or l.property_id = $3::uuid)
      group by i.id, cmp.name, cu.customer_nr, cu.name, c.contract_nr
      order by cmp.name, i.invoice_nr`,
     [f.from, f.to, f.propertyId],
@@ -235,7 +235,7 @@ async function billingJournal({ client, f, multi }: BuildCtx): Promise<ReportBod
               count(distinct i.id)::int as invoices, sum(l.net_ore)::float as net, sum(l.vat_ore)::float as vat
        from invoice_line l join invoice i on i.id = l.invoice_id
        left join article a on a.company_id = l.company_id and a.code = l.article
-       where i.status = 'issued' and i.invoice_date between $1::date and $2::date and ($3::uuid is null or l.property_id = $3::uuid)
+       where i.status = 'issued' and not i.legacy and i.invoice_date between $1::date and $2::date and ($3::uuid is null or l.property_id = $3::uuid)
        group by 1, 2, 3 order by 2 nulls last, 1, 3`,
       [f.from, f.to, f.propertyId],
     )
@@ -279,7 +279,10 @@ async function billingJournal({ client, f, multi }: BuildCtx): Promise<ReportBod
         empty: 'Inga rader',
       },
     ],
-    notes: filtered ? ['Med vald fastighet visas bara fakturaraderna för fastigheten. Öresavrundning visas då inte.'] : undefined,
+    notes: [
+      ...(filtered ? ['Med vald fastighet visas bara fakturaraderna för fastigheten. Öresavrundning visas då inte.'] : []),
+      'Obetalda avier som lästs in från det tidigare systemet (ingående kundfordran) räknas inte här, de aviserades där.',
+    ],
   };
 }
 
@@ -298,7 +301,7 @@ async function monthlyAnalysis({ client, f }: BuildCtx): Promise<ReportBody> {
               coalesce(sum(l.vat_ore), 0)::float as vat
        from invoice_line l join invoice i on i.id = l.invoice_id
        left join article a on a.company_id = l.company_id and a.code = l.article
-       where i.status = 'issued' and i.invoice_date between $1::date and $2::date and ($3::uuid is null or l.property_id = $3::uuid)
+       where i.status = 'issued' and not i.legacy and i.invoice_date between $1::date and $2::date and ($3::uuid is null or l.property_id = $3::uuid)
        group by 1`,
       [f.from, f.to, f.propertyId],
     )
@@ -311,7 +314,7 @@ async function monthlyAnalysis({ client, f }: BuildCtx): Promise<ReportBody> {
                        else pa.amount_ore * coalesce((select sum(l.net_ore + l.vat_ore) from invoice_line l where l.invoice_id = i.id and l.property_id = $3::uuid), 0)
                             / nullif(i.total_ore, 0) end)::float as paid
        from payment_allocation pa join payment p on p.id = pa.payment_id join invoice i on i.id = pa.invoice_id
-       where p.payment_date between $1::date and $2::date
+       where not p.legacy and p.payment_date between $1::date and $2::date
        group by 1`,
       [f.from, f.to, f.propertyId],
     )
@@ -322,7 +325,7 @@ async function monthlyAnalysis({ client, f }: BuildCtx): Promise<ReportBody> {
         await client.query(
           `select to_char(p.payment_date, 'YYYY-MM') as ym, sum(b.unallocated_ore)::float as un
            from payment p join payment_balance b on b.payment_id = p.id
-           where p.payment_date between $1::date and $2::date group by 1`,
+           where not p.legacy and p.payment_date between $1::date and $2::date group by 1`,
           [f.from, f.to],
         )
       ).rows;
@@ -372,7 +375,7 @@ async function monthlyAnalysis({ client, f }: BuildCtx): Promise<ReportBody> {
     await client.query(
       `select coalesce(p.name, 'Ej kopplat till fastighet') as property, to_char(i.invoice_date, 'YYYY-MM') as ym, sum(l.net_ore)::float as net
        from invoice_line l join invoice i on i.id = l.invoice_id left join property p on p.id = l.property_id
-       where i.status = 'issued' and i.invoice_date between $1::date and $2::date and ($3::uuid is null or l.property_id = $3::uuid)
+       where i.status = 'issued' and not i.legacy and i.invoice_date between $1::date and $2::date and ($3::uuid is null or l.property_id = $3::uuid)
        group by 1, 2 order by 1`,
       [f.from, f.to, f.propertyId],
     )
@@ -534,7 +537,7 @@ async function vatReconciliation({ client, f }: BuildCtx): Promise<ReportBody> {
     await client.query(
       `select l.vat_rate_bp as bp, sum(l.net_ore)::float as net, sum(l.vat_ore)::float as vat
        from invoice_line l join invoice i on i.id = l.invoice_id
-       where i.status = 'issued' and i.invoice_date between $1::date and $2::date and ($3::uuid is null or l.property_id = $3::uuid)
+       where i.status = 'issued' and not i.legacy and i.invoice_date between $1::date and $2::date and ($3::uuid is null or l.property_id = $3::uuid)
        group by 1 order by 1 desc`,
       [f.from, f.to, f.propertyId],
     )
@@ -555,7 +558,7 @@ async function vatReconciliation({ client, f }: BuildCtx): Promise<ReportBody> {
               sum(l.net_ore)::float as net, sum(l.vat_ore)::float as vat
        from invoice_line l join invoice i on i.id = l.invoice_id
        left join account acc on acc.company_id = l.company_id and acc.number = l.account_number
-       where i.status = 'issued' and i.invoice_date between $1::date and $2::date and ($3::uuid is null or l.property_id = $3::uuid)
+       where i.status = 'issued' and not i.legacy and i.invoice_date between $1::date and $2::date and ($3::uuid is null or l.property_id = $3::uuid)
        group by 1, 2, 3 order by 1, 3 desc`,
       [f.from, f.to, f.propertyId],
     )

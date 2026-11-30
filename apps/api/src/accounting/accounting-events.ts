@@ -11,6 +11,8 @@ import type { PoolClient } from 'pg';
  *  Betalning till leverantör    D leverantörsskuld / K bank
  *
  * Påminnelseavgifter är egna fakturor och följer med som fakturor.
+ * Avier och betalningar som lästs in från det tidigare systemet (legacy) finns redan
+ * i dess bokföring och tas inte med. Nya betalningar på sådana avier bokförs som vanligt.
  * Leverantörsfakturor tas med när de är attesterade (konteringen är då låst).
  */
 
@@ -135,7 +137,7 @@ export async function collectEvents(
       `select i.id, i.kind, i.invoice_nr::text as nr, i.invoice_date::text as date, i.total_ore::float as total,
               i.rounding_ore::float as rounding, c.customer_nr as "customerNr", c.name as "customerName"
        from invoice i join customer c on c.id = i.customer_id
-       where i.company_id = $1 and i.status = 'issued' and i.invoice_date between $2::date and $3::date
+       where i.company_id = $1 and i.status = 'issued' and not i.legacy and i.invoice_date between $2::date and $3::date
        order by i.invoice_date, i.invoice_nr`,
       [companyId, from, to],
     )
@@ -189,7 +191,7 @@ export async function collectEvents(
               coalesce((select sum(a.amount_ore) from payment_allocation a
                          where a.payment_id = p.id and a.created_at <= p.created_at + interval '2 minutes'), 0)::float as "allocatedAtOnce"
        from payment p join customer c on c.id = p.customer_id
-       where p.company_id = $1 and p.payment_date between $2::date and $3::date
+       where p.company_id = $1 and not p.legacy and p.payment_date between $2::date and $3::date
        order by p.payment_date, p.created_at`,
       [companyId, from, to],
     )
@@ -214,7 +216,7 @@ export async function collectEvents(
        join payment p on p.id = a.payment_id
        join invoice i on i.id = a.invoice_id
        join customer c on c.id = p.customer_id
-       where a.company_id = $1 and a.created_at > p.created_at + interval '2 minutes'
+       where a.company_id = $1 and not p.legacy and a.created_at > p.created_at + interval '2 minutes'
          and (a.created_at at time zone 'Europe/Stockholm')::date between $2::date and $3::date
        order by a.created_at`,
       [companyId, from, to],
@@ -234,7 +236,8 @@ export async function collectEvents(
   // ---------- Återbetalningar ----------
   const refunds = (
     await client.query(
-      `select r.id, r.refund_date::text as date, r.amount_ore::float as amount, c.customer_nr as "customerNr", c.name as "customerName", c.id as "customerId"
+      `select r.id, r.refund_date::text as date, r.amount_ore::float as amount, c.customer_nr as "customerNr", c.name as "customerName", c.id as "customerId",
+              p.legacy
        from payment_refund r join payment p on p.id = r.payment_id join customer c on c.id = p.customer_id
        where r.company_id = $1 and r.refund_date between $2::date and $3::date
        order by r.refund_date, r.created_at`,
@@ -247,7 +250,8 @@ export async function collectEvents(
       kind: 'refund',
       date: r.date,
       text: `Återbetalning, kund ${r.customerNr} ${r.customerName}`,
-      rows: [row(s.prepaymentAccount, r.amount), row(s.bankAccount, -r.amount)],
+      // Ett tillgodohavande från det tidigare systemet ligger på kundfordran, inte som förskott
+      rows: [row(r.legacy ? s.receivableAccount : s.prepaymentAccount, r.amount), row(s.bankAccount, -r.amount)],
       href: `/kunder/${r.customerId}`,
     });
   }

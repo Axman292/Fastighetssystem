@@ -384,6 +384,7 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
                   {d.ourReference && <Info label="Vår referens">{d.ourReference}</Info>}
                   {d.message && <Info label="Meddelande">{d.message}</Info>}
                   <Info label="Skickas med">{DELIVERY_LABEL[d.deliveryMethod]}</Info>
+                  {d.legacy && <Info label="Ursprung">Ingående kundfordran från tidigare system. Bokförs inte här och räknas inte i aviseringsjournal eller moms.</Info>}
                   {d.billingRunId && (
                     <Info label="Aviseringskörning">
                       <Link href={`/avisering/${d.billingRunId}`} className="hover:text-accent">

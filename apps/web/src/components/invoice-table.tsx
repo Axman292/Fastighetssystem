@@ -24,6 +24,7 @@ export interface InvoiceRow {
   contractId: string | null;
   contractNr: number | null;
   billingRunId: string | null;
+  legacy?: boolean;
   netOre: number;
   vatOre: number;
   totalOre: number;
