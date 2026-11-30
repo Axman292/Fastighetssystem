@@ -55,6 +55,8 @@ export function errorsOutside(error: ApiError | null | undefined, keys: string[]
 export interface CompanyAccess {
   companyId: string;
   companyName: string;
+  shortName: string | null;
+  color: string | null;
   roleKey: string;
   roleName: string;
   permissions: string[];
@@ -97,6 +99,8 @@ export interface Company {
   lateInterestMethod: 'next_notice' | 'invoice';
   lateInterestFrom: string;
   badDebtAccount: string;
+  shortName: string | null;
+  color: string | null;
 }
 
 export interface BankAccount {

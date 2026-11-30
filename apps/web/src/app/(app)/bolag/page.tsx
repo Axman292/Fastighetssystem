@@ -6,6 +6,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { Badge, Button, Dialog, ErrorNote, Field, Input, PageHeader, Table, Td } from '@/components/ui';
 import { api, ApiError, Company } from '@/lib/api';
 import { useSession } from '@/lib/session';
+import { CompanyMark } from '@/components/company-mark';
 
 export default function CompaniesPage() {
   const { me, version, refresh } = useSession();
@@ -24,12 +25,16 @@ export default function CompaniesPage() {
         description="Juridiska bolag i koncernen. Varje bolag har egen kontoplan, egna bankkonton och egen fakturering."
         actions={me.user.isGroupAdmin && <Button onClick={() => setCreating(true)}>Nytt bolag</Button>}
       />
-      <Table head={['Namn', 'Organisationsnummer', 'Ort', 'Bankgiro', 'Status']} empty="Inga bolag att visa.">
+      <Table head={['Namn', 'Kortnamn', 'Organisationsnummer', 'Ort', 'Bankgiro', 'Status']} empty="Inga bolag att visa.">
         {companies.map((c) => (
           <tr key={c.id} className="cursor-pointer hover:bg-subtle/60" onClick={() => router.push(`/bolag/${c.id}`)}>
             <Td className="font-medium">
-              <Link href={`/bolag/${c.id}`}>{c.name}</Link>
+              <Link href={`/bolag/${c.id}`} className="flex items-center gap-2.5">
+                <CompanyMark name={c.name} shortName={c.shortName} color={c.color} size={24} />
+                {c.name}
+              </Link>
             </Td>
+            <Td className="text-ink-2">{c.shortName ?? '–'}</Td>
             <Td className="tabular text-ink-2">{c.orgNr}</Td>
             <Td className="text-ink-2">{c.city ?? '–'}</Td>
             <Td className="tabular text-ink-2">{c.bankgiro ?? '–'}</Td>

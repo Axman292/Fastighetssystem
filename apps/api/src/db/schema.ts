@@ -56,6 +56,8 @@ export const company = pgTable('company', {
   lateInterestMethod: text('late_interest_method').notNull().default('next_notice'),
   lateInterestFrom: date('late_interest_from'),
   badDebtAccount: text('bad_debt_account').notNull().default('6350'),
+  shortName: text('short_name'),
+  color: text('color'),
   active: boolean('active').notNull().default(true),
   ...audit,
 });
