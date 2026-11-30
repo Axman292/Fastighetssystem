@@ -1,40 +1,12 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
-import { luhnValid, normalizeOrgNr, parse, text } from '../common/validation';
+import { giro, normalizeBankgiro, normalizeOrgNr, normalizePlusgiro, parse, text } from '../common/validation';
 import { withContext } from '../db/db';
 import { Ctx, dbContext, RequestContext, requireCompany } from '../auth/request-context';
 import { defaultReportGroup, REPORT_GROUP_LABEL, REPORT_GROUPS, reportGroupOf } from '../economy/report-groups';
 
-/** Bankgiro NNN-NNNN eller NNNN-NNNN med kontrollsiffra. */
-export function normalizeBankgiro(input: string): string | null {
-  const d = input.replace(/\D/g, '');
-  if (d.length < 7 || d.length > 8 || !luhnValid(d)) return null;
-  return `${d.slice(0, d.length - 4)}-${d.slice(-4)}`;
-}
-
-/** Plusgiro: 2–8 siffror med kontrollsiffra, skrivs med bindestreck före sista siffran. */
-export function normalizePlusgiro(input: string): string | null {
-  const d = input.replace(/\D/g, '');
-  if (d.length < 2 || d.length > 8 || !luhnValid(d)) return null;
-  return `${d.slice(0, -1)}-${d.slice(-1)}`;
-}
-
-const giro = (fn: (s: string) => string | null, message: string) =>
-  z
-    .string()
-    .trim()
-    .nullable()
-    .optional()
-    .transform((v, ctx) => {
-      if (!v) return null;
-      const n = fn(v);
-      if (!n) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message });
-        return z.NEVER;
-      }
-      return n;
-    });
+export { normalizeBankgiro, normalizePlusgiro };
 
 const supplierSchema = z.object({
   name: z.string().trim().min(1, 'Ange namn').max(200),

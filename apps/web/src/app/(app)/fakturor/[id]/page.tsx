@@ -8,7 +8,7 @@ import { InvoiceForm } from '@/components/invoice-form';
 import { InvoicePaymentDialog } from '@/components/invoice-payment-dialog';
 import { InvoiceRow, InvoiceStateBadge } from '@/components/invoice-table';
 import { Badge, Button, Card, Dialog, ErrorNote, Field, Input, PageHeader, Stat, Table, Td, cx } from '@/components/ui';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, errorsOutside } from '@/lib/api';
 import {
   DELIVERY_LABEL,
   DELIVERY_STATUS,
@@ -559,7 +559,7 @@ function CreditDialog({ open, invoice, onClose, onDone }: { open: boolean; invoi
             </span>
           </label>
         )}
-        {error && !error.fields.length && <ErrorNote message={error.message} />}
+        <ErrorNote message={errorsOutside(error, ['email', 'reason'])} />
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
             Avbryt
@@ -642,7 +642,7 @@ function EmailDialog({ open, invoice, onClose, onDone }: { open: boolean; invoic
             </div>
           </Field>
         </div>
-        {error && !error.fields.length && <ErrorNote message={error.message} />}
+        <ErrorNote message={errorsOutside(error, ['email', 'reason'])} />
       </div>
     </Dialog>
   );

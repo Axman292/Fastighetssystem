@@ -2,7 +2,7 @@
 
 import { ReactNode, useState } from 'react';
 import { ApiError } from '@/lib/api';
-import { FieldDef, FormFields, fromRow, toBody } from './form';
+import { FieldDef, FormFields, fromRow, otherErrors, toBody } from './form';
 import { Button, Card, ErrorNote } from './ui';
 
 /** Formulär i ett kort som sparas på plats. Används för uppgifter på detaljsidor. */
@@ -40,7 +40,7 @@ export function EditForm({
           <div>{extraActions}</div>
           <div className="flex items-center gap-3">
             {saved && <span className="text-[12px] text-good">Sparat</span>}
-            {error && !error.fields.length && <ErrorNote message={error.message} />}
+            <ErrorNote message={otherErrors(error, fields)} />
             <Button
               disabled={busy}
               onClick={async () => {

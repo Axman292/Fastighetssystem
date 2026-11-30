@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Button, Dialog, ErrorNote, Field, Input, Select } from './ui';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, errorsOutside } from '@/lib/api';
 import { PAYMENT_METHOD_LABEL, fmtOre, todayIso } from '@/lib/format';
 
 /** Det som behövs för att registrera en betalning på en faktura. */
@@ -100,7 +100,7 @@ export function InvoicePaymentDialog({ invoice, onClose, onDone }: { invoice: Pa
               <Input value={reference} onChange={(e) => setReference(e.target.value)} />
             </Field>
           </div>
-          {error && !error.fields.length && <ErrorNote message={error.message} />}
+          <ErrorNote message={errorsOutside(error, ['amount', 'paymentDate'])} />
           <div className="flex justify-end gap-2 pt-1">
             <Button type="button" variant="ghost" onClick={onClose}>
               Avbryt

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from 'react';
 import { Button, Dialog, ErrorNote, Field, Input, Select, cx } from '@/components/ui';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, errorsOutside } from '@/lib/api';
 import { MONTH_LABEL, fmtPeriod } from '@/lib/format';
 import { useSession } from '@/lib/session';
 
@@ -410,7 +410,7 @@ export function NewBillingRunDialog({ open, onClose, onCreated }: { open: boolea
           </div>
         </Section>
 
-        {error && !error.fields.length && <ErrorNote message={error.message} />}
+        <ErrorNote message={errorsOutside(error, ['dueDate', 'invoiceDate', 'paymentTermsDays', 'periodEndMonth', 'periodMonth'])} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>
             Avbryt

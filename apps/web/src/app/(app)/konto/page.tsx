@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Dialog, ErrorNote, Field, formatDateTime, Input, PageHeader, Table, Td } from '@/components/ui';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, errorsOutside } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { describeAgent } from '@/lib/format';
 
@@ -230,7 +230,7 @@ function ChangePassword({ email, onDone }: { email: string; onDone: () => void }
       <div className="flex items-center gap-3 md:col-span-3">
         <Button type="submit">Byt lösenord</Button>
         {ok && <span className="text-[13px] text-good">Lösenordet är bytt. Andra enheter har loggats ut.</span>}
-        {error && !error.fields.length && <ErrorNote message={error.message} />}
+        <ErrorNote message={errorsOutside(error, ['currentPassword', 'newPassword', 'repeat'])} />
       </div>
     </form>
   );

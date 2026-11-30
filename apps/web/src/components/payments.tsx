@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import { Button, Dialog, ErrorNote, Field, Input, Select } from '@/components/ui';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, errorsOutside } from '@/lib/api';
 import { fmtOre, todayIso } from '@/lib/format';
 
 export interface PaymentRow {
@@ -232,7 +232,7 @@ export function AssignDialog({ tx, companyId, onClose, onDone }: { tx: BankTx | 
         {tx.fileStatus === 'booked' && mode === 'assign' && (
           <p className="text-[12px] text-ink-3">Filen är redan bokförd, så betalningen bokförs direkt när du sparar.</p>
         )}
-        {error && !error.fields.length && <ErrorNote message={error.message} />}
+        <ErrorNote message={errorsOutside(error, ['amount', 'note'])} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>
             Avbryt
@@ -333,7 +333,7 @@ export function UnallocatedDialog({ payment, onClose, onDone }: { payment: Payme
           </>
         )}
         {invoices.length === 0 && mode === 'allocate' && <p className="text-[12px] text-ink-3">Kunden har inga obetalda fakturor.</p>}
-        {error && !error.fields.length && <ErrorNote message={error.message} />}
+        <ErrorNote message={errorsOutside(error, ['amount', 'note'])} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>
             Avbryt

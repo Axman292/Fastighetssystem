@@ -6,7 +6,7 @@ import { Fragment, use, useCallback, useEffect, useState } from 'react';
 import { SectionHeader } from '@/components/edit-form';
 import { InvoiceRow } from '@/components/invoice-table';
 import { Badge, Button, Card, Dialog, ErrorNote, Field, Input, PageHeader, Select, Stat, cx } from '@/components/ui';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, errorsOutside } from '@/lib/api';
 import { RUN_STATUS, RunRow } from '@/lib/billing';
 import { DELIVERY_LABEL, DELIVERY_STATUS, LINE_KIND_LABEL, fmtOre, fmtPeriod } from '@/lib/format';
 import { useSession } from '@/lib/session';
@@ -657,7 +657,7 @@ function SettingsDialog({ open, run, onClose, onDone }: { open: boolean; run: Ru
             ))}
           </div>
         </div>
-        {error && !error.fields.length && <ErrorNote message={error.message} />}
+        <ErrorNote message={errorsOutside(error, ['dueDate', 'invoiceDate', 'paymentTermsDays'])} />
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
             Avbryt

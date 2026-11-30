@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { use, useCallback, useEffect, useState, FormEvent } from 'react';
 import { Badge, Button, Card, Dialog, ErrorNote, Field, Input, PageHeader, Select, Table, Td, formatDateTime } from '@/components/ui';
-import { api, ApiError, AuditRow, BankAccount, Company, CostCenter } from '@/lib/api';
+import { api, ApiError, AuditRow, BankAccount, Company, CostCenter, errorsOutside } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { EditForm, SectionHeader } from '@/components/edit-form';
 import type { FieldDef as FormFieldDef } from '@/components/form';
@@ -280,10 +280,10 @@ function CompanyForm({ company, editable, onSaved }: { company: Company; editabl
             <Field label="Ort">
               <Input value={form.city ?? ''} onChange={set('city')} />
             </Field>
-            <Field label="Bankgiro">
+            <Field label="Bankgiro" error={fe('bankgiro')}>
               <Input value={form.bankgiro ?? ''} onChange={set('bankgiro')} placeholder="123-4567" />
             </Field>
-            <Field label="Plusgiro">
+            <Field label="Plusgiro" error={fe('plusgiro')}>
               <Input value={form.plusgiro ?? ''} onChange={set('plusgiro')} />
             </Field>
             <Field label="Klient-id i Hogia" hint="Används av Hogia-integrationen.">
@@ -293,7 +293,7 @@ function CompanyForm({ company, editable, onSaved }: { company: Company; editabl
           {editable && (
             <div className="mt-5 flex items-center justify-end gap-3">
               {saved && <span className="text-[12px] text-good">Sparat</span>}
-              {error && !error.fields.length && <ErrorNote message={error.message} />}
+              <ErrorNote message={errorsOutside(error, ['name', 'orgNr', 'bankgiro', 'plusgiro'])} />
               <Button type="submit" disabled={busy}>
                 Spara
               </Button>
@@ -502,7 +502,7 @@ function SimpleForm({
             )}
           </Field>
         ))}
-        {error && !error.fields.length && <ErrorNote message={error.message} />}
+        <ErrorNote message={errorsOutside(error, fields.map((f) => f.key))} />
         <div className="flex justify-end gap-2 pt-1">
           <Button type="button" variant="ghost" onClick={onClose}>
             Avbryt
