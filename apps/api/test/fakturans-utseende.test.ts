@@ -22,11 +22,12 @@ const pdfOf = (res: { body: Buffer; headers: Record<string, string> }) => {
   expect(res.headers['content-type']).toContain('application/pdf');
   return res.body.toString('latin1');
 };
-const binary = (res: import('superagent').Response, cb: (err: Error | null, body: Buffer) => void) => {
+// Läser svaret som Buffer (PDF och bilder)
+const binary = ((res: NodeJS.ReadableStream, cb: (err: Error | null, body: Buffer) => void) => {
   const chunks: Buffer[] = [];
   res.on('data', (c: Buffer) => chunks.push(c));
   res.on('end', () => cb(null, Buffer.concat(chunks)));
-};
+}) as unknown as Parameters<import('supertest').Test['parse']>[0];
 
 beforeAll(async () => {
   ({ app, stop } = await startApp('fastighet_test_fakturans_utseende'));
