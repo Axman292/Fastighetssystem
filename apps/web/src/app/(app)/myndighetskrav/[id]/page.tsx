@@ -115,10 +115,10 @@ export default function ComplianceItemPage({ params }: { params: Promise<{ id: s
       </div>
       <ErrorNote message={error} />
 
-      <div className="mt-4 grid grid-cols-[minmax(0,1fr)_320px] gap-5">
+      <div className="mt-4 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-5">
         <div className="space-y-5">
           <Card className="p-5">
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-y-2">
               <div className="text-[13px] font-semibold">Utförda kontroller</div>
               <span className="text-[12px] text-ink-3">{d.inspections.length || 'Inga än'}</span>
             </div>
@@ -259,7 +259,7 @@ export default function ComplianceItemPage({ params }: { params: Promise<{ id: s
           </Card>
 
           <Card className="p-4">
-            <div className="mb-2 flex items-center justify-between">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-y-2">
               <div className="text-[12px] font-medium text-ink-3">Dokument {d.documents.length ? `(${d.documents.length})` : ''}</div>
               {write && (
                 <>

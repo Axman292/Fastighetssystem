@@ -38,7 +38,7 @@ export default function SuppliersPage() {
           </>
         }
       />
-      <div className="mb-6 grid grid-cols-3 gap-3">
+      <div className="mb-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Stat label="Leverantörer" value={rows?.filter((r) => r.active).length ?? '–'} sub="aktiva" />
         <Stat label="Obetalt till leverantörer" value={fmtOre(unpaid)} sub="registrerade och attesterade fakturor" />
         <Stat label="Med fakturor" value={rows?.filter((r) => (r.invoiceCount ?? 0) > 0).length ?? '–'} />

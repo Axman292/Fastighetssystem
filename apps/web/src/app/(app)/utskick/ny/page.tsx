@@ -166,7 +166,7 @@ function NewMessage() {
         description={`Skicka e-post eller SMS till hyresgästerna i ${active.companyName}. Välj vilka som ska få det, skriv texten och granska innan du skickar.`}
       />
 
-      <div className="grid grid-cols-[320px_1fr] items-start gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] items-start gap-6">
         <Card className="space-y-4 p-4">
           <Step n={1} title="Mottagare">
             <div>
@@ -274,7 +274,7 @@ function NewMessage() {
             )}
           </Card>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Stat label="Hyresgäster" value={preview ? chosen.length : '–'} sub={preview && excluded.size ? `${excluded.size} bortvalda` : undefined} />
             <Stat label="E-post" value={preview && content.sendEmail ? chosenEmails : '–'} sub={preview && content.sendEmail ? `${preview.summary.missingEmail} saknar adress` : 'Inte valt'} />
             <Stat label="SMS" value={preview && content.sendSms ? chosenSms : '–'} sub={preview && content.sendSms ? `${preview.summary.missingSms} saknar mobilnummer` : 'Inte valt'} />
@@ -295,11 +295,11 @@ function NewMessage() {
 
           {shown && (content.sendEmail || content.sendSms) && (
             <Card className="p-4">
-              <div className="mb-3 flex items-center justify-between">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-y-2">
                 <div className="text-[13px] font-semibold">Så ser det ut för {shown.name}</div>
                 <span className="text-[12px] text-ink-3">Klicka på en hyresgäst i listan för att se deras version</span>
               </div>
-              <div className={cx('grid gap-4', content.sendEmail && content.sendSms ? 'grid-cols-[1fr_300px]' : 'grid-cols-1')}>
+              <div className={cx('grid gap-4', content.sendEmail && content.sendSms ? 'grid-cols-1 lg:grid-cols-[1fr_300px]' : 'grid-cols-1')}>
                 {content.sendEmail && <MessageBubble channel="email" subject={shown.subject} body={shown.body ?? ''} from={active.companyName} />}
                 {content.sendSms && <MessageBubble channel="sms" body={shown.smsBody ?? ''} from="SMS" />}
               </div>
@@ -308,7 +308,7 @@ function NewMessage() {
 
           {preview && (
             <div>
-              <div className="mb-2 flex items-center justify-between gap-3">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-y-2 gap-3">
                 <div className="flex gap-1">
                   <Chip active={filter === 'all'} onClick={() => setFilter('all')}>
                     Alla {rows.length}

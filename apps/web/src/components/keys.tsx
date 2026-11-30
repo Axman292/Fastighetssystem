@@ -257,7 +257,7 @@ export function NewReceiptDialog({ preset, onClose, onSaved }: { preset: Receipt
         </div>
 
         <div>
-          <div className="mb-1.5 flex items-end justify-between">
+          <div className="mb-1.5 flex flex-wrap items-end justify-between gap-y-2">
             <span className="text-[12.5px] font-medium text-ink-2">Nycklar</span>
             {form.objectId && items.some((k) => k.objectId && k.objectId !== form.objectId) && (
               <label className="flex items-center gap-1.5 text-[12px] text-ink-3">

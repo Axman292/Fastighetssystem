@@ -8,7 +8,7 @@ export function PublicFrame({ company, title, subtitle, children }: { company?: 
   return (
     <main className="min-h-screen px-4 py-6 sm:py-10">
       <div className="mx-auto w-full max-w-[600px]">
-        <div className="mb-6 flex items-center justify-between gap-3">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-y-2 gap-3">
           <span className="text-[14px] font-semibold text-ink-2">{company ?? ''}</span>
           <ThemeToggle className="w-24" />
         </div>

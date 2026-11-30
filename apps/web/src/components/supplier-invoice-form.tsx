@@ -227,7 +227,7 @@ export function SupplierInvoiceForm({
 
   return (
     <form onSubmit={submit} className="space-y-6">
-      <Card className="grid grid-cols-4 gap-x-4 gap-y-3.5 p-5">
+      <Card className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-3.5 p-5">
         <div className="col-span-2">
           <Field label="Leverantör" error={fe('supplierId')}>
             <Select value={supplierId} onChange={(e) => pickSupplier(e.target.value)} required>
@@ -274,7 +274,7 @@ export function SupplierInvoiceForm({
       </Card>
 
       <div>
-        <div className="mb-2 flex items-end justify-between gap-3">
+        <div className="mb-2 flex flex-wrap items-end justify-between gap-y-2 gap-3">
           <div>
             <h2 className="text-[14px] font-semibold">Kontering</h2>
             <p className="text-[12px] text-ink-3">
@@ -296,8 +296,8 @@ export function SupplierInvoiceForm({
             const prop = properties.find((p) => p.id === l.propertyId);
             const objs = l.propertyId ? (objects[l.propertyId] ?? []) : [];
             return (
-              <Card key={i} className="grid grid-cols-12 gap-x-3 gap-y-2 p-3">
-                <div className="col-span-4">
+              <Card key={i} className="grid grid-cols-2 sm:grid-cols-12 gap-x-3 gap-y-2 p-3">
+                <div className="col-span-2 sm:col-span-4">
                   <Field label="Konto" error={fe(`lines.${i}.accountNumber`)}>
                     <Select value={l.accountNumber} onChange={(e) => setLine(i, { accountNumber: e.target.value })}>
                       <option value="">Välj konto</option>
@@ -309,7 +309,7 @@ export function SupplierInvoiceForm({
                     </Select>
                   </Field>
                 </div>
-                <div className="col-span-3">
+                <div className="col-span-2 sm:col-span-3">
                   <Field label="Fastighet" error={fe(`lines.${i}.propertyId`)}>
                     <Select
                       value={l.propertyId}
@@ -339,7 +339,7 @@ export function SupplierInvoiceForm({
                     </Select>
                   </Field>
                 </div>
-                <div className="col-span-3">
+                <div className="col-span-2 sm:col-span-3">
                   <Field label="Kostnadsställe" error={fe(`lines.${i}.costCenterId`)}>
                     <Select value={l.costCenterId} onChange={(e) => setLine(i, { costCenterId: e.target.value })} disabled={!costCenters.length}>
                       <option value="">–</option>
@@ -351,37 +351,37 @@ export function SupplierInvoiceForm({
                     </Select>
                   </Field>
                 </div>
-                <div className="col-span-3">
+                <div className="col-span-2 sm:col-span-3">
                   <Field label="Text">
                     <Input value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} />
                   </Field>
                 </div>
-                <div className="col-span-2">
+                <div className="sm:col-span-2">
                   <Field label="Belopp exkl. moms" error={fe(`lines.${i}.net`)}>
                     <Input inputMode="decimal" value={l.net} onChange={(e) => setLine(i, { net: e.target.value })} />
                   </Field>
                 </div>
-                <div className="col-span-2">
+                <div className="sm:col-span-2">
                   <Field label="Moms">
                     <Input inputMode="decimal" value={l.vat} onChange={(e) => setLine(i, { vat: e.target.value })} />
                   </Field>
                 </div>
-                <div className="col-span-2">
+                <div className="sm:col-span-2">
                   <Field label="Avser från" error={fe(`lines.${i}.periodFrom`)}>
                     <Input type="date" value={l.periodFrom} onChange={(e) => setLine(i, { periodFrom: e.target.value })} />
                   </Field>
                 </div>
-                <div className="col-span-2">
+                <div className="sm:col-span-2">
                   <Field label="Avser till" error={fe(`lines.${i}.periodTo`)}>
                     <Input type="date" value={l.periodTo} onChange={(e) => setLine(i, { periodTo: e.target.value })} />
                   </Field>
                 </div>
-                <div className="col-span-1 flex items-end justify-end pb-1">
+                <div className="col-span-2 sm:col-span-1 flex items-end justify-end pb-1">
                   <button type="button" className="px-1 text-[16px] text-ink-3 hover:text-bad" title="Ta bort raden" onClick={() => setLines(lines.length > 1 ? lines.filter((_, n) => n !== i) : [emptyLine()])}>
                     ×
                   </button>
                 </div>
-                <label className="col-span-12 flex items-center gap-2 text-[12px] text-ink-2">
+                <label className="col-span-2 sm:col-span-12 flex items-center gap-2 text-[12px] text-ink-2">
                   <input type="checkbox" className="size-3.5 accent-[var(--color-brand)]" checked={l.vatDeductible} onChange={(e) => setLine(i, { vatDeductible: e.target.checked })} />
                   Momsen är avdragsgill
                   {!l.vatDeductible && <span className="text-ink-3">– momsen räknas som kostnad{prop?.category === 'residential' ? ' (bostadsfastighet)' : ''}</span>}

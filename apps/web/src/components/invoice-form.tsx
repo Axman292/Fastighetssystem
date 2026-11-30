@@ -187,13 +187,14 @@ export function InvoiceForm({ initial, onSaved, onCancel }: { initial: InvoiceFo
       </Card>
 
       <div>
-        <div className="mb-2 flex items-end justify-between">
+        <div className="mb-2 flex flex-wrap items-end justify-between gap-y-2">
           <h2 className="text-[14px] font-semibold">Rader</h2>
           <Button type="button" size="sm" variant="secondary" onClick={() => setLines([...lines, emptyLine()])}>
             Ny rad
           </Button>
         </div>
         <Card className="overflow-hidden">
+          <div className="max-lg:overflow-x-auto">
           <table className="w-full text-left text-[13px]">
             <thead>
               <tr className="border-b border-line bg-subtle/60 text-[12px] text-ink-3">
@@ -267,6 +268,7 @@ export function InvoiceForm({ initial, onSaved, onCancel }: { initial: InvoiceFo
               ))}
             </tbody>
           </table>
+          </div>
           <div className="flex justify-end gap-8 border-t border-line px-4 py-3 text-[13px]">
             <span className="text-ink-2">Netto {fmtOre(net, true)}</span>
             <span className="text-ink-2">Moms {fmtOre(vat, true)}</span>

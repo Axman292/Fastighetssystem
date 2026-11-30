@@ -173,7 +173,7 @@ export function WorkOrderForm({
       <Field label="Beskrivning">
         <TextArea value={v.description} onChange={(e) => set('description', e.target.value)} maxLength={5000} />
       </Field>
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Field label="Kategori">
           <Select value={v.category} onChange={(e) => set('category', e.target.value)}>
             {opts.categories.map((c) => (
@@ -208,7 +208,7 @@ export function WorkOrderForm({
       )}
 
       <div className="border-t border-line pt-4 text-[12px] font-medium text-ink-3">Anmälare</div>
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Field label="Namn">
           <Input value={v.reporterName} onChange={(e) => set('reporterName', e.target.value)} maxLength={200} />
         </Field>
@@ -257,7 +257,7 @@ export function WorkOrderForm({
           </Select>
         </Field>
       </div>
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Field label="Klart senast" hint={!initial ? 'Lämnas tomt räknas det fram ur prioriteten' : undefined}>
           <Input type="date" value={v.dueDate} onChange={(e) => set('dueDate', e.target.value)} />
         </Field>

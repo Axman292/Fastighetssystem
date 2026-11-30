@@ -50,7 +50,7 @@ export function CustomerLedger({ customerId, companyId, onChange }: { customerId
 
   return (
     <section className="mb-10" id="reskontra">
-      <div className="mb-3 flex items-end justify-between gap-4">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-y-2 gap-4">
         <div>
           <h2 className="text-[14px] font-semibold">Kundreskontra</h2>
           <p className="text-[12.5px] text-ink-2">
@@ -59,7 +59,7 @@ export function CustomerLedger({ customerId, companyId, onChange }: { customerId
             {s.unallocatedOre ? `. ${fmtOre(s.unallocatedOre, true)} inbetalt som inte är fördelat.` : '.'}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <a href={`/api/ledger/customers/${customerId}/statement.pdf`} target="_blank" rel="noreferrer">
             <Button size="sm" variant="secondary">
               Kontoutdrag (PDF)

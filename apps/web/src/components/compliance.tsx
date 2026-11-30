@@ -560,7 +560,7 @@ export function InspectionDialog({
   return (
     <Dialog open={open} onClose={onClose} title={`Registrera kontroll: ${item.name}`} wide>
       <div className="space-y-4">
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Field label="Utförd datum">
             <Input type="date" value={date} max={todayIso()} onChange={(e) => setDate(e.target.value)} />
           </Field>
@@ -625,7 +625,7 @@ export function InspectionDialog({
           </div>
         )}
 
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Field label="Resultat">
             <Select
               value={result}

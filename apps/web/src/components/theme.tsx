@@ -68,7 +68,7 @@ export function ThemeToggle({ className }: { className?: string }) {
           title={o.label}
           onClick={() => pick(o.key)}
           className={cx(
-            'flex h-6 flex-1 items-center justify-center rounded text-ink-3 transition-colors hover:text-ink',
+            'flex h-8 flex-1 items-center justify-center rounded text-ink-3 lg:h-6 transition-colors hover:text-ink',
             choice === o.key && 'bg-surface text-ink shadow-card',
           )}
         >

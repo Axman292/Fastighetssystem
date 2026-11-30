@@ -81,7 +81,7 @@ export default function IndexPage() {
         title="Indexuppräkning"
         description="Hyror med indexklausul räknas om mot konsumentprisindex. Tillägget läggs som en egen rad, så bashyran och historiken finns kvar."
       />
-      <div className="grid grid-cols-[1fr_300px] gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-6">
         <section>
           <SectionHeader
             title={`Uppräkning ${year}`}

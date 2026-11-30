@@ -171,7 +171,7 @@ export default function WorkOrderPage({ params }: { params: Promise<{ id: string
       </div>
       <ErrorNote message={error} />
 
-      <div className="mt-4 grid grid-cols-[minmax(0,1fr)_320px] gap-5">
+      <div className="mt-4 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-5">
         <div className="space-y-5">
           <Card className="p-5">
             <div className="text-[12px] font-medium text-ink-3">Beskrivning</div>
@@ -182,7 +182,7 @@ export default function WorkOrderPage({ params }: { params: Promise<{ id: string
                 <p className="mt-1.5 whitespace-pre-wrap text-[13.5px]">{d.resolution}</p>
               </>
             )}
-            <div className="mt-5 flex items-center justify-between">
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-y-2">
               <div className="text-[12px] font-medium text-ink-3">Bilder {d.photos.length ? `(${d.photos.length})` : ''}</div>
               {write && (
                 <>
@@ -194,7 +194,7 @@ export default function WorkOrderPage({ params }: { params: Promise<{ id: string
               )}
             </div>
             {d.photos.length > 0 ? (
-              <div className="mt-2 grid grid-cols-4 gap-2">
+              <div className="mt-2 grid grid-cols-2 lg:grid-cols-4 gap-2">
                 {d.photos.map((p) => (
                   <button
                     key={p.id}

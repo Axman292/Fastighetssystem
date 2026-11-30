@@ -612,6 +612,7 @@ function CheckStep({
         )}
 
         <Card className="overflow-hidden">
+          <div className="max-lg:overflow-x-auto">
           <table className="w-full text-left text-[13px]">
             <thead>
               <tr className="border-b border-line bg-subtle/60 text-[12px] text-ink-3">
@@ -646,6 +647,7 @@ function CheckStep({
               ))}
             </tbody>
           </table>
+          </div>
           {rows.length === 0 && <div className="px-4 py-10 text-center text-[13px] text-ink-3">Inga poster.</div>}
           {total > rows.length && <div className="border-t border-line px-4 py-2 text-[12px] text-ink-3">Visar {rows.length} av {total}. Sök eller filtrera för att se fler.</div>}
         </Card>
@@ -718,6 +720,7 @@ function RowView({
           <td colSpan={editable ? 6 : 5} className="px-3 py-3">
             {r.changes.length > 0 && (
               <div className="mb-2">
+                <div className="max-lg:overflow-x-auto">
                 <table className="text-[12.5px]">
                   <thead>
                     <tr className="text-ink-3">
@@ -736,6 +739,7 @@ function RowView({
                     ))}
                   </tbody>
                 </table>
+                </div>
                 {editable && (
                   <label className="mt-2 flex items-center gap-2 text-[12.5px]">
                     <input type="checkbox" checked={r.approveUpdate} onChange={(e) => decide(r, { approveUpdate: e.target.checked })} />
@@ -937,7 +941,7 @@ function ControlTotals({ b, editable, run }: { b: Batch; editable: boolean; run:
     <Card className="px-5 py-4">
       <div className="mb-1 text-[14px] font-semibold">Kontrollsummor från originalsystemet</div>
       <p className="mb-4 text-[12.5px] text-ink-2">Frivilligt. Fyll i siffror ur DinHyresvärds rapporter, så jämförs de med det som importerats under Avstämning.</p>
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {CONTROL_FIELDS.map((f) => (
           <Field key={f.key} label={f.label}>
             <Input inputMode="decimal" disabled={!editable && b.status !== 'committed'} value={vals[f.key]} onChange={(e) => setVals((v) => ({ ...v, [f.key]: e.target.value }))} />
@@ -1047,7 +1051,7 @@ function ReconciliationView({ rec, preview }: { rec: Reconciliation; preview?: b
   return (
     <section className="space-y-4">
       <h2 className="text-[14px] font-semibold">{preview ? 'Så här blir det efter importen' : 'Datakontroll efter import'}</h2>
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Fastigheter" value={fmtInt(s.properties)} sub={`${fmtInt(rec.batch.properties)} från importen`} />
         <Stat label="Objekt" value={fmtInt(s.objects)} sub={`${fmtInt(rec.batch.objects)} från importen`} />
         <Stat label="Hyresgäster" value={fmtInt(s.customers)} sub={`${fmtInt(rec.batch.customers)} från importen`} />

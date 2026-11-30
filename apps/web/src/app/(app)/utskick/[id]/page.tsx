@@ -80,7 +80,7 @@ export default function CampaignPage({ params }: { params: Promise<{ id: string 
       />
       <ErrorNote message={error} />
 
-      <div className="mb-4 grid grid-cols-4 gap-3">
+      <div className="mb-4 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Hyresgäster" value={c.recipientCount} />
         <Stat label="Skickade" value={c.sent + c.test} sub={[c.emails && `${c.emails} e-post`, c.sms && `${c.sms} SMS`].filter(Boolean).join(', ') || undefined} />
         <Stat label="Misslyckades" value={c.failed} sub={c.failed ? 'Se orsaken i listan' : undefined} />
@@ -95,7 +95,7 @@ export default function CampaignPage({ params }: { params: Promise<{ id: string 
         </div>
       )}
 
-      <div className="mb-6 grid grid-cols-[1fr_300px] gap-4">
+      <div className="mb-6 grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-4">
         <Card className="p-4">
           <div className="mb-2 text-[12px] font-medium text-ink-3">Meddelandet (före ifyllnad)</div>
           {c.sendEmail && <MessageBubble channel="email" subject={c.subject} body={c.body ?? ''} />}

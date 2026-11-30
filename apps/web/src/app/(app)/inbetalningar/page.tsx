@@ -111,7 +111,7 @@ export default function PaymentsPage() {
         </div>
       )}
 
-      <div className="mb-6 grid grid-cols-4 gap-3">
+      <div className="mb-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Filer att granska" value={files ? drafts.length : '–'} sub={drafts.length ? 'inlästa men inte bokförda' : 'allt är bokfört'} />
         <Stat label="Att hantera" value={todo ? todo.length : '–'} sub={todo?.length ? fmtOre(todo.reduce((s, t) => s + t.amountOre, 0)) : 'inga omatchade betalningar'} />
         <Stat label="Ej fördelat" value={unallocated ? fmtOre(unallocatedSum) : '–'} sub={unallocated?.length ? `${unallocated.length} betalningar med överskott` : 'inget överskott'} />

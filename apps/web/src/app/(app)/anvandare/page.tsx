@@ -168,7 +168,7 @@ function UsersTab({ manage, admin, myId, version }: { manage: boolean; admin: bo
 
   return (
     <>
-      <div className="mb-4 flex items-center justify-between gap-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-y-2 gap-4">
         <p className="text-[13px] text-ink-2">
           Varje användare har ett eget konto och en roll per bolag. Inbjudan skickas med e-post och användaren väljer själv sitt lösenord.
         </p>

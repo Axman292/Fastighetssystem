@@ -76,7 +76,7 @@ export default function EconomyPage() {
         actions={<PeriodPicker value={period} onChange={setPeriod} />}
       />
       <ErrorNote message={error} />
-      <div className="mb-8 grid grid-cols-4 gap-3">
+      <div className="mb-8 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Intäkter" value={t ? fmtOre(t.kpi.incomeOre) : '–'} sub={range.label} />
         <Stat
           label="Driftnetto"
@@ -116,7 +116,7 @@ export default function EconomyPage() {
       )}
 
       <section className="mb-8">
-        <div className="mb-2 flex items-end justify-between">
+        <div className="mb-2 flex flex-wrap items-end justify-between gap-y-2">
           <h2 className="text-[14px] font-semibold">Fastigheter</h2>
           <div className="flex items-center gap-2 whitespace-nowrap text-[12px] text-ink-3">
             Sortera efter

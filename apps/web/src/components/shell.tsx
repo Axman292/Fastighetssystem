@@ -106,6 +106,21 @@ export function Shell({ children }: { children: ReactNode }) {
 
   useEffect(() => setCollapsed(readCollapsed()), []);
 
+  // Mobil: menyn ligger bakom en knapp och stängs när man byter sida eller trycker Esc.
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => setMenuOpen(false), [pathname]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false);
+    window.addEventListener('keydown', onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, [menuOpen]);
+
   function toggle(key: string) {
     setCollapsed((c) => {
       const next = c.includes(key) ? c.filter((k) => k !== key) : [...c, key];
@@ -120,12 +135,33 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen">
-      <aside className="sticky top-0 flex h-screen w-[248px] shrink-0 flex-col border-r border-line bg-nav">
-        <div className="px-5 pb-4 pt-5">
+      {/* Mörk bakgrund bakom menyn på mobil; ett tryck utanför stänger den. */}
+      <div
+        className={cx('fixed inset-0 z-40 bg-backdrop transition-opacity lg:hidden', menuOpen ? 'opacity-100' : 'pointer-events-none opacity-0')}
+        onClick={() => setMenuOpen(false)}
+        aria-hidden
+      />
+      <aside
+        id="huvudmeny"
+        className={cx(
+          'fixed inset-y-0 left-0 z-50 flex h-dvh w-[280px] max-w-[85vw] shrink-0 flex-col border-r border-line bg-nav transition-[transform,visibility] duration-200',
+          'lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:w-[248px] lg:max-w-none lg:translate-x-0 lg:visible lg:transition-none',
+          menuOpen ? 'translate-x-0 shadow-pop' : 'invisible -translate-x-full',
+        )}
+      >
+        <div className="flex items-center justify-between gap-2 px-5 pb-4 pt-5">
           <Link href="/" className="flex items-center gap-3 rounded-md focus-visible:outline-2 focus-visible:outline-accent" aria-label="TerraMetry, till översikten">
             <Logo size={19} />
             <Wordmark className="text-[21px]" />
           </Link>
+          <button
+            type="button"
+            onClick={() => setMenuOpen(false)}
+            className="-mr-2 flex size-9 items-center justify-center rounded-md text-ink-3 hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent lg:hidden"
+            aria-label="Stäng menyn"
+          >
+            <Icon d="M5 5l10 10M15 5 5 15" />
+          </button>
         </div>
         <div className="px-3">
           <CompanySwitcher />
@@ -192,14 +228,36 @@ export function Shell({ children }: { children: ReactNode }) {
       </aside>
       <main className="relative min-w-0 flex-1">
         {/* Färgad list i bolagets färg, så att det alltid syns vilket bolag man är i */}
-        <div
-          className="sticky top-0 z-30 h-1"
-          style={{ background: active ? companyColor(active.color) : 'var(--color-line-strong)' }}
-          aria-hidden
-        />
-        <div className="px-10 pb-16 pt-9">
+        <div className="sticky top-0 z-30">
+          <div className="h-1" style={{ background: active ? companyColor(active.color) : 'var(--color-line-strong)' }} aria-hidden />
+          {/* Mobil: rad med menyknapp, märket och bolaget man arbetar i. */}
+          <div className="flex h-14 items-center gap-2 border-b border-line bg-canvas/95 px-2 backdrop-blur lg:hidden">
+            <button
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              className="flex size-10 shrink-0 items-center justify-center rounded-md text-ink-2 hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+              aria-label="Öppna menyn"
+              aria-controls="huvudmeny"
+              aria-expanded={menuOpen}
+            >
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
+                <path d="M3.5 6h13M3.5 10h13M3.5 14h13" />
+              </svg>
+            </button>
+            <Link href="/" className="flex shrink-0 items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-accent" aria-label="TerraMetry, till översikten">
+              <Logo size={16} />
+              <Wordmark className="text-[17px] max-[359px]:hidden" />
+            </Link>
+            <div className="ml-auto flex min-w-0 justify-end pr-1">
+              <ActiveCompanyChip inline />
+            </div>
+          </div>
+        </div>
+        <div className="px-4 pb-16 pt-5 sm:px-6 lg:px-10 lg:pt-9">
           <div className="relative mx-auto max-w-[1180px]">
-            <ActiveCompanyChip />
+            <div className="hidden lg:block">
+              <ActiveCompanyChip />
+            </div>
             {children}
           </div>
         </div>
@@ -221,7 +279,7 @@ function NavItem({ href, label, icon, active }: NavLink & { active: boolean }) {
       href={href}
       aria-current={active ? 'page' : undefined}
       className={cx(
-        'relative flex h-8 items-center gap-2.5 rounded-md px-2 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent',
+        'relative flex h-10 items-center gap-2.5 rounded-md px-2 text-[14px] lg:h-8 lg:text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent',
         active ? 'bg-accent-soft text-ink' : 'text-ink-2 hover:bg-subtle hover:text-ink',
       )}
     >
@@ -277,7 +335,7 @@ function CompanySwitcher() {
         <Icon d="M7 8l3-3 3 3M7 12l3 3 3-3" />
       </button>
       {open && (
-        <div role="listbox" className="absolute left-0 top-full z-40 mt-1 w-[300px] rounded-lg bg-surface p-1 shadow-pop">
+        <div role="listbox" className="absolute left-0 top-full z-40 mt-1 w-[300px] max-w-[calc(100vw-1.5rem)] rounded-lg bg-surface p-1 shadow-pop">
           {many && (
             <Option selected={!active} onClick={() => switchCompany(null).then(() => setOpen(false))}>
               <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-subtle text-[10px] font-semibold text-ink-2">K</span>
@@ -302,10 +360,10 @@ function CompanySwitcher() {
 }
 
 /** Bolaget man arbetar i, uppe till höger på varje sida. */
-function ActiveCompanyChip() {
+function ActiveCompanyChip({ inline }: { inline?: boolean }) {
   const { active } = useSession();
   return (
-    <div className="pointer-events-none absolute -top-7 right-0 flex max-w-[60%] items-center gap-1.5 text-[12px]">
+    <div className={cx('pointer-events-none flex items-center gap-1.5 text-[12px]', inline ? 'min-w-0' : 'absolute -top-7 right-0 max-w-[60%]')}>
       {active ? (
         <span
           className="flex min-w-0 items-center gap-1.5 rounded-full py-0.5 pl-2 pr-2.5 font-medium"
@@ -315,7 +373,7 @@ function ActiveCompanyChip() {
           <span className="truncate">{active.companyName}</span>
         </span>
       ) : (
-        <span className="rounded-full bg-subtle px-2.5 py-0.5 font-medium text-ink-2">Hela koncernen · läsläge</span>
+        <span className="truncate rounded-full bg-subtle px-2.5 py-0.5 font-medium text-ink-2">Hela koncernen · läsläge</span>
       )}
     </div>
   );

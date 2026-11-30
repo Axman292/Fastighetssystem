@@ -68,7 +68,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
         / {company.name}
       </div>
       <PageHeader title={<span className="flex items-center gap-3"><CompanyMark name={company.name} shortName={company.shortName} color={company.color} size={34} />{company.name}</span>} description={`Org.nr ${company.orgNr}`} actions={company.active ? <Badge tone="good">Aktivt</Badge> : <Badge>Inaktivt</Badge>} />
-      <div className="grid grid-cols-[1fr_320px] gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6">
         <div className="space-y-8">
           <CompanyForm company={company} editable={editable} onSaved={setCompany} />
           <Appearance
@@ -150,7 +150,7 @@ function Appearance({ company, editable, onSaved }: { company: Company; editable
       <SectionHeader title="Färg och kortnamn" description="Visas i bolagsväljaren och som en färgad list överst på varje sida, så att det syns vilket bolag du arbetar i." />
       <Card className="p-5">
         <form onSubmit={submit}>
-          <fieldset disabled={!editable} className="grid grid-cols-[1fr_auto] items-start gap-x-6 gap-y-4">
+          <fieldset disabled={!editable} className="grid grid-cols-1 items-start gap-x-6 gap-y-4 sm:grid-cols-[1fr_auto]">
             <div className="space-y-4">
               <Field label="Kortnamn" hint="Det namn ni använder i vardagen, till exempel PDF eller Hemporten. Högst 20 tecken." error={error?.fields.find((f) => f.path === 'shortName')?.message}>
                 <Input value={shortName} maxLength={20} onChange={(e) => (setSaved(false), setShortName(e.target.value))} placeholder="Till exempel PDF" />
@@ -315,7 +315,7 @@ function BankAccounts({ companyId, editable }: { companyId: string; editable: bo
 
   return (
     <section>
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-y-2">
         <h2 className="text-[14px] font-semibold">Bankkonton</h2>
         {editable && (
           <Button size="sm" variant="secondary" onClick={() => setAdding(true)}>
@@ -379,7 +379,7 @@ function CostCenters({ companyId, editable }: { companyId: string; editable: boo
 
   return (
     <section>
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-y-2">
         <div>
           <h2 className="text-[14px] font-semibold">Kostnadsställen</h2>
           <p className="text-[12px] text-ink-3">Synkas från Hogia när integrationen är på plats.</p>

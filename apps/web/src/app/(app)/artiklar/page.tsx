@@ -155,7 +155,7 @@ export default function ArticlesPage() {
         Standardartiklarna används av systemet och kan döpas om men inte tas bort. En artikel som används på avtal eller fakturor kan göras inaktiv,
         då visas den inte längre när nya rader läggs till. Utfärdade fakturor behåller det konto de fick när de skapades.
       </p>
-      <div className="mb-3 mt-10 flex items-end justify-between gap-4">
+      <div className="mb-3 mt-10 flex flex-wrap items-end justify-between gap-y-2 gap-4">
         <div>
           <h2 className="text-[15px] font-semibold text-ink">Intäktskonto per fastighet</h2>
           <p className="mt-1 max-w-3xl text-[13px] text-ink-2">

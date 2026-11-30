@@ -119,7 +119,7 @@ export default function ObjectPage({ params }: { params: Promise<{ id: string }>
           </Link>
         )}
       </Card>
-      <div className="mb-8 grid grid-cols-4 gap-3">
+      <div className="mb-8 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Månadshyra" value={fmtOre(o.monthlyRentOre)} sub="exkl. moms" />
         <Stat label="Årshyra" value={fmtOre(o.monthlyRentOre === null ? null : o.monthlyRentOre * 12)} />
         <Stat
@@ -130,9 +130,9 @@ export default function ObjectPage({ params }: { params: Promise<{ id: string }>
         <Stat label="Moms" value={o.vatLiable ? '25 %' : 'Momsfri'} sub={residential ? 'Bostad, alltid momsfri' : undefined} />
       </div>
 
-      <div className="grid grid-cols-[1fr_1fr] gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_1fr] gap-6">
         <section>
-          <div className="mb-3 flex items-end justify-between">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-y-2">
             <div>
               <h2 className="text-[14px] font-semibold">Hyreshistorik</h2>
               <p className="text-[12px] text-ink-3">En ny hyra avslutar den föregående. Historiken ändras aldrig.</p>
@@ -155,7 +155,7 @@ export default function ObjectPage({ params }: { params: Promise<{ id: string }>
           </Table>
         </section>
         <section>
-          <div className="mb-3 flex items-end justify-between">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-y-2">
             <div>
               <h2 className="text-[14px] font-semibold">Momsstatus</h2>
               <p className="text-[12px] text-ink-3">Frivillig skattskyldighet för lokaler.</p>
@@ -231,7 +231,7 @@ function ObjectForm({ object, editable, onSaved }: { object: ObjectDetail; edita
           disabled={!editable}
         />
         {editable && (
-          <div className="mt-5 flex items-center justify-between gap-3">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-y-2 gap-3">
             <div className="flex items-center gap-2">
               <Button
                 variant="secondary"

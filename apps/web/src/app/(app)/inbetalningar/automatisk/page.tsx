@@ -243,7 +243,7 @@ export default function AutoFetchPage() {
             </div>
             {c.kind === 'sftp' && c.publicKey && (
               <div className="mt-4">
-                <div className="mb-1 flex items-center justify-between">
+                <div className="mb-1 flex flex-wrap items-center justify-between gap-y-2">
                   <span className="text-[12px] font-medium text-ink-2">Publik nyckel att skicka till banken</span>
                   <Button
                     size="sm"

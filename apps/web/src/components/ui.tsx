@@ -99,13 +99,13 @@ export function Card({ children, className }: { children: ReactNode; className?:
 
 export function PageHeader({ title, description, actions, eyebrow }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode }) {
   return (
-    <div className="mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-      <div className="min-w-0">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 lg:mb-7">
+      <div className="min-w-0 max-w-full">
         {eyebrow && <div className="mb-1.5 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-accent">{eyebrow}</div>}
-        <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.015em] text-ink">{title}</h1>
+        <h1 className="text-[20px] font-semibold leading-tight tracking-[-0.015em] text-ink [overflow-wrap:anywhere] sm:text-[22px]">{title}</h1>
         {description && <p className="mt-1.5 max-w-[70ch] text-[13.5px] leading-relaxed text-ink-2">{description}</p>}
       </div>
-      {actions && <div className="flex shrink-0 gap-2">{actions}</div>}
+      {actions && <div className="flex max-w-full flex-wrap gap-2 sm:shrink-0">{actions}</div>}
     </div>
   );
 }
@@ -296,8 +296,10 @@ export function Table({
   return (
     // overflow-clip i stället för hidden: rundade hörn utan att stoppa den klibbiga rubrikraden.
     <Card className="overflow-clip">
-      <div className={scrollX ? 'overflow-x-auto' : undefined}>
-      <table className="w-full text-left text-[13px]">
+      {/* På smala skärmar rullar alla tabeller i sidled i stället för att trycka ut sidan. */}
+      <div className={scrollX ? 'overflow-x-auto' : 'max-lg:overflow-x-auto'}>
+      {/* Med många kolumner får tabellen en minsta bredd på mobilen och rullar i sidled, i stället för att pressa texten till en ord per rad. */}
+      <table className={cx('w-full text-left text-[13px]', head.length >= 6 ? 'max-lg:min-w-[760px]' : head.length >= 4 ? 'max-lg:min-w-[600px]' : undefined)}>
         <thead className="sticky top-0 z-10">
           <tr className="bg-subtle shadow-[inset_0_-1px_0_var(--color-line)]">
             {head.map((h, i) => {
@@ -327,7 +329,7 @@ export function Table({
       </div>
       {items.length === 0 && empty && <EmptyState>{empty}</EmptyState>}
       {pages > 1 && (
-        <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-2.5 text-[12.5px] text-ink-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-2.5 text-[12.5px] text-ink-3 sm:px-5">
           <span className="tabular">
             Visar {start + 1}–{Math.min(end, items.length)} av {items.length}
           </span>
@@ -390,15 +392,15 @@ export function Dialog({ open, onClose, title, children, wide }: { open: boolean
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-backdrop p-4 pt-[8vh]" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-backdrop p-2 pt-3 sm:p-4 sm:pt-[8vh]" onMouseDown={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={cx('w-full rounded-xl bg-surface shadow-pop', wide ? 'max-w-2xl' : 'max-w-md')}
+        className={cx('w-full min-w-0 rounded-xl bg-surface shadow-pop', wide ? 'max-w-2xl' : 'max-w-md')}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-3 border-b border-line py-3.5 pl-6 pr-3">
+        <div className="flex items-center justify-between gap-3 border-b border-line py-3.5 pl-4 pr-2 sm:pl-6 sm:pr-3">
           <div className="text-[15px] font-semibold tracking-[-0.01em]">{title}</div>
           <button type="button" onClick={onClose} title="Stäng" className="rounded-md p-1.5 text-ink-3 hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
             <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden>
@@ -406,7 +408,7 @@ export function Dialog({ open, onClose, title, children, wide }: { open: boolean
             </svg>
           </button>
         </div>
-        <div className="px-6 py-5">{children}</div>
+        <div className="px-4 py-5 sm:px-6">{children}</div>
       </div>
     </div>
   );

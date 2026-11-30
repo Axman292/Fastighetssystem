@@ -75,7 +75,7 @@ export default function ContractAlertsPage() {
           </a>
         }
       />
-      <div className="mb-6 grid grid-cols-4 gap-3">
+      <div className="mb-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Att hantera" value={items ? items.length : '–'} sub={items ? `${items.filter((i) => i.overdue).length} försenade` : undefined} />
         <Stat label="Uppsägning och förlängning" value={items ? count(FILTER_KINDS.notice) : '–'} sub="sista dag att säga upp eller omförhandla" />
         <Stat label="KPI-uppräkningar" value={items ? count(FILTER_KINDS.index) : '–'} sub="som ska göras" />
@@ -183,7 +183,7 @@ function CalendarView() {
   const list = selected ? (byDay.get(selected) ?? []) : (events ?? []);
 
   return (
-    <div className="grid grid-cols-[3fr_2fr] gap-6">
+    <div className="grid grid-cols-1 lg:grid-cols-[3fr_2fr] gap-6">
       <div>
         <div className="mb-3 flex items-center gap-2">
           <Button size="sm" variant="secondary" onClick={() => shift(-1)} aria-label="Föregående månad">
@@ -360,7 +360,7 @@ function SettingsView() {
   };
 
   return (
-    <div className="grid grid-cols-2 gap-6">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <section>
         <h2 className="mb-1 text-[13px] font-semibold">Framförhållning</h2>
         <p className="mb-3 text-[12.5px] text-ink-2">Hur många dagar innan datumet påminnelsen ska dyka upp under Att göra och i sammanfattningen.</p>

@@ -346,7 +346,7 @@ export default function AccountingExportPage() {
                 </section>
 
                 <section>
-                  <div className="mb-2 flex items-center justify-between">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-y-2">
                     <h2 className="text-[14px] font-semibold">Verifikationer</h2>
                     <Button variant="ghost" size="sm" onClick={() => setOpen(open.size ? new Set() : new Set(preview.vouchers.map((v) => v.key)))}>
                       {open.size ? 'Dölj kontering' : 'Visa all kontering'}
@@ -379,6 +379,7 @@ export default function AccountingExportPage() {
                           {isOpen && (
                             <tr>
                               <td colSpan={4} className="bg-subtle/40 px-4 py-2">
+                                <div className="max-lg:overflow-x-auto">
                                 <table className="w-full text-[12.5px]">
                                   <tbody>
                                     {v.rows.map((r, i) => (
@@ -395,6 +396,7 @@ export default function AccountingExportPage() {
                                     ))}
                                   </tbody>
                                 </table>
+                                </div>
                                 {v.href && (
                                   <Link href={v.href} className="mt-1 inline-block text-[12px] text-accent hover:underline">
                                     Öppna underlaget

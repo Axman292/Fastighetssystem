@@ -205,7 +205,7 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
         />
       ) : (
         <>
-          <div className="mb-8 grid grid-cols-4 gap-3">
+          <div className="mb-8 grid grid-cols-2 lg:grid-cols-4 gap-3">
             <Stat label={credit ? 'Krediterat belopp' : 'Fakturabelopp'} value={fmtOre(credit ? -d.totalOre : d.totalOre, true)} sub={`varav moms ${fmtOre(credit ? -d.vatOre : d.vatOre, true)}`} />
             {credit ? (
               <Stat label="Datum" value={<span className="text-[16px]">{d.invoiceDate}</span>} />
@@ -224,7 +224,7 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
             )}
           </div>
 
-          <div className="grid grid-cols-[1fr_300px] gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-6">
             <div className="space-y-8">
               <section>
                 <SectionHeader title="Rader" />
@@ -634,7 +634,7 @@ function EmailDialog({ open, invoice, onClose, onDone }: { open: boolean; invoic
         <Button onClick={() => send({})}>Skicka med kundens leveranssätt</Button>
         <div className="border-t border-line pt-4">
           <Field label="Eller skicka som e-post till" error={error?.fields.find((f) => f.path === 'email')?.message}>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="namn@foretag.se" />
               <Button variant="secondary" disabled={!email} onClick={() => send({ email })}>
                 Skicka

@@ -88,7 +88,7 @@ export default function ContractsPage() {
           </>
         }
       />
-      <div className="mb-6 grid grid-cols-4 gap-3">
+      <div className="mb-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Gällande avtal" value={rows ? live.length : '–'} />
         <Stat label="Kontrakterad hyra per år" value={fmtOre(monthly * 12)} sub={`${fmtOre(monthly)} per månad exkl. moms`} />
         <Stat label="Uppsagda" value={rows ? terminated : '–'} sub="löper ut inom uppsägningstiden" />
@@ -120,8 +120,8 @@ export default function ContractsPage() {
         ) : (
           <Card className="divide-y divide-line">
             {items?.map((i) => (
-              <Link key={i.key} href={`/avtal/${i.contractId}`} className="flex items-center gap-4 px-4 py-3 hover:bg-subtle/60">
-                <div className="w-40 shrink-0">
+              <Link key={i.key} href={`/avtal/${i.contractId}`} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3 hover:bg-subtle/60 sm:flex-nowrap">
+                <div className="w-full sm:w-40 sm:shrink-0">
                   <Badge tone={i.overdue ? 'bad' : i.severity === 'high' ? 'warn' : 'neutral'}>{i.label}</Badge>
                 </div>
                 <div className="min-w-0 flex-1">

@@ -18,7 +18,7 @@ export function PeriodPicker({ value, onChange }: { value: PeriodValue; onChange
   const now = new Date().getFullYear();
   const years = [now - 3, now - 2, now - 1, now, now + 1, now + 2];
   return (
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       <Select className="w-24" aria-label="År" value={value.year} onChange={(e) => onChange({ ...value, year: Number(e.target.value) })}>
         {years.map((y) => (
           <option key={y} value={y}>

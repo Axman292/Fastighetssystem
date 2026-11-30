@@ -62,7 +62,7 @@ export default function CompliancePage() {
           </>
         }
       />
-      <div className="mb-6 grid grid-cols-4 gap-3">
+      <div className="mb-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Försenade" value={sum?.overdue ?? '–'} sub="kontroller efter sitt datum" />
         <Stat label="Inom 30 dagar" value={sum?.within30 ?? '–'} sub={sum ? `${sum.due} inom påminnelsetiden` : undefined} />
         <Stat label="Anmärkningar att åtgärda" value={sum?.remarks ?? '–'} sub="från utförda besiktningar" />
@@ -126,7 +126,7 @@ export default function CompliancePage() {
 function AlertRow({ a, showCompany }: { a: ComplianceAlert; showCompany: boolean }) {
   return (
     <Link href={`/myndighetskrav/${a.itemId}`} className="flex items-start gap-4 px-5 py-3 hover:bg-subtle/60">
-      <div className="w-[88px] shrink-0 pt-0.5 text-[12.5px] tabular text-ink-3">{a.kind === 'no_date' ? '–' : a.date}</div>
+      <div className="w-[76px] shrink-0 pt-0.5 text-[12.5px] tabular text-ink-3 sm:w-[88px]">{a.kind === 'no_date' ? '–' : a.date}</div>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[13.5px] font-medium">{a.itemName}</span>
@@ -137,8 +137,12 @@ function AlertRow({ a, showCompany }: { a: ComplianceAlert; showCompany: boolean
           {a.buildingName ? `, ${a.buildingName}` : ''}
           {showCompany ? ` · ${a.companyName}` : ''} · {a.message}
         </div>
+        <div className="mt-0.5 text-[12px] text-ink-3 sm:hidden">
+          {a.responsibleName ?? 'Ingen ansvarig'}
+          {a.supplierName && ` · ${a.supplierName}`}
+        </div>
       </div>
-      <div className="shrink-0 text-right text-[12px] text-ink-3">
+      <div className="hidden max-w-[35%] shrink-0 text-right text-[12px] text-ink-3 sm:block">
         {a.responsibleName ?? 'Ingen ansvarig'}
         {a.supplierName && <div>{a.supplierName}</div>}
       </div>
@@ -232,7 +236,7 @@ function CalendarView() {
   const list = selected ? (byDay.get(selected) ?? []) : (events ?? []);
 
   return (
-    <div className="grid grid-cols-[3fr_2fr] gap-6">
+    <div className="grid grid-cols-1 lg:grid-cols-[3fr_2fr] gap-6">
       <div>
         <div className="mb-3 flex items-center gap-2">
           <Button size="sm" variant="secondary" onClick={() => shift(-1)} aria-label="Föregående månad">
@@ -377,7 +381,7 @@ function SettingsView() {
     });
 
   return (
-    <div className="grid grid-cols-2 gap-6">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <section>
         <h2 className="mb-1 text-[13px] font-semibold">Påminnelser</h2>
         <p className="mb-3 text-[12.5px] text-ink-2">

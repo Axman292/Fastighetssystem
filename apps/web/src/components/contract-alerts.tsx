@@ -103,8 +103,8 @@ export function AlertList({
         {items.map((a) => {
           const write = can('contract.write', a.companyId);
           return (
-            <div key={a.key} className={cx('flex items-start gap-4 px-4 py-3', a.ack?.action === 'done' && 'opacity-70')}>
-              <div className="w-44 shrink-0 pt-0.5">
+            <div key={a.key} className={cx('flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3 sm:flex-nowrap', a.ack?.action === 'done' && 'opacity-70')}>
+              <div className="w-full pt-0.5 sm:w-44 sm:shrink-0">
                 <Badge tone={alertTone(a)}>{a.label}</Badge>
               </div>
               <div className="min-w-0 flex-1">
@@ -123,11 +123,11 @@ export function AlertList({
                   </div>
                 )}
               </div>
-              <div className="w-28 shrink-0 text-right text-[12px]">
+              <div className="shrink-0 text-right text-[12px] sm:w-28">
                 <div className="font-medium tabular">{a.date}</div>
                 <div className={cx(a.overdue && !a.ack ? 'text-bad' : 'text-ink-3')}>{whenText(a.date)}</div>
               </div>
-              <div className="flex w-44 shrink-0 justify-end gap-1">
+              <div className="flex w-full flex-wrap justify-start gap-1 sm:w-44 sm:shrink-0 sm:justify-end">
                 {a.link !== `/avtal/${a.contractId}` && (
                   <Link href={a.link}>
                     <Button size="sm" variant="ghost">

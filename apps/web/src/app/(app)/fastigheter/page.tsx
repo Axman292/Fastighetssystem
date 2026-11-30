@@ -64,7 +64,7 @@ export default function PropertiesPage() {
           </>
         }
       />
-      <div className="mb-6 grid grid-cols-4 gap-3">
+      <div className="mb-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Fastigheter" value={rows?.length ?? '–'} />
         <Stat label="Uthyrningsbara objekt" value={totals.objects} sub={fmtM2(totals.area)} />
         <Stat
