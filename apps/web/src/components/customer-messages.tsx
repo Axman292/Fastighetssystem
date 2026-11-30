@@ -62,7 +62,7 @@ export function CustomerMessages({ customerId }: { customerId: string }) {
       <Dialog open={!!open} onClose={() => setOpen(null)} title={open?.campaignName ?? ''} wide>
         {open && (
           <div className="space-y-3">
-            <MessageBubble channel={open.channel} subject={open.subject} body={open.body} from={open.recipient ?? undefined} />
+            <MessageBubble channel={open.channel === 'sms' ? 'sms' : 'email'} subject={open.subject} body={open.body} from={open.recipient ?? undefined} />
             <div className="flex justify-end">
               <Button variant="ghost" onClick={() => setOpen(null)}>
                 Stäng

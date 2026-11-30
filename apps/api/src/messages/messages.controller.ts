@@ -57,7 +57,7 @@ export class MessagesController {
       (
         await client.query(
           `select m.id, m.company_id as "companyId", co.name as "companyName", m.campaign_nr as "campaignNr", m.name,
-                  m.send_email as "sendEmail", m.send_sms as "sendSms", m.subject, m.status, m.recipient_count as "recipientCount",
+                  m.send_email as "sendEmail", m.send_sms as "sendSms", m.publish_portal as "publishPortal", m.subject, m.status, m.recipient_count as "recipientCount",
                   m.created_at as "createdAt", u.name as "createdByName", ${COUNTS}
            from message_campaign m
            join company co on co.id = m.company_id
@@ -184,7 +184,7 @@ export class MessagesController {
     return withContext(dbContext(ctx), async (_db, client) => {
       const { rows } = await client.query(
         `select m.id, m.company_id as "companyId", co.name as "companyName", m.campaign_nr as "campaignNr", m.name,
-                m.send_email as "sendEmail", m.send_sms as "sendSms", m.subject, m.body, m.sms_body as "smsBody", m.criteria,
+                m.send_email as "sendEmail", m.send_sms as "sendSms", m.publish_portal as "publishPortal", m.subject, m.body, m.sms_body as "smsBody", m.criteria,
                 m.status, m.recipient_count as "recipientCount", m.created_at as "createdAt", u.name as "createdByName",
                 t.name as "templateName", ${COUNTS}
          from message_campaign m

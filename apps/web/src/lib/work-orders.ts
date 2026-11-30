@@ -38,6 +38,7 @@ export const CATEGORY_LABEL: Record<string, string> = {
 
 export const SOURCE_LABEL: Record<string, string> = {
   form: 'Felanmälningsformuläret',
+  portal: 'Mina sidor',
   manual: 'Registrerat manuellt',
   phone: 'Telefon',
   email: 'E-post',

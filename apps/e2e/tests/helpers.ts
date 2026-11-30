@@ -31,7 +31,7 @@ export async function createPropertyWithObject(page: Page, opts: { type?: string
   return { propertyName: `Robot ${id}`, objectNr };
 }
 
-export async function createCustomer(page: Page, kind: 'person' | 'organization' = 'organization') {
+export async function createCustomer(page: Page, kind: 'person' | 'organization' = 'organization', email = 'robot@example.se') {
   const name = kind === 'organization' ? `Robotbolaget ${uniq()} AB` : `Robot Robotsson ${uniq()}`;
   await chooseCompany(page, COMPANY);
   await page.goto('/kunder');
@@ -42,7 +42,7 @@ export async function createCustomer(page: Page, kind: 'person' | 'organization'
     {
       Typ: kind === 'organization' ? 'Företag eller förening' : 'Privatperson',
       Namn: name,
-      'E-post': 'robot@example.se',
+      'E-post': email,
       Adress: 'Robotgatan 1',
       Postnummer: '243 30',
       Ort: 'Höör',

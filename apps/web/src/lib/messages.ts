@@ -1,4 +1,4 @@
-export type Channel = 'email' | 'sms';
+export type Channel = 'email' | 'sms' | 'portal';
 export type RecipientStatus = 'queued' | 'sent' | 'test' | 'failed' | 'skipped';
 
 export interface Counts {
@@ -19,6 +19,7 @@ export interface Campaign extends Counts {
   name: string;
   sendEmail: boolean;
   sendSms: boolean;
+  publishPortal?: boolean;
   subject: string | null;
   status: 'sending' | 'done';
   recipientCount: number;
@@ -60,6 +61,8 @@ export interface Criteria {
 export interface Content {
   sendEmail: boolean;
   sendSms: boolean;
+  /** Publicera på hyresgästens Mina sidor. */
+  publishPortal?: boolean;
   subject: string;
   body: string;
   smsBody: string;
@@ -132,7 +135,7 @@ export const CONTRACT_STATUS_LABEL: Record<string, string> = {
   ended: 'Tidigare hyresgäster',
 };
 
-export const CHANNEL_LABEL: Record<Channel, string> = { email: 'E-post', sms: 'SMS' };
+export const CHANNEL_LABEL: Record<Channel, string> = { email: 'E-post', sms: 'SMS', portal: 'Mina sidor' };
 
 export const RECIPIENT_STATUS: Record<RecipientStatus, { label: string; tone: 'good' | 'warn' | 'neutral' | 'bad' | 'accent' }> = {
   sent: { label: 'Skickat', tone: 'good' },
@@ -142,6 +145,7 @@ export const RECIPIENT_STATUS: Record<RecipientStatus, { label: string; tone: 'g
   skipped: { label: 'Hoppades över', tone: 'warn' },
 };
 
-export function channelsLabel(c: { sendEmail: boolean; sendSms: boolean }): string {
-  return [c.sendEmail && 'E-post', c.sendSms && 'SMS'].filter(Boolean).join(' och ');
+export function channelsLabel(c: { sendEmail: boolean; sendSms: boolean; publishPortal?: boolean }): string {
+  const list = [c.sendEmail && 'E-post', c.sendSms && 'SMS', c.publishPortal && 'Mina sidor'].filter(Boolean) as string[];
+  return list.length > 1 ? `${list.slice(0, -1).join(', ')} och ${list[list.length - 1]}` : (list[0] ?? '');
 }

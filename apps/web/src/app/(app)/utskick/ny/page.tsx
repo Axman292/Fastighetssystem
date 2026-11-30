@@ -34,7 +34,8 @@ function NewMessage() {
 
   const [name, setName] = useState('');
   const [templateId, setTemplateId] = useState<string>('');
-  const [content, setContent] = useState<Content>({ sendEmail: true, sendSms: false, subject: '', body: '', smsBody: '' });
+  const [portalOn, setPortalOn] = useState(false);
+  const [content, setContent] = useState<Content>({ sendEmail: true, sendSms: false, publishPortal: false, subject: '', body: '', smsBody: '' });
   const [propertyIds, setPropertyIds] = useState<string[]>([]);
   const [objectTypes, setObjectTypes] = useState<string[]>([]);
   const [contractTypes, setContractTypes] = useState<string[]>([]);
@@ -56,6 +57,7 @@ function NewMessage() {
     api<{ id: string; name: string }[]>('/properties').then(setProperties);
     api<{ builtIn: BuiltInTemplate[]; own: Template[] }>('/messages/templates').then(setTemplates);
     setPropertyIds([]);
+    api<{ enabled: boolean }>('/portal-admin/settings').then((r) => setPortalOn(r.enabled), () => setPortalOn(false));
   }, [version]);
 
   // Förvald mall eller fastighet från länken, till exempel ?mall=vatten eller ?fastighet=<id>
@@ -207,6 +209,16 @@ function NewMessage() {
           <Step n={2} title="Skicka som">
             <Toggle checked={content.sendEmail} onChange={(v) => setContent({ ...content, sendEmail: v })} label="E-post" />
             <Toggle checked={content.sendSms} onChange={(v) => setContent({ ...content, sendSms: v })} label="SMS" hint="Bra för korta, brådskande besked." />
+            {portalOn ? (
+              <Toggle
+                checked={!!content.publishPortal}
+                onChange={(v) => setContent({ ...content, publishPortal: v })}
+                label="Publicera på Mina sidor"
+                hint="Meddelandet syns för hyresgästerna när de loggar in på Mina sidor."
+              />
+            ) : (
+              <p className="text-[12px] text-ink-3">Slå på Mina sidor för bolaget för att också kunna publicera meddelanden där.</p>
+            )}
           </Step>
         </Card>
 
@@ -240,12 +252,12 @@ function NewMessage() {
                 <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Vattenavstängning Kornet, december" />
               </Field>
             </div>
-            {content.sendEmail && (
+            {(content.sendEmail || content.publishPortal) && (
               <>
                 <Field label="Ämnesrad">
                   <MergeText single value={content.subject} onChange={(v) => setContent({ ...content, subject: v })} fields={fields} />
                 </Field>
-                <Field label="E-postmeddelande">
+                <Field label={content.sendEmail ? 'E-postmeddelande' : 'Meddelande på Mina sidor'}>
                   <MergeText value={content.body} onChange={(v) => setContent({ ...content, body: v })} fields={fields} rows={9} />
                 </Field>
               </>
@@ -410,7 +422,7 @@ function NewMessage() {
         <div className="space-y-3 text-[13px]">
           <p className="text-ink-2">
             {channelsLabel(content)} skickas nu till {chosen.length} {chosen.length === 1 ? 'hyresgäst' : 'hyresgäster'}:{' '}
-            {[content.sendEmail && `${chosenEmails} e-post`, content.sendSms && `${chosenSms} SMS`].filter(Boolean).join(' och ')}.
+            {[content.sendEmail && `${chosenEmails} e-post`, content.sendSms && `${chosenSms} SMS`, content.publishPortal && `${chosen.length} på Mina sidor`].filter(Boolean).join(' och ')}.
           </p>
           {unreachable > 0 && (
             <p className="text-warn">
