@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
+import { companyColor, companyTint } from '@/lib/company-color';
 import { useSession } from '@/lib/session';
+import { CompanyMark } from './company-mark';
 import { ThemeToggle } from './theme';
 import { Logo, Wordmark, cx } from './ui';
 
@@ -99,7 +101,7 @@ function readCollapsed(): string[] {
 
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { me } = useSession();
+  const { me, active } = useSession();
   const [collapsed, setCollapsed] = useState<string[]>(defaultCollapsed);
 
   useEffect(() => setCollapsed(readCollapsed()), []);
@@ -188,8 +190,19 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 px-10 pb-16 pt-9">
-        <div className="mx-auto max-w-[1180px]">{children}</div>
+      <main className="relative min-w-0 flex-1">
+        {/* Färgad list i bolagets färg, så att det alltid syns vilket bolag man är i */}
+        <div
+          className="sticky top-0 z-30 h-1"
+          style={{ background: active ? companyColor(active.color) : 'var(--color-line-strong)' }}
+          aria-hidden
+        />
+        <div className="px-10 pb-16 pt-9">
+          <div className="relative mx-auto max-w-[1180px]">
+            <ActiveCompanyChip />
+            {children}
+          </div>
+        </div>
       </main>
     </div>
   );
@@ -238,23 +251,36 @@ function CompanySwitcher() {
     <div ref={ref} className="relative">
       <button
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center gap-2.5 rounded-lg bg-surface px-2.5 py-2 text-left shadow-card transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent"
+        className="flex w-full items-center gap-2.5 rounded-lg bg-surface py-2 pl-3 pr-2.5 text-left shadow-card transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent"
+        style={{
+          boxShadow: active ? `inset 4px 0 0 ${companyColor(active.color)}, 0 0 0 1px ${companyTint(active.color, 40)}` : undefined,
+          background: active ? `linear-gradient(90deg, ${companyTint(active.color, 16)}, transparent 85%), var(--color-surface)` : undefined,
+        }}
         aria-haspopup="listbox"
         aria-expanded={open}
+        title={active ? `Du arbetar i ${active.companyName}` : 'Du ser hela koncernen'}
       >
-        <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-accent-soft text-[11px] font-semibold text-accent">
-          {active ? initials(active.companyName) : 'K'}
-        </div>
+        {active ? (
+          <CompanyMark name={active.companyName} shortName={active.shortName} color={active.color} size={30} />
+        ) : (
+          <span className="flex size-[30px] shrink-0 items-center justify-center rounded-md bg-subtle text-[12px] font-semibold text-ink-2">K</span>
+        )}
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-semibold">{label}</div>
-          <div className="truncate text-[11.5px] text-ink-3">{active ? active.roleName : `${me.companies.length} bolag`}</div>
+          {active?.shortName && (
+            <div className="truncate text-[11px] font-semibold uppercase tracking-[0.06em]" style={{ color: companyColor(active.color) }}>
+              {active.shortName}
+            </div>
+          )}
+          <div className="text-[13px] font-semibold leading-[1.25] [overflow-wrap:anywhere]">{label}</div>
+          <div className="truncate text-[11.5px] text-ink-3">{active ? active.roleName : `${me.companies.length} bolag · läsläge`}</div>
         </div>
         <Icon d="M7 8l3-3 3 3M7 12l3 3 3-3" />
       </button>
       {open && (
-        <div role="listbox" className="absolute left-0 right-0 top-full z-40 mt-1 rounded-lg bg-surface p-1 shadow-pop">
+        <div role="listbox" className="absolute left-0 top-full z-40 mt-1 w-[300px] rounded-lg bg-surface p-1 shadow-pop">
           {many && (
             <Option selected={!active} onClick={() => switchCompany(null).then(() => setOpen(false))}>
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-subtle text-[10px] font-semibold text-ink-2">K</span>
               <span className="font-medium">Hela koncernen</span>
               <span className="ml-auto text-[11.5px] text-ink-3">läsläge</span>
             </Option>
@@ -262,10 +288,34 @@ function CompanySwitcher() {
           {many && <div className="my-1 border-t border-line" />}
           {me.companies.map((c) => (
             <Option key={c.companyId} selected={active?.companyId === c.companyId} onClick={() => switchCompany(c.companyId).then(() => setOpen(false))}>
-              <span className="truncate">{c.companyName}</span>
+              <CompanyMark name={c.companyName} shortName={c.shortName} color={c.color} size={24} />
+              <span className="min-w-0 flex-1 leading-[1.25]">
+                <span className="block">{c.companyName}</span>
+                {c.shortName && <span className="block text-[11.5px] text-ink-3">{c.shortName}</span>}
+              </span>
             </Option>
           ))}
         </div>
+      )}
+    </div>
+  );
+}
+
+/** Bolaget man arbetar i, uppe till höger på varje sida. */
+function ActiveCompanyChip() {
+  const { active } = useSession();
+  return (
+    <div className="pointer-events-none absolute -top-7 right-0 flex max-w-[60%] items-center gap-1.5 text-[12px]">
+      {active ? (
+        <span
+          className="flex min-w-0 items-center gap-1.5 rounded-full py-0.5 pl-2 pr-2.5 font-medium"
+          style={{ background: companyColor(active.color), color: 'var(--color-on-co)' }}
+        >
+          <span className="size-1.5 shrink-0 rounded-full" style={{ background: 'var(--color-on-co)' }} aria-hidden />
+          <span className="truncate">{active.companyName}</span>
+        </span>
+      ) : (
+        <span className="rounded-full bg-subtle px-2.5 py-0.5 font-medium text-ink-2">Hela koncernen · läsläge</span>
       )}
     </div>
   );
@@ -277,7 +327,7 @@ function Option({ selected, onClick, children }: { selected: boolean; onClick: (
       role="option"
       aria-selected={selected}
       onClick={onClick}
-      className={cx('flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] hover:bg-subtle', selected && 'bg-subtle')}
+      className={cx('flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-subtle', selected && 'bg-subtle')}
     >
       <span className={cx('size-1.5 shrink-0 rounded-full', selected ? 'bg-accent' : 'bg-transparent')} />
       {children}

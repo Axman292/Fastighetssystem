@@ -7,6 +7,8 @@ import { api, ApiError, AuditRow, BankAccount, Company, CostCenter } from '@/lib
 import { useSession } from '@/lib/session';
 import { EditForm, SectionHeader } from '@/components/edit-form';
 import type { FieldDef as FormFieldDef } from '@/components/form';
+import { CompanyMark } from '@/components/company-mark';
+import { COMPANY_COLORS, companyColor } from '@/lib/company-color';
 
 const invoiceSettingsFields: FormFieldDef[] = [
   { key: 'invoiceEmail', label: 'E-post för fakturor', half: true, hint: 'Avsändare och svarsadress för avier' },
@@ -43,7 +45,7 @@ const months = ['januari', 'februari', 'mars', 'april', 'maj', 'juni', 'juli', '
 
 export default function CompanyPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { can } = useSession();
+  const { can, refresh } = useSession();
   const [company, setCompany] = useState<Company | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,10 +67,18 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
         </Link>{' '}
         / {company.name}
       </div>
-      <PageHeader title={company.name} description={`Org.nr ${company.orgNr}`} actions={company.active ? <Badge tone="good">Aktivt</Badge> : <Badge>Inaktivt</Badge>} />
+      <PageHeader title={<span className="flex items-center gap-3"><CompanyMark name={company.name} shortName={company.shortName} color={company.color} size={34} />{company.name}</span>} description={`Org.nr ${company.orgNr}`} actions={company.active ? <Badge tone="good">Aktivt</Badge> : <Badge>Inaktivt</Badge>} />
       <div className="grid grid-cols-[1fr_320px] gap-6">
         <div className="space-y-8">
           <CompanyForm company={company} editable={editable} onSaved={setCompany} />
+          <Appearance
+            company={company}
+            editable={editable}
+            onSaved={async (c) => {
+              setCompany(c);
+              await refresh();
+            }}
+          />
           <section>
             <SectionHeader title="Fakturering" description="Uppgifter som visas på hyresavier och fakturor." />
             <EditForm
@@ -105,6 +115,101 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
         <History companyId={id} canRead={can('audit.read', id)} version={company.updatedAt} />
       </div>
     </>
+  );
+}
+
+/** Färg och kortnamn: syns i bolagsväljaren och överst på varje sida. */
+function Appearance({ company, editable, onSaved }: { company: Company; editable: boolean; onSaved: (c: Company) => void | Promise<void> }) {
+  const [shortName, setShortName] = useState(company.shortName ?? '');
+  const [color, setColor] = useState(company.color ?? 'gron');
+  const [error, setError] = useState<ApiError | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setShortName(company.shortName ?? '');
+    setColor(company.color ?? 'gron');
+  }, [company]);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const c = await api<Company>(`/companies/${company.id}`, { method: 'PATCH', body: { shortName, color } });
+      await onSaved(c);
+      setSaved(true);
+    } catch (err) {
+      setError(err as ApiError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section>
+      <SectionHeader title="Färg och kortnamn" description="Visas i bolagsväljaren och som en färgad list överst på varje sida, så att det syns vilket bolag du arbetar i." />
+      <Card className="p-5">
+        <form onSubmit={submit}>
+          <fieldset disabled={!editable} className="grid grid-cols-[1fr_auto] items-start gap-x-6 gap-y-4">
+            <div className="space-y-4">
+              <Field label="Kortnamn" hint="Det namn ni använder i vardagen, till exempel PDF eller Hemporten. Högst 20 tecken." error={error?.fields.find((f) => f.path === 'shortName')?.message}>
+                <Input value={shortName} maxLength={20} onChange={(e) => (setSaved(false), setShortName(e.target.value))} placeholder="Till exempel PDF" />
+              </Field>
+              <div>
+                <div className="mb-1.5 text-[12.5px] font-medium text-ink-2">Färg</div>
+                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Bolagets färg">
+                  {COMPANY_COLORS.map((c) => (
+                    <button
+                      key={c.key}
+                      type="button"
+                      role="radio"
+                      aria-checked={color === c.key}
+                      title={c.label}
+                      onClick={() => (setSaved(false), setColor(c.key))}
+                      className="flex size-8 items-center justify-center rounded-full ring-offset-2 ring-offset-surface focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed"
+                      style={{ background: companyColor(c.key), boxShadow: color === c.key ? `0 0 0 2px var(--color-surface), 0 0 0 4px ${companyColor(c.key)}` : undefined }}
+                    >
+                      {color === c.key && (
+                        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden>
+                          <path d="M3 7.5 6 10l5-6" fill="none" stroke="var(--color-on-co)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      )}
+                      <span className="sr-only">{c.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="w-[230px]">
+              <div className="mb-1.5 text-[12.5px] font-medium text-ink-2">Så här ser det ut</div>
+              <div
+                className="flex items-center gap-2.5 rounded-lg bg-surface py-2 pl-3 pr-2.5 shadow-card"
+                style={{ boxShadow: `inset 4px 0 0 ${companyColor(color)}, 0 0 0 1px color-mix(in srgb, ${companyColor(color)} 40%, transparent)` }}
+              >
+                <CompanyMark name={company.name} shortName={shortName} color={color} size={30} />
+                <div className="min-w-0 flex-1">
+                  {shortName.trim() && (
+                    <div className="truncate text-[11px] font-semibold uppercase tracking-[0.06em]" style={{ color: companyColor(color) }}>
+                      {shortName.trim()}
+                    </div>
+                  )}
+                  <div className="text-[13px] font-semibold leading-[1.25] [overflow-wrap:anywhere]">{company.name}</div>
+                </div>
+              </div>
+            </div>
+          </fieldset>
+          {editable && (
+            <div className="mt-5 flex items-center justify-end gap-3">
+              {saved && <span className="text-[12px] text-good">Sparat</span>}
+              {error && !error.fields.length && <ErrorNote message={error.message} />}
+              <Button type="submit" disabled={busy}>
+                Spara
+              </Button>
+            </div>
+          )}
+        </form>
+      </Card>
+    </section>
   );
 }
 

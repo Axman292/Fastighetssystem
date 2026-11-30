@@ -44,11 +44,28 @@
   /* Diagram: mörk grön mot ljus sand, går att skilja åt även vid färgblindhet */
   --color-chart-1: #2e6b52;
   --color-chart-2: #c49a5f;
-
   --radius-md: 6px;
   --radius-lg: 10px;
   --shadow-card: 0 1px 2px rgb(20 24 22 / 0.04), 0 0 0 1px rgb(20 24 22 / 0.07);
   --shadow-pop: 0 10px 28px rgb(20 24 22 / 0.14), 0 0 0 1px rgb(20 24 22 / 0.08);
+}
+
+/*
+ * Bolagsfärger: varje bolag har en egen, så att man ser vilket bolag man
+ * arbetar i. Ligger utanför @theme eftersom de bara används via var(...) och
+ * annars inte skulle komma med i den färdiga CSS:en. on-co är text på färgen.
+ */
+:root {
+  --color-co-gron: #2e6b52;
+  --color-co-terrakotta: #b0502f;
+  --color-co-skiffer: #46618a;
+  --color-co-guld: #9c6f12;
+  --color-co-rosa: #a3466a;
+  --color-co-petrol: #1d6b74;
+  --color-co-oliv: #63721f;
+  --color-co-grafit: #5a625e;
+
+  --color-on-co: #ffffff;
 }
 
 /*
@@ -84,6 +101,15 @@
     --color-backdrop: rgb(0 0 0 / 0.62);
     --color-chart-1: #4f9c78;
     --color-chart-2: #d6b582;
+    --color-co-gron: #6fbf96;
+    --color-co-terrakotta: #e58f6f;
+    --color-co-skiffer: #92aed6;
+    --color-co-guld: #ddb35c;
+    --color-co-rosa: #e394b3;
+    --color-co-petrol: #63bcc6;
+    --color-co-oliv: #b2c36a;
+    --color-co-grafit: #a9b1ad;
+    --color-on-co: #0b0d0c;
     --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), 0 0 0 1px rgb(243 241 236 / 0.065);
     --shadow-pop: 0 14px 36px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(243 241 236 / 0.1);
   }

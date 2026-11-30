@@ -139,3 +139,26 @@ describe('bolagsisolering', () => {
     expect(JSON.stringify(log.body)).not.toContain('scrypt$');
   });
 });
+
+describe('bolagsfärg och kortnamn', () => {
+  it('nya bolag får egna färger, och färg och kortnamn syns i bolagsväljaren', async () => {
+    const agent = await login('admin@example.se', ADMIN_PW);
+    const list = await agent.get('/companies').expect(200);
+    const colors = list.body.map((c: { color: string }) => c.color);
+    expect(colors.every(Boolean)).toBe(true);
+    expect(new Set(colors).size).toBe(colors.length);
+
+    const id = list.body[0].id;
+    await agent.patch(`/companies/${id}`).send({ shortName: 'Hemporten', color: 'rosa' }).expect(200);
+    // Andra ändringar rör inte kortnamnet
+    await agent.patch(`/companies/${id}`).send({ city: 'Lund' }).expect(200);
+    const me = await agent.get('/auth/me').expect(200);
+    const c = me.body.companies.find((x: { companyId: string }) => x.companyId === id);
+    expect(c).toMatchObject({ shortName: 'Hemporten', color: 'rosa' });
+
+    await agent.patch(`/companies/${id}`).send({ color: 'lila' }).expect(400);
+    await agent.patch(`/companies/${id}`).send({ shortName: 'x'.repeat(21) }).expect(400);
+    const cleared = await agent.patch(`/companies/${id}`).send({ shortName: '' }).expect(200);
+    expect(cleared.body.shortName).toBeNull();
+  });
+});

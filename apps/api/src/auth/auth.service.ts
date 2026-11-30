@@ -305,13 +305,15 @@ export class AuthService {
     if (isGroupAdmin) {
       const adminRole = [...roleInfo.values()].find((r) => r.key === 'group_admin')!;
       const companies = await db
-        .select({ id: company.id, name: company.name })
+        .select({ id: company.id, name: company.name, shortName: company.shortName, color: company.color })
         .from(company)
         .where(and(eq(company.groupId, groupId), eq(company.active, true)))
         .orderBy(company.name);
       return companies.map((c) => ({
         companyId: c.id,
         companyName: c.name,
+        shortName: c.shortName,
+        color: c.color,
         roleKey: adminRole.key,
         roleName: adminRole.name,
         permissions: adminRole.permissions,
@@ -319,7 +321,7 @@ export class AuthService {
     }
 
     const rows = await db
-      .select({ companyId: company.id, companyName: company.name, roleId: membership.roleId })
+      .select({ companyId: company.id, companyName: company.name, shortName: company.shortName, color: company.color, roleId: membership.roleId })
       .from(membership)
       .innerJoin(company, eq(company.id, membership.companyId))
       .where(
@@ -335,6 +337,8 @@ export class AuthService {
       return {
         companyId: r.companyId,
         companyName: r.companyName,
+        shortName: r.shortName,
+        color: r.color,
         roleKey: info.key,
         roleName: info.name,
         permissions: info.permissions,
