@@ -1,5 +1,6 @@
 import { Doc, ink, kr, L, muted, rule } from '../billing/invoice-pdf';
 import type { BillTo } from '../billing/invoice-store';
+import { paymentBox } from '../billing/letterhead';
 import { header, pdf } from '../payments/letters-pdf';
 import type { CaseDetail } from './collection';
 import type { PlanDetail } from './payment-plans';
@@ -81,8 +82,7 @@ export function renderPlanPdf(p: PlanDetail): Promise<Buffer> {
       ['Per månad', kr(p.installments[0]?.amountOre ?? 0)],
     ];
     const by = Math.max(y + 10, doc.page.height - 190);
-    doc.roundedRect(L, by, width, 60, 6).fillColor('#f9fafb').fill();
-    doc.roundedRect(L, by, width, 60, 6).strokeColor(rule).lineWidth(0.6).stroke();
+    paymentBox(doc, c, L, by, width, 60);
     const cw = (width - 32) / 4;
     cells.forEach(([label, value], i) => {
       doc.font('Helvetica').fontSize(8).fillColor(muted).text(label, L + 16 + i * cw, by + 16, { width: cw - 8 });
