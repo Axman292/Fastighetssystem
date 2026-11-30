@@ -21,6 +21,21 @@ export async function unallocated(client: PoolClient, paymentId: string): Promis
   return rows[0];
 }
 
+/**
+ * Låser kundens reskontra till transaktionens slut. Allt som ändrar fakturors saldo
+ * (betalning, fördelning, kreditering) tar låset först, så att två samtidiga anrop
+ * inte räknar från samma saldo och fakturan blir överbetald eller överkrediterad.
+ */
+export async function lockCustomerLedger(client: PoolClient, customerId: string): Promise<void> {
+  await client.query(`select pg_advisory_xact_lock(hashtext('ledger:' || $1))`, [customerId]);
+}
+
+/** Låser reskontran för kunden som fakturan tillhör. */
+export async function lockInvoiceLedger(client: PoolClient, invoiceId: string): Promise<void> {
+  const { rows } = await client.query('select customer_id from invoice where id = $1', [invoiceId]);
+  if (rows[0]) await lockCustomerLedger(client, rows[0].customer_id);
+}
+
 async function allocate(client: PoolClient, companyId: string, paymentId: string, invoiceId: string, amount: number) {
   if (amount <= 0) return;
   await client.query(`insert into payment_allocation (company_id, payment_id, invoice_id, amount_ore) values ($1, $2, $3, $4)`, [
@@ -81,6 +96,8 @@ export async function allocatePayment(
   paymentId: string,
   opts: { invoiceId?: string | null; amount?: number | null } = {},
 ): Promise<{ invoiceId: string; amountOre: number }[]> {
+  await lockCustomerLedger(client, (await unallocated(client, paymentId)).customerId);
+  // Läses om efter låset, så att saldon från samtidiga anrop är med
   const p = await unallocated(client, paymentId);
   let left = Math.min(p.unallocated, opts.amount ?? Number.POSITIVE_INFINITY);
   if (left <= 0) throw new ConflictException('Betalningen är redan helt fördelad');

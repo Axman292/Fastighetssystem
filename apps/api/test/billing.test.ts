@@ -12,6 +12,7 @@ import {
   periodAmount,
   periodLabel,
   roundingFor,
+  vatFor,
 } from '../src/billing/billing-rules';
 import { login, startApp } from './helpers';
 
@@ -425,5 +426,95 @@ describe('utskick, betalning och kreditering', () => {
     expect((await list('periodFrom=&vat=&limit=5000')).length).toBe(all.length);
     await agent.get('/invoices?periodFrom=2027-13').expect(400);
     await agent.get('/invoices?propertyId=abc').expect(400);
+  });
+  // ---------------------------------------------------------------------
+  // Spärrar mot överbetalning och överkreditering (granskningsfynd 2 och 3)
+  // ---------------------------------------------------------------------
+
+  async function issuedManualInvoice(amountKr: number) {
+    const d = await agent
+      .post('/invoices')
+      .send({ customerId: id.org, invoiceDate: '2027-02-01', lines: [{ article: 'service', description: 'Spärrtest', quantity: 1, unitPrice: amountKr, vatRateBp: 2500, objectId: id.shop }] })
+      .expect(201);
+    return (await agent.post(`/invoices/${d.body.id}/issue`).expect(201)).body;
+  }
+
+  it('krediterar inte samma rad två gånger i samma begäran', async () => {
+    const inv = await issuedManualInvoice(1000);
+    const line = inv.lines[0].id;
+    await agent
+      .post(`/invoices/${inv.id}/credit`)
+      .send({ reason: 'Dubbelt', lines: [{ lineId: line, amount: 800 }, { lineId: line, amount: 800 }] })
+      .expect(400);
+    const after = (await agent.get(`/invoices/${inv.id}`).expect(200)).body;
+    expect(after).toMatchObject({ creditedOre: 0, balanceOre: inv.totalOre });
+  });
+
+  it('krediterar aldrig mer än fakturan när flera krediteringar görs samtidigt', async () => {
+    const inv = await issuedManualInvoice(1000);
+    const line = inv.lines[0].id;
+    const rs = await Promise.all(
+      [1, 2, 3, 4].map(() => agent.post(`/invoices/${inv.id}/credit`).send({ reason: 'Samtidigt', lines: [{ lineId: line, amount: 1000 }] })),
+    );
+    expect(rs.filter((r) => r.status === 201)).toHaveLength(1);
+    const after = (await agent.get(`/invoices/${inv.id}`).expect(200)).body;
+    expect(after).toMatchObject({ creditedOre: inv.totalOre, balanceOre: 0, state: 'credited' });
+  });
+
+  it('överbetalar aldrig en faktura när flera betalningar registreras samtidigt', async () => {
+    const inv = await issuedManualInvoice(1000);
+    const kr = inv.totalOre / 100;
+    const rs = await Promise.all([1, 2, 3, 4].map(() => agent.post(`/invoices/${inv.id}/payments`).send({ amount: kr, paymentDate: '2027-02-10' })));
+    expect(rs.filter((r) => r.status === 201)).toHaveLength(1);
+    expect(rs.filter((r) => r.status === 409)).toHaveLength(3);
+    const after = (await agent.get(`/invoices/${inv.id}`).expect(200)).body;
+    expect(after).toMatchObject({ balanceOre: 0, state: 'paid' });
+  });
+
+  it('lägger överskott som ej fördelat när samtidiga betalningar är större än saldot', async () => {
+    const inv = await issuedManualInvoice(1000);
+    const half = inv.totalOre / 2 / 100;
+    // Tre halva belopp samtidigt: två betalar fakturan, den tredje blir ej fördelad
+    const rs = await Promise.all([1, 2, 3].map(() => agent.post(`/invoices/${inv.id}/payments`).send({ amount: half, paymentDate: '2027-02-10' })));
+    const ok = rs.filter((r) => r.status === 201);
+    const after = (await agent.get(`/invoices/${inv.id}`).expect(200)).body;
+    expect(after.balanceOre).toBe(0);
+    const unallocated = ok.reduce((a, r) => a + r.body.unallocatedOre, 0);
+    expect(ok.length * (inv.totalOre / 2) - unallocated).toBe(inv.totalOre);
+  });
+
+  it('databasen stoppar fördelning över fakturans saldo och kreditering över radens belopp', async () => {
+    const inv = await issuedManualInvoice(1000);
+    const { rows } = await db.query(
+      `insert into payment (company_id, customer_id, amount_ore, payment_date, method) select company_id, customer_id, $2, '2027-02-10', 'other' from invoice where id = $1 returning id, company_id`,
+      [inv.id, inv.totalOre * 2],
+    );
+    await expect(
+      db.query(`insert into payment_allocation (company_id, payment_id, invoice_id, amount_ore) values ($1, $2, $3, $4)`, [rows[0].company_id, rows[0].id, inv.id, inv.totalOre + 1]),
+    ).rejects.toThrow(/överbetald/);
+    await db.query('begin');
+    try {
+      const c = await db.query(
+        `insert into invoice (company_id, kind, customer_id, invoice_date, due_date, bill_to, delivery_method, credits_invoice_id, credit_reason)
+         select company_id, 'credit_note', customer_id, invoice_date, invoice_date, bill_to, delivery_method, id, 'Test' from invoice where id = $1 returning id`,
+        [inv.id],
+      );
+      const l = inv.lines[0];
+      await db.query(
+        `insert into invoice_line (company_id, invoice_id, line_kind, article, description, quantity, unit_price_ore, net_ore, vat_rate_bp, vat_ore, credits_line_id)
+         select company_id, $2, 'credit', article, 'För mycket', 1, -(net_ore + 1), -(net_ore + 1), vat_rate_bp, 0, id from invoice_line where id = $1`,
+        [l.id, c.rows[0].id],
+      );
+      await expect(db.query('commit')).rejects.toThrow(/krediteras med mer/);
+    } finally {
+      await db.query('rollback').catch(() => undefined);
+    }
+  });
+
+  it('avrundar moms likadant för positiva och negativa belopp', () => {
+    expect(vatFor(250, 2500)).toBe(63);
+    expect(vatFor(-250, 2500)).toBe(-63);
+    expect(vatFor(-251, 2500)).toBe(-63);
+    expect(vatFor(0, 2500)).toBe(0);
   });
 });

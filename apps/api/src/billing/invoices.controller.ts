@@ -29,6 +29,7 @@ import { renderInvoicePdf } from './invoice-pdf';
 import { peppolXml } from './peppol';
 import { sendQueued } from './delivery';
 import { articleCode } from '../articles/articles.controller';
+import { allocatePayment, lockInvoiceLedger } from '../payments/payment-store';
 
 const signedKronor = z
   .number({ invalid_type_error: 'Ange ett belopp' })
@@ -66,7 +67,10 @@ const creditSchema = z.object({
   rebill: z.boolean().default(false),
   invoiceDate: isoDate.optional(),
   /** Utelämnat = hela fakturan. Belopp i kronor exkl. moms, positivt. */
-  lines: z.array(z.object({ lineId: z.string().uuid(), amount: z.number().finite().positive().optional() })).optional(),
+  lines: z
+    .array(z.object({ lineId: z.string().uuid(), amount: z.number().finite().positive().optional() }))
+    .optional()
+    .refine((l) => !l || new Set(l.map((x) => x.lineId)).size === l.length, 'Samma rad finns två gånger'),
 });
 
 const paymentSchema = z.object({
@@ -348,6 +352,8 @@ export class InvoicesController {
     const companyId = requireCompany(ctx, 'invoice.issue');
     const data = parse(creditSchema, body);
     return withContext(dbContext(ctx), async (_db, client) => {
+      // Lås först och läs sedan, så att två samtidiga krediteringar inte utgår från samma kvarvarande belopp
+      await lockInvoiceLedger(client, id);
       const d = await loadInvoice(client, id);
       if (d.status !== 'issued') throw new ConflictException('Bara utfärdade fakturor kan krediteras');
       if (d.kind === 'credit_note') throw new ConflictException('En kreditfaktura kan inte krediteras');
@@ -414,6 +420,8 @@ export class InvoicesController {
     const companyId = requireCompany(ctx, 'payment.write');
     const data = parse(paymentSchema, body);
     return withContext(dbContext(ctx), async (_db, client) => {
+      // Lås först och läs sedan, så att två samtidiga betalningar (t.ex. ett dubbelklick) inte båda tar hela saldot
+      await lockInvoiceLedger(client, id);
       const d = await loadInvoice(client, id);
       if (d.status !== 'issued' || d.kind === 'credit_note') throw new ConflictException('Betalningar registreras på utfärdade fakturor');
       if (d.balanceOre <= 0) throw new ConflictException('Fakturan är redan betald');
@@ -422,11 +430,8 @@ export class InvoicesController {
          values ($1, $2, $3, $4, $5, $6, $7) returning id`,
         [companyId, d.customerId, data.amount, data.paymentDate, data.method, data.reference ?? d.ocr, data.note ?? null],
       );
-      const allocated = Math.min(data.amount, d.balanceOre);
-      await client.query(
-        `insert into payment_allocation (company_id, payment_id, invoice_id, amount_ore) values ($1, $2, $3, $4)`,
-        [companyId, rows[0].id, id, allocated],
-      );
+      const allocations = await allocatePayment(client, companyId, rows[0].id, { invoiceId: id, amount: data.amount });
+      const allocated = allocations.reduce((a, x) => a + x.amountOre, 0);
       const out = await loadInvoice(client, id);
       return { ...out, state: paymentState(out, today()), unallocatedOre: data.amount - allocated };
     });

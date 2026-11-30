@@ -88,7 +88,9 @@ export function overlap(validFrom: string, validTo: string | null, p: Period): P
 
 /** Moms i öre för ett nettobelopp och en momssats i baspunkter (2500 = 25 %). */
 export function vatFor(netOre: number, rateBp: number): number {
-  return Math.round((netOre * rateBp) / 10000);
+  // Avrundas likadant åt båda hållen, så att en kreditering ger exakt motsatt moms (−62,5 öre blir −63, inte −62)
+  const raw = (netOre * rateBp) / 10000;
+  return Math.sign(raw) * Math.round(Math.abs(raw));
 }
 
 /** Öresavrundning till hela kronor. Ger avrundningen i öre (kan vara negativ). */
