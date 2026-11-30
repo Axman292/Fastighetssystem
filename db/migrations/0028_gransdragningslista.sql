@@ -1,5 +1,5 @@
 -- =====================================================================
--- 0027 Gränsdragningslista.
+-- 0028 Gränsdragningslista.
 --
 -- Vem som ansvarar för vad i lokalen eller lägenheten: hyresvärden eller
 -- hyresgästen. Varje rad är en del (t.ex. "Innertak", "Varmvattenberedare")
