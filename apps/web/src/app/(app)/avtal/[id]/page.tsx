@@ -23,6 +23,7 @@ import {
 import { useSession } from '@/lib/session';
 import { articleDefaults, articleName, articleOptions, useArticles } from '@/lib/articles';
 import { ContractBilling } from '@/components/contract-billing';
+import { ContractResponsibilitySection } from '@/components/responsibility';
 
 interface Line {
   id: string;
@@ -401,6 +402,8 @@ export default function ContractPage({ params }: { params: Promise<{ id: string 
           })}
         </Table>
       </section>
+
+      <ContractResponsibilitySection contract={k} canWrite={write} onChange={load} />
 
       <div className="mt-10 grid grid-cols-2 gap-6">
         <section>

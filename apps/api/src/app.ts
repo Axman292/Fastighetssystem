@@ -48,6 +48,7 @@ import { AutogiroController } from './autogiro/autogiro.controller';
 import { ComplianceController } from './compliance/compliance.controller';
 import { ComplianceAlertScheduler } from './compliance/compliance';
 import { KeysController } from './keys/keys.controller';
+import { ResponsibilityController } from './responsibility/responsibility.controller';
 
 @Module({
   controllers: [
@@ -98,6 +99,7 @@ import { KeysController } from './keys/keys.controller';
     AutogiroController,
     ComplianceController,
     KeysController,
+    ResponsibilityController,
   ],
   providers: [
     AuthService,

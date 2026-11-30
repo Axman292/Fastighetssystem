@@ -48,6 +48,7 @@ import { applyIndexation, previewIndexation } from './indexation';
 import { attentionItems } from './attention';
 import { renderContractPdf } from './contract-pdf';
 import { guardPersonalId } from '../common/personal-id';
+import { responsibilityPdfData } from '../responsibility/responsibility.controller';
 
 type ContractRow = typeof contract.$inferSelect;
 
@@ -220,7 +221,8 @@ export class ContractsController {
   @Get(':id/pdf')
   async pdf(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
     const data = await this.get(ctx, id);
-    const buf = await renderContractPdf(data);
+    const responsibility = await withContext(dbContext(ctx, ctx.access.map((a) => a.companyId)), (_db, client) => responsibilityPdfData(client, id));
+    const buf = await renderContractPdf({ ...data, responsibility });
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="hyresavtal-${data.contractNr}.pdf"`);
     res.send(buf);
