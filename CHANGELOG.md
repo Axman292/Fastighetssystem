@@ -4,7 +4,11 @@ Alla märkbara ändringar i TerraMetry (Fastighetssystem). Nyast först. Varje r
 
 ## Ej släppt
 
-- Granskningsdokument: `SECURITY_REVIEW.md`, `PRODUCTION_READINESS.md`, `TECHNICAL_DEBT.md` och denna ändringslogg. Ingen kodändring.
+- Granskningsdokument runda 2: ChatGPTs fynd för nyckelkvittenser, myndighetskrav och bokföring kontrollerade (fynd 18–28), åtgärderna A9 (nycklar) och A10 (myndighetskrav), A3 kompletterad. Ingen kodändring.
+
+## 2026-11-29 (efter granskningen)
+
+- Granskningsdokument: kontroll av ChatGPTs och Claudes fynd, produktionsberedskap, teknisk skuld och ändringslogg (#44)
 
 ## 2026-11-29
 
