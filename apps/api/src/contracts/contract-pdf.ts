@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit';
+import { drawResponsibility, ResponsibilityPdfData } from '../responsibility/responsibility-pdf';
 
 /** Det PDF:en behöver, i samma form som GET /contracts/:id ger. */
 export interface ContractPdfData {
@@ -19,6 +20,8 @@ export interface ContractPdfData {
   lines: { description: string; amountOre: number; vatRateBp: number; validFrom: string; validTo: string | null; article: string }[];
   indexClause: { baseYear: number; baseMonth: number; baseValue: number; sharePct: number; floorAtBase: boolean; adjustMonth: number } | null;
   deposits: { kind: string; amountOre: number; dueDate: string | null }[];
+  /** Gränsdragningslistan skrivs ut som bilaga sist i avtalet när den har rader. */
+  responsibility?: ResponsibilityPdfData | null;
 }
 
 interface Template {
@@ -243,6 +246,12 @@ export function renderContractPdf(d: ContractPdfData): Promise<Buffer> {
     para(d.specialTerms);
   }
 
+  const appendix = d.responsibility && d.responsibility.items.length ? d.responsibility : null;
+  if (appendix) {
+    heading('Bilagor');
+    para('Bilaga 1: Gränsdragningslista. Bilagan visar ansvaret för drift, skötsel och underhåll mellan hyresvärden och hyresgästen och gäller som en del av avtalet.');
+  }
+
   // Underskrifter
   if (doc.y > doc.page.height - 190) doc.addPage();
   doc.moveDown(1.5).font('Helvetica').fontSize(9.5).fillColor(ink).text('Detta avtal har upprättats i två likalydande exemplar, av vilka parterna tagit var sitt.', 60, doc.y, { width });
@@ -257,6 +266,11 @@ export function renderContractPdf(d: ContractPdfData): Promise<Buffer> {
   };
   sig(60, 'För hyresvärden', c?.name);
   sig(60 + col + 20, 'Hyresgäst', cu.name);
+
+  if (appendix) {
+    doc.addPage();
+    drawResponsibility(doc, appendix, 60, 'Bilaga 1: Gränsdragningslista');
+  }
 
   // Sidfot
   const range = doc.bufferedPageRange();

@@ -193,13 +193,15 @@ describe('tvåstegsverifiering', () => {
     await http.post('/auth/login/mfa').send({ ticket: step1.body.ticket, code: '123456' }).expect(401);
 
     // Koden från uppsättningen är redan använd; nästa tidssteg godtas
+    // Samma kod båda gångerna, även om ett nytt tidssteg hinner börja mellan anropen
+    const code = totpCode(secret, currentStep() + 1);
     const agent = request.agent(app.getHttpServer());
     const s = await agent.post('/auth/login').send({ email: ADMIN_EMAIL, password: ADMIN_PW }).expect(200);
-    await agent.post('/auth/login/mfa').send({ ticket: s.body.ticket, code: totpCode(secret, currentStep() + 1) }).expect(200);
+    await agent.post('/auth/login/mfa').send({ ticket: s.body.ticket, code }).expect(200);
     await agent.get('/auth/me').expect(200);
 
     const again = await http.post('/auth/login').send({ email: ADMIN_EMAIL, password: ADMIN_PW }).expect(200);
-    await http.post('/auth/login/mfa').send({ ticket: again.body.ticket, code: totpCode(secret, currentStep() + 1) }).expect(401);
+    await http.post('/auth/login/mfa').send({ ticket: again.body.ticket, code }).expect(401);
   });
 
   it('reservkod fungerar en gång', async () => {
