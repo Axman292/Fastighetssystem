@@ -190,7 +190,7 @@ export default function NewRentAdjustmentPage() {
         description={`Välj vilka objekt som ska få ny hyra i ${active.companyName}, och hur mycket. Granska listan och genomför när den stämmer.`}
       />
 
-      <div className="grid grid-cols-[340px_1fr] items-start gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-[340px_1fr] items-start gap-6">
         <Card className="space-y-4 p-4">
           <Step n={1} title="Ändring">
             <Field label="Namn" hint="Syns i historiken och på avtalen">
@@ -274,7 +274,7 @@ export default function NewRentAdjustmentPage() {
         </Card>
 
         <section className="min-w-0">
-          <div className="mb-4 grid grid-cols-3 gap-3">
+          <div className="mb-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Stat label="Avtalsrader som ändras" value={preview ? chosenLines.length : '–'} sub={preview ? `${new Set(chosenLines.map((r) => r.contractId)).size} avtal` : undefined} />
             <Stat label="Hyra per månad" value={preview ? fmtOre(after) : '–'} sub={preview ? `i dag ${fmtOre(before)}` : undefined} />
             <Stat
@@ -290,7 +290,7 @@ export default function NewRentAdjustmentPage() {
           {valid && previewError && <ErrorNote message={previewError} />}
           {valid && preview && (
             <>
-              <div className="mb-2 flex items-center justify-between gap-3">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-y-2 gap-3">
                 <div className="flex gap-1">
                   <Chip active={filter === 'all'} onClick={() => setFilter('all')}>
                     Alla {rows.length}

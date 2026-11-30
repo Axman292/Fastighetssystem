@@ -193,7 +193,7 @@ export default function RunPage({ params }: { params: Promise<{ id: string }> })
         <div className="mb-4 rounded-md bg-warn-soft px-3 py-2 text-[13px] text-warn">Körningen skulle skickas automatiskt. {run.autoResult}</div>
       )}
 
-      <div className="mb-8 grid grid-cols-4 gap-3">
+      <div className="mb-8 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Avier" value={run.invoiceCount} sub={`${new Set(run.invoices.map((i) => i.customerId)).size} hyresgäster`} />
         <Stat label="Hyra exkl. moms" value={fmtOre(run.netOre)} />
         <Stat label="Moms" value={fmtOre(run.vatOre)} />
@@ -254,6 +254,7 @@ export default function RunPage({ params }: { params: Promise<{ id: string }> })
           }
         />
         <Card className="overflow-hidden">
+          <div className="max-lg:overflow-x-auto">
           <table className="w-full text-left text-[13px]">
             <thead>
               <tr className="border-b border-line bg-subtle/60 text-[12px] text-ink-3">
@@ -371,6 +372,7 @@ export default function RunPage({ params }: { params: Promise<{ id: string }> })
               })}
             </tbody>
           </table>
+          </div>
           {run.invoices.length === 0 && (
             <div className="px-4 py-10 text-center text-[13px] text-ink-3">
               {draft ? 'Inga avier att skapa för perioden. Se kontrollerna ovan.' : 'Körningen innehöll inga avier.'}
@@ -458,7 +460,7 @@ function Delivery({
   return (
     <section className="mb-10">
       <SectionHeader title="Utskick" description="E-post och e-faktura skickas härifrån. Brevavier skrivs ut som en PDF och markeras sedan som skickade." />
-      <Card className="grid grid-cols-3 divide-x divide-line">
+      <Card className="grid grid-cols-1 divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         <div className="px-4 py-3.5">
           <div className="text-[12px] text-ink-3">E-post och e-faktura</div>
           <div className="mt-1 text-[13px]">{electronic ? `${electronic} väntar på att skickas` : 'Inget väntar'}</div>
@@ -615,7 +617,7 @@ function SettingsDialog({ open, run, onClose, onDone }: { open: boolean; run: Ru
             ))}
           </div>
         )}
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <Field label="Fakturadatum" error={fe('invoiceDate')}>
             <Input type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} />
           </Field>

@@ -91,7 +91,7 @@ export default function RegistrationPage() {
         }
       />
       <ErrorNote message={err} />
-      <div className="mb-6 grid grid-cols-3 gap-3">
+      <div className="mb-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Card className="px-4 py-3.5">
           <div className="text-[12px] text-ink-3">Status</div>
           <div className="mt-1.5 flex items-center gap-2">

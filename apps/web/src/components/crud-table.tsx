@@ -48,7 +48,7 @@ export function CrudTable<T extends { id: string }>({
 
   return (
     <section>
-      <div className="mb-3 flex items-end justify-between">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-y-2">
         <div>
           <h2 className="text-[14px] font-semibold">{title}</h2>
           {description && <p className="text-[12px] text-ink-3">{description}</p>}

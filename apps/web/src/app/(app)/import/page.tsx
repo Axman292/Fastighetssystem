@@ -66,7 +66,7 @@ export default function ImportCenterPage() {
         <Card className="mb-6 px-5 py-4 text-[13px] text-ink-2">Välj det bolag som datan ska importeras till i menyn uppe till vänster.</Card>
       )}
 
-      <Card className="mb-6 grid grid-cols-5 divide-x divide-line text-[12.5px]">
+      <Card className="mb-6 grid grid-cols-1 divide-y divide-line sm:grid-cols-5 sm:divide-x sm:divide-y-0 text-[12.5px]">
         {[
           ['1', 'Ladda upp', 'Excel, CSV, XML, SIE eller PDF'],
           ['2', 'Mappa', 'Gamla kolumner mot nya fält'],

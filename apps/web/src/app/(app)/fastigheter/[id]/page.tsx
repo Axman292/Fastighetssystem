@@ -93,7 +93,7 @@ export default function PropertyPage({ params }: { params: Promise<{ id: string 
         }
       />
 
-      <div className="mb-8 grid grid-cols-4 gap-3">
+      <div className="mb-8 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat
           label="Uthyrningsgrad"
           value={objectCount ? fmtPct(occupied / objectCount) : '–'}
@@ -343,7 +343,7 @@ function PropertyForm({ property, editable, onSaved, onDeleted }: { property: Pr
         disabled={!editable}
       />
       {editable && (
-        <div className="mt-5 flex items-center justify-between gap-3">
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-y-2 gap-3">
           <Button
             variant="danger"
             onClick={async () => {

@@ -56,7 +56,7 @@ export default function SupplierPage({ params }: { params: Promise<{ id: string 
           <Badge>Inaktiv</Badge>
         </div>
       )}
-      <div className="mb-8 grid grid-cols-4 gap-3">
+      <div className="mb-8 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Obetalt" value={fmtOre(s.unpaidOre)} sub={`${s.invoiceCount ?? 0} fakturor totalt`} />
         <Stat label="Förfallet" value={fmtOre(s.overdueOre)} />
         <Stat label="Inköp i år" value={fmtOre(s.thisYearOre)} sub="inkl. moms" />

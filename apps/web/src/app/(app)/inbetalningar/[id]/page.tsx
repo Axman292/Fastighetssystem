@@ -127,7 +127,7 @@ export default function BankFilePage({ params }: { params: Promise<{ id: string 
         }
       />
 
-      <div className="mb-6 grid grid-cols-4 gap-3">
+      <div className="mb-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="I filen" value={fmtOre(f.totalOre, true)} sub={`${f.paymentCount} betalningar`} />
         <Stat
           label={f.status === 'draft' ? 'Matchade' : 'Bokförda'}

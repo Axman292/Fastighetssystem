@@ -85,7 +85,7 @@ export function PropertyEconomy({ propertyId, companyId, editable }: { propertyI
         </div>
       </div>
 
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat
           label="Driftnetto"
           value={fmtOre(k.netOperatingOre)}
@@ -107,6 +107,7 @@ export function PropertyEconomy({ propertyId, companyId, editable }: { propertyI
       <section>
         <h2 className="mb-2 text-[14px] font-semibold">Resultaträkning</h2>
         <Card className="overflow-hidden">
+          <div className="max-lg:overflow-x-auto">
           <table className="w-full text-left text-[13px]">
             <thead>
               <tr className="border-b border-line bg-subtle/60 text-[12px] text-ink-3">
@@ -138,6 +139,7 @@ export function PropertyEconomy({ propertyId, companyId, editable }: { propertyI
               {(s.investment.valueOre !== 0 || (s.investment.budgetOre ?? 0) !== 0) && <Line row={s.investment} hasBudget={hasBudget} note="Aktiveras, ingår inte i resultatet" />}
             </tbody>
           </table>
+          </div>
         </Card>
         <p className="mt-2 text-[12px] text-ink-3">
           Intäkter är utfärdade hyresavier och fakturor för perioden. Kostnader är leverantörsfakturor som konterats på fastigheten och som inte makulerats, fördelade på den
@@ -319,6 +321,7 @@ function BudgetDialog({
     <Dialog open={open} onClose={onClose} title={`Budget ${year}`} wide>
       <form onSubmit={submit} className="space-y-4">
         <p className="text-[13px] text-ink-2">Belopp för helåret i kronor, intäkter och kostnader som positiva tal. Budgeten fördelas jämnt per dag när en kortare period visas.</p>
+        <div className="max-lg:overflow-x-auto">
         <table className="w-full text-[13px]">
           <thead>
             <tr className="text-[12px] text-ink-3">
@@ -346,6 +349,7 @@ function BudgetDialog({
             ))}
           </tbody>
         </table>
+        </div>
         <ErrorNote message={error} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>

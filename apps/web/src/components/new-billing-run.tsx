@@ -330,7 +330,7 @@ export function NewBillingRunDialog({ open, onClose, onCreated }: { open: boolea
         )}
 
         <Section title="Datum och villkor">
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Field label="Fakturadatum" error={fe('invoiceDate')}>
               <Input type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} />
             </Field>

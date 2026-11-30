@@ -112,7 +112,7 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
             : ' Fakturor och betalningar behåller mottagarens namn och adress tills bokföringstiden har gått.'}
         </div>
       )}
-      <div className="mb-8 grid grid-cols-4 gap-3">
+      <div className="mb-8 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Gällande avtal" value={live.length} />
         <Stat label="Hyra per månad" value={fmtOre(monthly)} sub="exkl. moms" />
         <Stat label="Fakturor skickas med" value={<span className="text-[16px]">{DELIVERY_LABEL[c.deliveryMethod]}</span>} sub={`${c.paymentTermsDays} dagars betalningsvillkor`} />
@@ -170,7 +170,7 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
 
       <KeysSection companyId={c.companyId} customerId={id} />
 
-      <div className="grid grid-cols-[3fr_2fr] gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-[3fr_2fr] gap-6">
         <section>
           <SectionHeader title="Uppgifter" />
           <EditForm

@@ -139,7 +139,7 @@ export default function FaultFormsPage() {
               <a href={`/api/work-orders/forms/${qr.propertyId}/qr?v=${qr.token}`} download={`felanmalan-${qr.propertyName}.png`}>
                 <Button variant="secondary">Ladda ned QR-kod</Button>
               </a>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button variant="secondary" onClick={() => navigator.clipboard?.writeText(qr.url!)}>
                   Kopiera länk
                 </Button>

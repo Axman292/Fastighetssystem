@@ -52,7 +52,7 @@ export default function BillingPage() {
         }
       />
 
-      <div className="mb-6 grid grid-cols-4 gap-3">
+      <div className="mb-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Senast aviserade period" value={<span className="text-[17px]">{latest ? latest.periodLabel ?? fmtMonth(latest.periodMonth) : '–'}</span>} sub={latest ? `körning ${latest.runNr}` : 'ingen körning ännu'} />
         <Stat label="Belopp i senaste körningen" value={latest ? fmtOre(latest.totalOre) : '–'} sub={latest ? `${latest.invoiceCount} avier inkl. moms` : undefined} />
         <Stat label="Ej skickade" value={runs ? issued.reduce((s, r) => s + r.queuedCount, 0) : '–'} sub="avier som väntar på utskick" />

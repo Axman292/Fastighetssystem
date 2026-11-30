@@ -148,7 +148,7 @@ export default function RemindersPage() {
         }
       />
 
-      <div className="mb-6 grid grid-cols-4 gap-3">
+      <div className="mb-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Kan påminnas" value={s ? remind.length : '–'} sub={s ? fmtOre(remind.reduce((a, c) => a + c.balanceOre, 0)) : undefined} />
         <Stat label="Inom frist" value={s ? waiting.length : '–'} sub={settings ? `${settings.graceDays} dagar efter förfallodagen` : 'förfallna men nyligen'} />
         <Stat label="Redo för inkasso" value={s ? collection.length : '–'} sub={s ? fmtOre(collection.reduce((a, c) => a + c.balanceOre, 0)) : undefined} />

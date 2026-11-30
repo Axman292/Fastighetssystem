@@ -216,7 +216,7 @@ export default function ContractPage({ params }: { params: Promise<{ id: string 
         {draft && <span className="text-ink-2">Utkast. Kontrollera objekt och hyresrader och aktivera när avtalet är undertecknat.</span>}
       </div>
 
-      <div className="mb-8 grid grid-cols-4 gap-3">
+      <div className="mb-8 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Hyra per månad" value={fmtOre(k.monthlyOre)} sub={k.monthlyVatOre ? `+ ${fmtOre(k.monthlyVatOre)} moms` : 'momsfri'} />
         <Stat label="Årshyra" value={fmtOre(k.monthlyOre * 12)} sub={area ? `${Math.round((k.monthlyOre * 12) / 100 / area).toLocaleString('sv-SE')} kr/m² · ${fmtM2(area)}` : undefined} />
         <Stat
@@ -250,7 +250,7 @@ export default function ContractPage({ params }: { params: Promise<{ id: string 
         </section>
       )}
 
-      <div className="grid grid-cols-[3fr_2fr] gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-[3fr_2fr] gap-6">
         <section>
           <SectionHeader
             title="Hyresgäst"
@@ -405,7 +405,7 @@ export default function ContractPage({ params }: { params: Promise<{ id: string 
 
       <ContractResponsibilitySection contract={k} canWrite={write} onChange={load} />
 
-      <div className="mt-10 grid grid-cols-2 gap-6">
+      <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section>
           <SectionHeader
             title="Indexklausul"
@@ -490,7 +490,7 @@ export default function ContractPage({ params }: { params: Promise<{ id: string 
         </section>
       </div>
 
-      <div className="mt-10 grid grid-cols-[3fr_2fr] gap-6">
+      <div className="mt-10 grid grid-cols-1 lg:grid-cols-[3fr_2fr] gap-6">
         <section>
           <SectionHeader title="Villkor" />
           <EditForm

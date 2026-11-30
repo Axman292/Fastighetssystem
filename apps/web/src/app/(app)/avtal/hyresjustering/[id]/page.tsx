@@ -88,7 +88,7 @@ export default function RentAdjustmentPage() {
       {a.status === 'applied' && !a.canRevert && a.revertBlocker && (
         <div className="mb-4 rounded-md bg-subtle px-3 py-2 text-[13px] text-ink-2">Kan inte ångras: {a.revertBlocker}</div>
       )}
-      <div className="mb-6 grid grid-cols-4 gap-3">
+      <div className="mb-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Status" value={a.status === 'applied' ? <Badge tone="good">Genomförd</Badge> : <Badge>Ångrad</Badge>} />
         <Stat label="Avtalsrader" value={a.lineCount} sub={`${new Set(lines.map((l) => l.contractId)).size} avtal`} />
         <Stat label="Objektens hyra" value={a.objectCount} sub="objekt fick ny hyra" />
@@ -178,7 +178,7 @@ export default function RentAdjustmentPage() {
 
 function Info({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       <span className="w-44 shrink-0 text-ink-3">{label}</span>
       <span className="text-ink">{value}</span>
     </div>

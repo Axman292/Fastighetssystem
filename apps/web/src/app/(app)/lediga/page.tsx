@@ -62,7 +62,7 @@ export default function VacanciesPage() {
           </Link>
         }
       />
-      <div className="mb-6 grid grid-cols-4 gap-3">
+      <div className="mb-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat
           label="Lediga i dag"
           value={s?.vacantNow ?? "–"}
@@ -84,8 +84,8 @@ export default function VacanciesPage() {
           sub={s ? `${fmtOre(s.comingMonthlyOre)} i månadshyra` : undefined}
         />
       </div>
-      <div className="mb-1 flex items-start gap-3">
-        <div className="flex-1">
+      <div className="mb-1 flex flex-wrap items-start gap-x-3">
+        <div className="min-w-0 flex-1">
           <Tabs<Tab>
             tabs={[
               { key: "now", label: "Lediga nu", count: data?.vacantNow.length },
@@ -100,7 +100,7 @@ export default function VacanciesPage() {
           />
         </div>
         {properties.length > 1 && (
-          <div className="w-56 shrink-0">
+          <div className="mb-4 w-full sm:mb-0 sm:w-56 sm:shrink-0">
             <Select
               value={propertyId}
               onChange={(e) => setPropertyId(e.target.value)}

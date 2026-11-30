@@ -239,7 +239,7 @@ function InterestTab({ canManage, version, setCount }: TabProps) {
   const st = s?.settings;
   return (
     <>
-      <div className="mb-6 grid grid-cols-4 gap-3">
+      <div className="mb-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Räntesats nu" value={s?.currentRate ?? '–'} sub={st ? (st.useReference ? `referensräntan ${s?.referenceRate ? fmtBp(s.referenceRate.rateBp) : '–'} + ${fmtBp(st.marginBp)}` : 'fast ränta') : 'välj ett bolag'} />
         <Stat label="Att debitera" value={s ? chosen.length : '–'} sub={fmtOre(chosen.reduce((a, c) => a + c.amountOre, 0), true)} />
         <Stat label="Under lägsta belopp" value={s ? list.filter((c) => c.belowMinimum).length : '–'} sub={st ? `under ${fmtOre(st.minOre)}, väntar till nästa gång` : undefined} />
@@ -346,7 +346,7 @@ function PlansTab({ canManage, version, setCount }: TabProps) {
   const activeList = plans?.filter((p) => p.state === 'active' || p.state === 'behind') ?? [];
   return (
     <>
-      <div className="mb-6 grid grid-cols-4 gap-3">
+      <div className="mb-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Aktiva planer" value={plans ? activeList.length : '–'} sub={fmtOre(activeList.reduce((a, p) => a + p.remainingOre, 0)) + ' kvar'} />
         <Stat label="Försenade" value={plans ? activeList.filter((p) => p.state === 'behind').length : '–'} sub={fmtOre(activeList.reduce((a, p) => a + p.overdueOre, 0)) + ' försenat'} />
         <Stat label="Klara" value={plans ? plans.filter((p) => p.state === 'completed').length : '–'} />
@@ -633,7 +633,7 @@ function CasesTab({ canManage, canWriteOff, version, setCount }: TabProps & { ca
 
   return (
     <>
-      <div className="mb-6 grid grid-cols-4 gap-3">
+      <div className="mb-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Förberedda" value={cases ? prepared.length : '–'} sub="ska lämnas till inkassobolaget" />
         <Stat label="Hos inkassobolaget" value={cases ? openCases.length - prepared.length : '–'} sub={fmtOre(openCases.filter((c) => c.status !== 'prepared').reduce((a, c) => a + c.remainingOre, 0)) + ' obetalt'} />
         <Stat label="Avslutade" value={cases ? cases.length - openCases.length : '–'} />
@@ -769,7 +769,7 @@ function CaseDialog({ id, canManage, canWriteOff, onClose, onChanged }: { id: st
                 {fmtOre(c.remainingOre, true)} skrivs av med kreditfakturor som bokförs som kundförlust. Momsen på momspliktiga fakturor återförs. Det går inte att ångra.
               </div>
               <Field label="Orsak"><Input value={writeOffReason} onChange={(e) => setWriteOffReason(e.target.value)} placeholder="Till exempel: Kronofogden har inte hittat tillgångar" /></Field>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button variant="danger" onClick={writeOff} disabled={writeOffReason.trim().length < 2}>Skriv av</Button>
                 <Button variant="ghost" onClick={() => setConfirmWriteOff(false)}>Avbryt</Button>
               </div>

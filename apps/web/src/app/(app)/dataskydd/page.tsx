@@ -323,7 +323,7 @@ function SettingsCard({ settings, onSaved }: { settings: Settings; onSaved: () =
 
   return (
     <Card className="mb-8 px-5 py-4">
-      <div className="mb-4 flex items-start justify-between gap-4">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-y-2 gap-4">
         <div>
           <div className="text-[14px] font-semibold">Automatisk gallring</div>
           <div className="mt-0.5 text-[13px] text-ink-2">
@@ -337,7 +337,7 @@ function SettingsCard({ settings, onSaved }: { settings: Settings; onSaved: () =
           Gallra automatiskt
         </label>
       </div>
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Field label="Anonymisera, månader efter avflyttning" error={fieldErr('retentionMonths')} hint="Standard 24 månader. Minst 6.">
           <Input type="number" min={6} max={120} value={s.retentionMonths} onChange={num('retentionMonths')} />
         </Field>

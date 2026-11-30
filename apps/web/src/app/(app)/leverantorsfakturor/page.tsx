@@ -73,7 +73,7 @@ export default function SupplierInvoicesPage() {
           </>
         }
       />
-      <div className="mb-6 grid grid-cols-4 gap-3">
+      <div className="mb-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Att attestera" value={c ? fmtOre(c.toApproveOre) : '–'} sub={c ? `${c.toApprove} fakturor` : undefined} />
         <Stat label="Att betala" value={c ? fmtOre(c.toPayOre) : '–'} sub={c ? `${c.toPay} attesterade fakturor` : undefined} />
         <Stat label="Förfaller inom en vecka" value={c ? fmtOre(c.dueThisWeekOre) : '–'} sub={c ? `${c.dueThisWeek} fakturor` : undefined} />

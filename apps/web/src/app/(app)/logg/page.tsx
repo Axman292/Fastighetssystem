@@ -48,6 +48,7 @@ export default function AuditPage() {
               {open === r.id && (
                 <tr>
                   <td colSpan={6} className="bg-subtle/50 px-4 py-3">
+                    <div className="max-lg:overflow-x-auto">
                     <table className="text-[12.5px]">
                       <tbody>
                         {changed.map((c) => (
@@ -59,6 +60,7 @@ export default function AuditPage() {
                         ))}
                       </tbody>
                     </table>
+                    </div>
                   </td>
                 </tr>
               )}

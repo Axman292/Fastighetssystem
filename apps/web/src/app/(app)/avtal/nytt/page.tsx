@@ -181,7 +181,7 @@ function NewContract() {
         title="Nytt avtal"
         description={`Avtalet skapas som utkast i ${active.companyName}. Hyresrader fylls i från objektens hyra och kan ändras innan avtalet aktiveras.`}
       />
-      <div className="grid grid-cols-[1fr_360px] gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6">
         <div className="space-y-6">
           <Card className="p-5">
             <h2 className="mb-3 text-[14px] font-semibold">Objekt</h2>

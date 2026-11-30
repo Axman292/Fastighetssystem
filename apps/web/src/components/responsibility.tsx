@@ -40,6 +40,7 @@ export function ResponsibilityTable({ items, empty }: { items: ResponsibilityIte
   if (!items.length) return <Card>{empty ?? <EmptyState>Listan är tom.</EmptyState>}</Card>;
   return (
     <Card className="overflow-clip">
+      <div className="max-lg:overflow-x-auto">
       <table className="w-full text-left text-[13px]">
         <thead>{HEAD}</thead>
         {groupItems(items).map((g) => (
@@ -64,6 +65,7 @@ export function ResponsibilityTable({ items, empty }: { items: ResponsibilityIte
           </tbody>
         ))}
       </table>
+      </div>
     </Card>
   );
 }

@@ -375,7 +375,7 @@ function Meter({ value }: { value: number }) {
 function Section({ title, description, href, link, children }: { title: string; description?: string; href?: string; link?: string; children: ReactNode }) {
   return (
     <section className="mt-11">
-      <div className="mb-4 flex items-end justify-between gap-4 border-b border-line pb-2.5">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-y-2 gap-4 border-b border-line pb-2.5">
         <div>
           <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">{title}</h2>
           {description && <p className="mt-0.5 text-[12.5px] text-ink-3">{description}</p>}

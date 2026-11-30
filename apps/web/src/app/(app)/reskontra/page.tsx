@@ -59,7 +59,7 @@ export default function LedgerPage() {
         title="Kundreskontra"
         description={`Vad hyresgästerna är skyldiga ${active ? active.companyName : 'i hela koncernen'} per ${l?.asOf ?? 'i dag'}, uppdelat efter hur länge det varit förfallet.`}
       />
-      <div className="mb-6 grid grid-cols-4 gap-3">
+      <div className="mb-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Kundfordringar" value={t ? fmtOre(t.openOre) : '–'} sub={l ? `${l.customers.filter((c) => c.openCount).length} kunder med obetalt` : undefined} />
         <Stat label="Förfallet" value={t ? fmtOre(t.overdueOre) : '–'} sub={t && t.openOre ? `${Math.round((t.overdueOre / t.openOre) * 100)} % av fordringarna` : undefined} />
         <Stat label="Förfallet mer än 60 dagar" value={t ? fmtOre(t.d61to90Ore + t.over90Ore) : '–'} sub="bör lämnas till inkasso" />

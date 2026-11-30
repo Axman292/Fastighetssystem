@@ -99,8 +99,8 @@ export default function SupplierInvoicePage({ params }: { params: Promise<{ id: 
       </div>
       <ErrorNote message={error} />
 
-      <div className="mb-8 mt-4 grid grid-cols-3 gap-4">
-        <Card className="col-span-2 grid grid-cols-3 gap-x-6 gap-y-3 p-5 text-[13px]">
+      <div className="mb-8 mt-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Card className="grid grid-cols-2 sm:col-span-2 sm:grid-cols-3 gap-x-6 gap-y-3 p-5 text-[13px]">
           <Info label="Fakturadatum" value={inv.invoiceDate} />
           <Info label="Förfallodatum" value={<span className={inv.overdue ? 'text-bad' : ''}>{inv.dueDate}</span>} />
           <Info label="OCR eller meddelande" value={inv.ocr ?? '–'} />
@@ -120,7 +120,7 @@ export default function SupplierInvoicePage({ params }: { params: Promise<{ id: 
       </div>
 
       <section className="mb-8">
-        <div className="mb-2 flex items-end justify-between">
+        <div className="mb-2 flex flex-wrap items-end justify-between gap-y-2">
           <h2 className="text-[14px] font-semibold">Fakturan</h2>
           {inv.status !== 'cancelled' && can('supplier_invoice.write', co) && (
             <>
@@ -245,7 +245,7 @@ export default function SupplierInvoicePage({ params }: { params: Promise<{ id: 
       </section>
 
       {inv.status !== 'cancelled' && inv.status !== 'paid' && can('supplier_invoice.write', co) && (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {!inv.paidOre && (
             <Button variant="danger" onClick={() => setCancelling(true)}>
               Makulera

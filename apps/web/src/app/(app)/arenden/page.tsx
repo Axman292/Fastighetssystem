@@ -56,7 +56,7 @@ export default function WorkOrdersPage() {
           </>
         }
       />
-      <div className="mb-6 grid grid-cols-4 gap-3">
+      <div className="mb-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Nya, ej hanterade" value={sum?.new ?? '–'} sub={sum ? `${sum.open} öppna totalt` : undefined} />
         <Stat label="Akuta" value={sum?.urgent ?? '–'} sub="öppna med prioritet akut" />
         <Stat label="Försenade" value={sum?.late ?? '–'} sub="öppna efter klart-datum" />

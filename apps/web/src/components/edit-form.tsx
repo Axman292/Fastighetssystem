@@ -36,7 +36,7 @@ export function EditForm({
         disabled={!editable}
       />
       {editable && (
-        <div className="mt-5 flex items-center justify-between gap-3">
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-y-2 gap-3">
           <div>{extraActions}</div>
           <div className="flex items-center gap-3">
             {saved && <span className="text-[12px] text-good">Sparat</span>}
@@ -68,12 +68,12 @@ export function EditForm({
 /** Rubrik för en sektion på en detaljsida. */
 export function SectionHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return (
-    <div className="mb-3 flex items-end justify-between gap-3">
-      <div>
+    <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+      <div className="min-w-0">
         <h2 className="text-[14px] font-semibold">{title}</h2>
         {description && <p className="text-[12px] text-ink-3">{description}</p>}
       </div>
-      {actions && <div className="flex shrink-0 gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap gap-2 sm:shrink-0">{actions}</div>}
     </div>
   );
 }

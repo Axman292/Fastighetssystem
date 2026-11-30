@@ -63,7 +63,7 @@ export default function CustomersPage() {
         description={active ? `Kunder i ${active.companyName}.` : 'Kunder i hela koncernen. Varje bolag har sitt eget kundregister.'}
         actions={can('customer.write') && <Button onClick={() => setCreating(true)}>Ny hyresgäst</Button>}
       />
-      <div className="mb-6 grid grid-cols-3 gap-3">
+      <div className="mb-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Stat label="Hyresgäster" value={rows?.length ?? '–'} />
         <Stat label="Med gällande avtal" value={withContract} />
         <Stat label="Hyra per månad" value={fmtOre(monthly)} sub="exkl. moms, gällande avtal" />
