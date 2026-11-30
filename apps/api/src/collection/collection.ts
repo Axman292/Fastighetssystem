@@ -3,6 +3,7 @@ import ExcelJS from 'exceljs';
 import type { PoolClient } from 'pg';
 import { today } from '../common/money';
 import { reminderCandidates } from '../payments/reminders';
+import { lockCustomerLedger, lockInvoiceLedger } from '../payments/payment-store';
 import { companyInfo, CompanyInfo, insertLines, issueInvoices, NewLine, loadInvoice, recalcInvoice } from '../billing/invoice-store';
 import { addDays } from '../contracts/contract-rules';
 import { accruedInterest, interestSettings, pct, rateOn, referenceRates } from './late-interest';
@@ -250,6 +251,8 @@ export async function setStatus(
  * kundförlustkontot och momsen återförs i samma proportion som på fakturan.
  */
 export async function writeOff(client: PoolClient, companyId: string, id: string, d: { date: string; reason: string }) {
+  // Lås kundens reskontra och läs sedan saldona, så att en samtidig betalning inte räknas två gånger
+  await lockCustomerLedger(client, (await loadCase(client, id)).customerId);
   const c = await loadCase(client, id);
   if (!OPEN.includes(c.status)) throw new ConflictException('Ärendet är avslutat');
   const account = (await client.query('select bad_debt_account from company where id = $1', [companyId])).rows[0].bad_debt_account as string;
@@ -269,6 +272,7 @@ export async function writeOff(client: PoolClient, companyId: string, id: string
 
 /** Kreditfaktura på ett belopp inklusive moms, fördelat på fakturans rader. Bokförs på angivet konto. */
 async function creditRemaining(client: PoolClient, companyId: string, invoiceId: string, amountOre: number, account: string, date: string, reason: string): Promise<string> {
+  await lockInvoiceLedger(client, invoiceId);
   const d = await loadInvoice(client, invoiceId);
   const lines = d.lines.filter((l) => l.netOre - l.creditedNetOre !== 0);
   const gross = lines.reduce((a, l) => a + (l.netOre - l.creditedNetOre) + Math.round(((l.netOre - l.creditedNetOre) * l.vatRateBp) / 10_000), 0);

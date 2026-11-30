@@ -16,8 +16,8 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 | # | Fynd | Källa | Status | Allvar | Åtgärd |
 |---|---|---|---|---|---|
 | 1 | Kända hål i beroenden (Next.js m.fl.) | Båda | Redan åtgärdat (PR #38), rest kvar | Kritisk → Låg | A6 |
-| 2 | Överkreditering av faktura | ChatGPT | **Bekräftat, återskapat** | Hög | A1 |
-| 3 | Samtidiga betalningar överbetalar faktura | Båda | **Bekräftat, återskapat** | Hög | A1 |
+| 2 | Överkreditering av faktura | ChatGPT | **Åtgärdat (A1)** | Hög | A1 |
+| 3 | Samtidiga betalningar överbetalar faktura | Båda | **Åtgärdat (A1)** | Hög | A1 |
 | 4 | Dublettskydd och matchning vid bankimport | ChatGPT | Delvis bekräftat | Medel | A4 |
 | 5 | Dubbelregistrering Autogiro och bankimport | ChatGPT | Kräver verifiering | Medel | A4 |
 | 6 | För generösa läsbehörigheter | Båda | Delvis åtgärdat (PR #38) | Medel | A5 |
@@ -31,7 +31,7 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 | 14 | "I dag" räknades i UTC | Claude | Redan åtgärdat (PR #38) | – | – |
 | 15 | Lösenordslänk visades för den som skickade den | Claude | Redan åtgärdat (PR #38) | – | – |
 | 16 | Ingen CI, rött test på main | Claude | Redan åtgärdat (PR #38) | – | – |
-| 17 | Avrundning av negativa belopp (kredit) | Claude | Kräver verifiering | Låg | A1 |
+| 17 | Avrundning av negativa belopp (kredit) | Claude | **Åtgärdat (A1)** | Låg | A1 |
 | 18 | Lösenordslänk visas för koncernadmin när e-post misslyckas | ChatGPT r2 | Delvis bekräftat (medvetet val) | Låg | A2 |
 | 19 | Dubblerade rader vid nyckelåterlämning | ChatGPT r2 | **Bekräftat, återskapat** | Medel | A9 |
 | 20 | Nyckel kontrolleras inte mot objekt och avtal | ChatGPT r2 | Delvis bekräftat | Låg | A9 |
@@ -69,7 +69,7 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 - **Åtgärd:** Avvisa dubbletter av `lineId`. Lås ursprungsfakturan (`select … for update`) innan kvarvarande belopp läses. Lägg till en databastrigger som stoppar krediteringar över radens belopp.
 - **Regressionstester:** Dubblerad rad ger 400. Två och fyra samtidiga krediteringar ger högst radens belopp. Delkreditering följd av full kreditering ger saldo exakt 0.
 - **Kvarstående risk:** Ingen känd efter åtgärd.
-- **Status:** Bekräftat.
+- **Status:** Åtgärdat i A1. Dubbletter av `lineId` ger 400, krediteringen låser kundens reskontra (`lockInvoiceLedger`) innan kvarvarande belopp läses, och databastriggern `invoice_line_credit_limit` (migrering 0027) stoppar kreditering över radens belopp. Tester i `billing.test.ts`: dubblerad rad, fyra samtidiga krediteringar och databasregeln.
 
 ## 3. Samtidiga betalningar överbetalar en faktura
 
@@ -80,8 +80,8 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 - **Befintliga skydd:** Spärren i följd (409), och en betalning kan inte fördelas på mer än sitt belopp.
 - **Åtgärd:** Lås fakturorna (`for update`, i fast ordning efter id för att undvika dödlägen) innan saldot läses i `allocatePayment`. Lägg till en constraint trigger som stoppar fördelning över fakturans saldo. Samla all fördelning i `allocatePayment` och låt `pay()`, bankimport och Autogiro gå via den.
 - **Regressionstester:** 2, 4 och 10 samtidiga betalningar ger saldo ≥ 0 och resten som ej fördelat. Samma sak med bankfil och manuell registrering samtidigt.
-- **Kvarstående risk:** Låg efter åtgärd.
-- **Status:** Bekräftat.
+- **Kvarstående risk:** Låg. Bokas två bankfiler med samma kunder i olika ordning exakt samtidigt kan PostgreSQL avbryta den ena (dödläge), som då får köras igen. Inga pengar bokas fel.
+- **Status:** Åtgärdat i A1. All fördelning går via `allocatePayment`, som låser kundens reskontra (`lockCustomerLedger`) och läser saldot efter låset. `pay()` i `invoices.controller.ts` går nu också via den. Databastriggern `payment_allocation_invoice_limit` (migrering 0027) låser fakturaraden och stoppar fördelning över saldot. Avskrivning i inkasso tar samma lås. Tester: fyra samtidiga betalningar på hela saldot (en lyckas, tre får 409), tre samtidiga halva betalningar (överskottet blir ej fördelat) och databasregeln.
 
 ## 4. Dublettskydd och matchning vid bankimport
 
@@ -194,7 +194,7 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 - **Berörd kod:** `billing/billing-rules.ts` (`vatFor`), `invoices.controller.ts:384`, `collection/collection.ts:274–285`.
 - **Bedömning:** `Math.round(-62.5)` ger −62 men `Math.round(62.5)` ger 63. Hel kreditering speglar originalets moms och påverkas inte. Delkreditering och inkassots fördelning över rader kan skilja 1 öre mot en symmetrisk avrundning.
 - **Åtgärd:** Symmetrisk avrundning (tecken × avrundat absolutbelopp) i `vatFor`, med test.
-- **Status:** Kräver verifiering.
+- **Status:** Åtgärdat i A1 (`vatFor` avrundar nu −62,5 till −63). Inkassots fördelning över rader (`collection.ts`) räknar fortfarande med `Math.round`, men den sista raden tar resten och totalen sätts exakt, så summan stämmer.
 
 ---
 
