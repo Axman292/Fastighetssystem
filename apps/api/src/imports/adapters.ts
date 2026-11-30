@@ -281,9 +281,27 @@ export const dinHyresvardAdapter: SourceAdapter = {
     set('object.addressLine', findHeader(h, 'Adress'));
     set('object.type', findHeader(h, 'Objekttyp'));
     set('object.monthlyRent', rentCol);
+    set('meta.company', findHeader(h, 'Företag'));
 
-    if (has('Objektnummer', 'Fastighet') && findHeader(h, 'Hyresgäst 1')) {
-      set('meta.company', findHeader(h, 'Företag'));
+    // Hyresgäster och kontrakt finns som valbara kolumner i alla tre rapporterna
+    const tenantColumns = () => {
+      set('customer.name', findHeader(h, 'Hyresgäst 1'));
+      set('customer.nationalId', findHeader(h, 'Hyresgäst 1, person/orgnr'));
+      set('customer.email', findHeader(h, 'Hyresgäst 1, e-post'));
+      set('customer.phone', findHeader(h, 'Hyresgäst 1, telefon'));
+      set('cotenant.name', findHeader(h, 'Hyresgäst 2'));
+      set('cotenant.nationalId', findHeader(h, 'Hyresgäst 2, person/orgnr'));
+      set('cotenant.email', findHeader(h, 'Hyresgäst 2, e-post'));
+      set('cotenant.phone', findHeader(h, 'Hyresgäst 2, telefon'));
+      set('contract.externalId', findHeader(h, 'Kontraktsnummer', 'Kontrakt, nummer', 'Kontraktnummer'));
+      set('contract.startDate', findHeader(h, 'Kontrakt, startdatum'));
+      set('contract.endDate', findHeader(h, 'Kontrakt, slutdatum'));
+      set('contract.monthlyRent', findHeader(h, /^Hyra kontrakt [a-zåäö]+ \d{4}$/i, /^Hyra kontrakt/i));
+    };
+    const withTenants = !!findHeader(h, 'Hyresgäst 1');
+
+    if (has('Objektnummer', 'Fastighet') && withTenants && !findHeader(h, 'Bilplatsnummer') && !findHeader(h, 'Årshyra inkl. moms')) {
+      tenantColumns();
       set('object.propertyRef', findHeader(h, 'Fastighet'));
       set('object.floor', findHeader(h, 'Våningsplan'));
       set('object.apartmentNr', findHeader(h, 'Lägenhetsnummer'));
@@ -293,30 +311,55 @@ export const dinHyresvardAdapter: SourceAdapter = {
       set('property.externalId', findHeader(h, 'Fastighet'));
       set('property.designation', findHeader(h, 'Fastighet'));
       set('property.name', findHeader(h, 'Fastighet'));
-      set('customer.name', findHeader(h, 'Hyresgäst 1'));
-      set('customer.nationalId', findHeader(h, 'Hyresgäst 1, person/orgnr'));
-      set('customer.email', findHeader(h, 'Hyresgäst 1, e-post'));
-      set('customer.phone', findHeader(h, 'Hyresgäst 1, telefon'));
-      set('cotenant.name', findHeader(h, 'Hyresgäst 2'));
-      set('cotenant.nationalId', findHeader(h, 'Hyresgäst 2, person/orgnr'));
-      set('cotenant.email', findHeader(h, 'Hyresgäst 2, e-post'));
-      set('cotenant.phone', findHeader(h, 'Hyresgäst 2, telefon'));
-      set('contract.startDate', findHeader(h, 'Kontrakt, startdatum'));
-      set('contract.endDate', findHeader(h, 'Kontrakt, slutdatum'));
-      set('contract.monthlyRent', findHeader(h, /^Hyra kontrakt [a-zåäö]+ \d{4}$/i, /^Hyra kontrakt/i));
       return { profile: 'dhv_residential', label: 'Bostäder med hyresgäster och kontrakt (DinHyresvärd)', score: 1, mapping: base };
     }
     if (has('Objektnummer', 'Bilplatsnummer')) {
       set('object.apartmentNr', findHeader(h, 'Bilplatsnummer'));
       set('object.description', findHeader(h, 'Objekttyp'));
       set('object.propertyRef', findHeader(h, 'Fastighet'));
-      return { profile: 'dhv_parking', label: 'Bilplatser (DinHyresvärd)', score: 1, mapping: base };
+      if (withTenants) tenantColumns();
+      return {
+        profile: 'dhv_parking',
+        label: withTenants ? 'Bilplatser med hyresgäster och kontrakt (DinHyresvärd)' : 'Bilplatser (DinHyresvärd)',
+        score: 1,
+        mapping: base,
+      };
     }
     if (has('Objektnummer', 'Objekttyp') && (findHeader(h, 'Årshyra') || /lokal/i.test(table.name + fileName))) {
       set('object.areaM2', findHeader(h, 'Storlek'));
       set('object.floor', findHeader(h, 'Våningsplan'));
       set('object.propertyRef', findHeader(h, 'Fastighet'));
-      return { profile: 'dhv_commercial', label: 'Lokaler (DinHyresvärd)', score: 1, mapping: base };
+      if (withTenants) tenantColumns();
+      return {
+        profile: 'dhv_commercial',
+        label: withTenants ? 'Lokaler med hyresgäster och kontrakt (DinHyresvärd)' : 'Lokaler (DinHyresvärd)',
+        score: 1,
+        mapping: base,
+      };
+    }
+    // Rapporten "Fakturor med fakturarader": en rad per fakturarad. Bara obetalda läses in.
+    if (has('Fakturanummer', 'Kvar att betala') && findHeader(h, 'Fakturatyp')) {
+      const m: Record<string, string> = {};
+      const put = (k: string, col?: string) => col && (m[k] = col);
+      put('meta.company', findHeader(h, 'Företag'));
+      put('invoice.externalId', findHeader(h, 'Fakturanummer'));
+      put('invoice.invoiceNr', findHeader(h, 'Fakturanummer'));
+      put('invoice.kind', findHeader(h, 'Fakturatyp'));
+      put('invoice.invoiceDate', findHeader(h, 'Fakturadatum'));
+      put('invoice.dueDate', findHeader(h, 'Förfallodatum'));
+      put('invoice.periodFrom', findHeader(h, 'Fakturaperiod fr.o.m.'));
+      put('invoice.periodTo', findHeader(h, 'Fakturaperiod t.o.m.'));
+      put('invoice.ocr', findHeader(h, 'OCR'));
+      put('invoice.total', findHeader(h, 'Fakturabelopp'));
+      put('invoice.vat', findHeader(h, 'Moms'));
+      put('invoice.remaining', findHeader(h, 'Kvar att betala'));
+      put('invoice.objectRef', findHeader(h, 'Objektnummer'));
+      put('customer.name', findHeader(h, 'Fakturamottagare'));
+      put('customer.nationalId', findHeader(h, 'Fakturamottagare, person/orgnr'));
+      put('customer.phone', findHeader(h, 'Fakturamottagare, telefon'));
+      put('customer.email', findHeader(h, 'Gäldenär, e-post'));
+      put('customer.addressLine', findHeader(h, 'Fakturaadress'));
+      return { profile: 'dhv_invoices', label: 'Obetalda avier och fakturor, ingående kundfordran (DinHyresvärd)', score: 1, mapping: m };
     }
     // Kundreskontra, verifikationer och annat: generell igenkänning
     return genericAdapter.detect(table, fileName);
@@ -324,6 +367,7 @@ export const dinHyresvardAdapter: SourceAdapter = {
 
   derive(profile, f, raw, headers) {
     if (!profile.startsWith('dhv_')) return;
+    if (profile === 'dhv_invoices') return deriveInvoice(f, raw, headers);
     // Adressen innehåller postnummer och ort: "Testgatan 1 A LGH 11, 223 52 Lund"
     if (typeof f['object.addressLine'] === 'string') {
       const a = splitAddress(f['object.addressLine']);
@@ -341,6 +385,21 @@ export const dinHyresvardAdapter: SourceAdapter = {
     const rentCol = headers.find((h) => /^Månadshyra [a-zåäö]+ \d{4}$/i.test(h));
     if (rentCol && f['object.rentFrom'] == null) f['object.rentFrom'] = monthFromHeader(rentCol);
 
+    // Hyresgäst utan namn = vakant objekt, inget avtal
+    if ('customer.name' in f) {
+      if (!text(f['customer.name'])) {
+        for (const k of Object.keys(f)) if (k.startsWith('customer.') || k.startsWith('contract.') || k.startsWith('cotenant.')) f[k] = null;
+      } else if (!text(f['cotenant.name'])) {
+        for (const k of Object.keys(f)) if (k.startsWith('cotenant.')) f[k] = null;
+      }
+      // Ett kontrakt i DinHyresvärd omfattar alla objekt med samma hyresgäst och startdatum i fastigheten
+      if (text(f['customer.name']) && f['contract.startDate'] && !text(f['contract.externalId'])) {
+        f['contract.groupKey'] = [f['customer.nationalId'] ?? f['customer.name'], f['contract.startDate'], f['object.propertyRef'] ?? f['meta.city']]
+          .map((x) => norm(String(x ?? '')))
+          .join('|');
+      }
+    }
+
     const typeText = text(f['object.type']);
     if (profile === 'dhv_residential') {
       // "2 rum och kök", "1 rok", "Lägenhet" … är alltid bostad
@@ -350,18 +409,6 @@ export const dinHyresvardAdapter: SourceAdapter = {
       if (f['object.rooms'] == null && typeText) {
         const m = typeText.match(/^(\d+(?:[.,]5)?)\s*(rum|rok)/i);
         if (m) f['object.rooms'] = Number(m[1].replace(',', '.'));
-      }
-      // Hyresgäst utan namn = vakant objekt, inget avtal
-      if (!text(f['customer.name'])) {
-        for (const k of Object.keys(f)) if (k.startsWith('customer.') || k.startsWith('contract.') || k.startsWith('cotenant.')) f[k] = null;
-      } else if (!text(f['cotenant.name'])) {
-        for (const k of Object.keys(f)) if (k.startsWith('cotenant.')) f[k] = null;
-      }
-      // Ett kontrakt i DinHyresvärd omfattar alla objekt med samma hyresgäst och startdatum i fastigheten
-      if (text(f['customer.name']) && f['contract.startDate']) {
-        f['contract.groupKey'] = [f['customer.nationalId'] ?? f['customer.name'], f['contract.startDate'], f['object.propertyRef']]
-          .map((x) => norm(String(x ?? '')))
-          .join('|');
       }
       // Våning 0 i exporten betyder oftast att uppgiften saknas
       if (f['object.floor'] === 0) f['object.floor'] = null;
@@ -384,6 +431,69 @@ export const dinHyresvardAdapter: SourceAdapter = {
     }
   },
 };
+
+/**
+ * En rad i "Fakturor med fakturarader". Fakturans huvuduppgifter står på varje
+ * rad och raderna slås ihop per fakturanummer. Betalda avier hoppas över:
+ * de finns redan i Hogias bokföring och behövs inte för att starta.
+ */
+function deriveInvoice(f: Fields, raw: Record<string, Cell>, headers: string[]) {
+  const col = (...names: (string | RegExp)[]) => {
+    const h = findHeader(headers, ...names);
+    return h ? (raw[h] ?? null) : null;
+  };
+  const remaining = num(f['invoice.remaining']);
+  if (remaining === 0) {
+    const nr = f['invoice.invoiceNr'];
+    for (const k of Object.keys(f)) f[k] = null;
+    f['meta.paidInvoice'] = nr;
+    return;
+  }
+  // Kunden: person- eller organisationsnummer om det finns, annars namnet
+  const name = text(f['customer.name']);
+  f['invoice.customerRef'] = text(f['customer.nationalId']) ?? name;
+  // Fakturaadressen börjar med mottagarens namn: "Anna Andersson, Testgatan 1, 223 52 Lund"
+  const addr = text(f['customer.addressLine']);
+  if (addr) {
+    const a = splitAddress(addr);
+    let street = a.street;
+    if (street && name && norm(street).startsWith(norm(name)) && street.includes(',')) street = street.slice(street.indexOf(',') + 1).trim();
+    f['customer.addressLine'] = street;
+    f['customer.postalCode'] = a.postalCode;
+    f['customer.city'] = a.city;
+  }
+  // Fakturaraden. Rubrikerna för radens belopp finns två gånger i rapporten, raden har den andra.
+  const net = num(col('Belopp exkl. moms (2)'));
+  const vat = num(col('Moms (2)'));
+  const gross = num(col('Inkl. moms'));
+  const description = text(col('Beskrivning'));
+  if (net !== null || gross !== null || description) {
+    // Belopp i öre, som övriga belopp i importen
+    const ore = (kr: number) => Math.round(kr * 100);
+    (f as Record<string, unknown>)['invoice._line'] = {
+      article: text(col('Artikelnummer')),
+      description,
+      net: ore(net ?? (gross !== null ? gross - (vat ?? 0) : 0)),
+      vat: ore(vat ?? 0),
+    };
+  }
+  const notes: string[] = [];
+  const contractNr = text(col('Kontraktsnummer'));
+  if (contractNr) notes.push(`Kontrakt ${contractNr} i Hogia`);
+  // Kontraktsnumret börjar med objektets nummer ("10022-03"). Används om objektnumret i rapporten är ett platsnamn.
+  (f as Record<string, unknown>)['invoice._contractNr'] = contractNr;
+  const reminder = col('Senaste påminnelse');
+  if (reminder) notes.push(`Påminnelse skickad i Hogia ${dateText(reminder)}`);
+  const collection = col('Skickad till inkasso');
+  if (collection) notes.push(`Skickad till inkasso i Hogia ${dateText(collection)}`);
+  const deferral = col('Anståndsdatum');
+  if (deferral) notes.push(`Anstånd i Hogia till ${dateText(deferral)}`);
+  (f as Record<string, unknown>)['invoice._notes'] = notes;
+}
+
+function dateText(v: Cell): string {
+  return String(v).trim().slice(0, 10);
+}
 
 function num(v: Cell | undefined): number | null {
   if (v === null || v === undefined || v === '') return null;

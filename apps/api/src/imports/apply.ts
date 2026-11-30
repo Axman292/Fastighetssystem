@@ -388,6 +388,22 @@ export async function applyBatch(
       }
       case 'invoice': {
         const customerId = need('customer', d._customerKey, d._customerId);
+        // Tillgodohavande från en kreditfaktura som inte är avräknad: en betalning som kan fördelas senare
+        if (d.kindValue === 'credit_balance') {
+          return t.insert('payment', {
+            company_id: c,
+            customer_id: customerId,
+            amount_ore: -d.remaining,
+            payment_date: d.invoiceDate,
+            method: 'other',
+            reference: d.invoiceNr,
+            legacy: true,
+            note: `Tillgodo enligt kreditfaktura ${d.invoiceNr} i ${batch.sourceLabel} (import ${batch.batchNr})`,
+          });
+        }
+        const contractId = d._contractKey ? (ids.get(`contract:${d._contractKey}`) ?? null) : (d._contractId ?? null);
+        const objectId = d._objectKey ? (ids.get(`object:${d._objectKey}`) ?? null) : (d._objectId ?? null);
+        const propertyId = objectId ? ((await client.query('select property_id from rental_object where id = $1', [objectId])).rows[0]?.property_id ?? null) : null;
         const cust = (await client.query('select name, delivery_method, address_line, postal_code, city, email from customer where id = $1', [customerId])).rows[0];
         const invId = await t.insert('invoice', {
           company_id: c,
@@ -395,7 +411,7 @@ export async function applyBatch(
           status: 'draft',
           ocr: d.ocr ?? null,
           customer_id: customerId,
-          contract_id: d._contractId ?? null,
+          contract_id: contractId,
           invoice_date: d.invoiceDate,
           due_date: d.dueDate,
           period_from: d.periodFrom ?? null,
@@ -405,24 +421,48 @@ export async function applyBatch(
           message: note,
           net_ore: d.net,
           vat_ore: d.vat,
+          rounding_ore: d.rounding ?? 0,
           total_ore: d.total,
+          legacy: true,
         });
-        await t.insert('invoice_line', {
-          company_id: c,
-          invoice_id: invId,
-          position: 1,
-          line_kind: 'manual',
-          contract_id: d._contractId ?? null,
-          object_id: d._objectId ?? null,
-          article: d.kindValue === 'rent_notice' ? 'rent' : 'other',
-          description: d.kindValue === 'rent_notice' ? `Hyra enligt avi ${d.invoiceNr} (${batch.sourceLabel})` : `Faktura ${d.invoiceNr} (${batch.sourceLabel})`,
-          period_from: d.periodFrom ?? null,
-          period_to: d.periodTo ?? null,
-          unit_price_ore: d.net,
-          net_ore: d.net,
-          vat_rate_bp: d.vatRateBp ?? 0,
-          vat_ore: d.vat,
-        });
+        const article = d.kindValue === 'rent_notice' ? 'rent' : 'other';
+        const lines: { description: string; net: number; vat: number; vatRateBp: number; article: string }[] = d._lines?.length
+          ? d._lines.map((l: any) => ({
+              description: l.description ?? `Faktura ${d.invoiceNr}`,
+              article: l.code ?? article,
+              net: l.net,
+              vat: l.vat,
+              vatRateBp: l.vatRateBp ?? 0,
+            }))
+          : [
+              {
+                description: d.kindValue === 'rent_notice' ? `Hyra enligt avi ${d.invoiceNr} (${batch.sourceLabel})` : `Faktura ${d.invoiceNr} (${batch.sourceLabel})`,
+                net: d.net,
+                vat: d.vat,
+                vatRateBp: d.vatRateBp ?? 0,
+                article,
+              },
+            ];
+        let position = 0;
+        for (const l of lines) {
+          await t.insert('invoice_line', {
+            company_id: c,
+            invoice_id: invId,
+            position: ++position,
+            line_kind: 'manual',
+            contract_id: contractId,
+            object_id: objectId,
+            property_id: propertyId,
+            article: l.article,
+            description: l.description,
+            period_from: d.periodFrom ?? null,
+            period_to: d.periodTo ?? null,
+            unit_price_ore: l.net,
+            net_ore: l.net,
+            vat_rate_bp: l.vatRateBp,
+            vat_ore: l.vat,
+          });
+        }
         // Utfärdad med originalets nummer. Övergången från utkast loggas inte som ändring, den ångras genom att fakturan tas bort.
         await client.query(`update invoice set status = 'issued', invoice_nr = $2, issued_at = $3::date, issued_by = app.current_user_id() where id = $1`, [
           invId,
@@ -443,6 +483,7 @@ export async function applyBatch(
             payment_date: d.dueDate,
             method: 'other',
             reference: d.invoiceNr,
+            legacy: true,
             note: `Betalt enligt ${batch.sourceLabel} (import ${batch.batchNr}). Betaldatum okänt.`,
           });
           await t.insert('payment_allocation', { company_id: c, payment_id: payId, invoice_id: invId, amount_ore: d._paidFromRemaining });

@@ -140,10 +140,14 @@ async function parseXlsxRaw(buf: Buffer): Promise<ParsedTable[]> {
     return f ? xml.parse(await f.async('string')) : null;
   };
   const arr = <T>(v: T | T[] | undefined): T[] => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
+  // Hogias exporter skriver å, ä och ö som teckenreferenser (&#xF6;), som parsern lämnar orörda
+  const chars = (s: string) =>
+    s.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)));
   const textOf = (n: any): string => {
     if (n === undefined || n === null) return '';
-    if (typeof n === 'string' || typeof n === 'number') return String(n);
-    if (n['#text'] !== undefined) return String(n['#text']);
+    if (typeof n === 'string') return chars(n);
+    if (typeof n === 'number') return String(n);
+    if (n['#text'] !== undefined) return chars(String(n['#text']));
     if (n.t !== undefined) return arr(n.t).map(textOf).join('');
     if (n.r !== undefined) return arr(n.r).map((r: any) => textOf(r.t)).join('');
     return '';
