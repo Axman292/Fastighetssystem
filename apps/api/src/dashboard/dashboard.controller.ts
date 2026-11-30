@@ -84,9 +84,9 @@ export class DashboardController {
          )
          select to_char(m.month, 'YYYY-MM') as month,
                 coalesce((select sum(i.total_ore) from invoice i
-                          where i.status = 'issued' and date_trunc('month', i.invoice_date) = m.month), 0)::float as "invoicedOre",
+                          where i.status = 'issued' and not i.legacy and date_trunc('month', i.invoice_date) = m.month), 0)::float as "invoicedOre",
                 coalesce((select sum(p.amount_ore) from payment p
-                          where date_trunc('month', p.payment_date) = m.month), 0)::float as "paidOre"
+                          where not p.legacy and date_trunc('month', p.payment_date) = m.month), 0)::float as "paidOre"
          from m order by m.month`,
       );
 

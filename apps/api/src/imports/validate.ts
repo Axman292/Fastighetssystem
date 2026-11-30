@@ -118,6 +118,7 @@ export function buildRecords(batch: BatchInfo, tables: TableRow[], files: { id: 
   const recs = new Map<string, Rec>();
   const sourceTotals: Record<string, Record<string, number>> = {};
   const adapter = adapterFor(batch.sourceSystem);
+  const paidSkipped: Record<string, Set<string>> = {};
 
   const add = (r: Rec): Rec => {
     const id = `${r.entity}:${r.key}`;
@@ -141,6 +142,12 @@ export function buildRecords(batch: BatchInfo, tables: TableRow[], files: { id: 
       const f: Record<string, Cell> = {};
       for (const [k, col] of Object.entries(t.mapping)) if (col) f[k] = raw[col] ?? null;
       adapter.derive?.(t.profile, f, raw, t.headers);
+      // Betalda avier i en reskontrafil behövs inte och läses inte in
+      if (f['meta.paidInvoice'] != null) {
+        (paidSkipped[t.id] ??= new Set()).add(String(f['meta.paidInvoice']));
+        totals.paidInvoicesSkipped = paidSkipped[t.id].size;
+        return;
+      }
 
       // Gruppera fälten per typ av post och omvandla värdena
       const groups: Partial<Record<EntityKey, { data: Record<string, any>; issues: Issue[] }>> = {};
@@ -297,10 +304,18 @@ export function buildRecords(batch: BatchInfo, tables: TableRow[], files: { id: 
       }
       if (groups.invoice) {
         const d = groups.invoice.data;
-        mk('invoice', txt(d.externalId) ?? txt(d.invoiceNr) ?? '', `Faktura ${txt(d.invoiceNr) ?? '?'}`, groups.invoice);
-        tot.invoices = (tot.invoices ?? 0) + 1;
-        if (typeof d.remaining === 'number') tot.receivablesOre = (tot.receivablesOre ?? 0) + d.remaining;
-        if (typeof d.remaining === 'number' && d.remaining > 0) tot.unpaidInvoices = (tot.unpaidInvoices ?? 0) + 1;
+        // Fakturarader: samma faktura står på flera rader i filen
+        d._lines = d._line ? [{ ...d._line, sourceRow: rowNr }] : undefined;
+        delete d._line;
+        if (custRec) d._rowCustomerKey = custRec.key;
+        const key = txt(d.externalId) ?? txt(d.invoiceNr) ?? '';
+        const first = !recs.has(`invoice:${otherCompany ? `annat-bolag:${norm(otherCompany)}:${key}` : key}`);
+        mk('invoice', key, `Faktura ${txt(d.invoiceNr) ?? '?'}`, groups.invoice);
+        if (first) {
+          tot.invoices = (tot.invoices ?? 0) + 1;
+          if (typeof d.remaining === 'number') tot.receivablesOre = (tot.receivablesOre ?? 0) + d.remaining;
+          if (typeof d.remaining === 'number' && d.remaining > 0) tot.unpaidInvoices = (tot.unpaidInvoices ?? 0) + 1;
+        }
       }
       if (groups.payment) {
         const d = groups.payment.data;
@@ -334,6 +349,16 @@ function merge(a: Rec, b: Rec) {
   a.issues.push(...b.issues.filter((i) => !a.issues.some((x) => x.message === i.message)));
   if (a.entity === 'voucher') {
     a.data.lines.push(...b.data.lines);
+    return;
+  }
+  if (a.entity === 'invoice') {
+    if (a.data._lines && b.data._lines) a.data._lines.push(...b.data._lines);
+    for (const k of ['total', 'remaining', 'customerRef', 'invoiceDate']) {
+      if (b.data[k] != null && a.data[k] != null && String(a.data[k]) !== String(b.data[k])) {
+        err(a, `Faktura ${a.data.invoiceNr} har olika uppgifter på olika rader i filen (rad ${a.sourceRow} och ${b.sourceRow})`);
+        break;
+      }
+    }
     return;
   }
   if (a.entity === 'contract') {
@@ -410,7 +435,7 @@ async function loadExisting(client: PoolClient, sourceSystem: string): Promise<E
       ? await q('select code, name, active, vat_rate_bp from article order by position')
       : [],
     invoices: (await q(`select to_regclass('invoice') is not null as ok`))[0].ok
-      ? await q(`select i.id, i.invoice_nr::text, i.customer_id, i.total_ore::float, i.ocr, b.balance_ore::float
+      ? await q(`select i.id, i.invoice_nr::text, i.customer_id, i.total_ore::float, i.ocr, b.balance_ore::float, i.legacy
                  from invoice i left join invoice_balance b on b.invoice_id = i.id`)
       : [],
     vouchers: new Map(
@@ -934,6 +959,7 @@ export async function validateBatch(client: PoolClient, batch: BatchInfo, decisi
   for (const r of by('payment')) if (txt(r.data.invoiceRef) && typeof r.data.amount === 'number') {
     paymentsFor.set(String(r.data.invoiceRef), (paymentsFor.get(String(r.data.invoiceRef)) ?? 0) + r.data.amount);
   }
+  const contractRecsForInvoices = by('contract');
   for (const r of by('invoice')) {
     const d = r.data;
     if (!ENTITY.invoice.available) {
@@ -941,9 +967,12 @@ export async function validateBatch(client: PoolClient, batch: BatchInfo, decisi
       info(r, ENTITY.invoice.unavailableReason!);
       continue;
     }
+    if (r.status === 'skipped') continue;
     d.invoiceNr = txt(d.invoiceNr);
     if (d.invoiceNr && !/^\d{1,15}$/.test(d.invoiceNr)) err(r, `Fakturanummer "${d.invoiceNr}" måste vara ett heltal`);
-    const c = txt(d.customerRef) ? resolveCustomer(String(d.customerRef)) : { key: null, id: null };
+    // Kunden: samma rad i filen, annars kundreferensen
+    const rowCust = d._rowCustomerKey ? byKey.get(`customer:${d._rowCustomerKey}`) : undefined;
+    const c = rowCust ? { key: rowCust.key, id: null } : txt(d.customerRef) ? resolveCustomer(String(d.customerRef)) : { key: null, id: null };
     d._customerKey = c.key;
     d._customerId = c.id;
     if (txt(d.customerRef) && !c.key && !c.id) err(r, `Kunden "${d.customerRef}" finns varken i filerna eller i bolaget`);
@@ -954,34 +983,120 @@ export async function validateBatch(client: PoolClient, batch: BatchInfo, decisi
       info(r, 'Förfallodatum saknas, satt till 30 dagar efter fakturadatum');
     }
     if (d.dueDate && d.invoiceDate && d.dueDate < d.invoiceDate) err(r, 'Förfallodatum är före fakturadatum');
+    const k = norm(txt(d.kind) ?? '');
+    const isCredit = k.startsWith('kredit') || k === 'credit';
+    d.kindValue = k.startsWith('avi') || k.startsWith('hyresavi') || (!k && d.periodFrom) ? 'rent_notice' : 'invoice';
     if (typeof d.total === 'number') {
       d.vat = typeof d.vat === 'number' ? d.vat : 0;
-      d.net = d.total - d.vat;
-      const pct = d.net !== 0 ? (d.vat / d.net) * 100 : 0;
-      d.vatRateBp = [0, 6, 12, 25].reduce((best, x) => (Math.abs(x - pct) < Math.abs(best - pct) ? x : best), 0) * 100;
-      if (d.vat !== 0 && Math.abs(Math.round((d.net * d.vatRateBp) / 10000) - d.vat) > 100) warn(r, 'Momsen stämmer inte med någon momssats. Beloppen importeras som de är.');
-      if (d.total < 0) warn(r, 'Negativt belopp: importeras som faktura med minusbelopp');
-      if (typeof d.remaining === 'number' && d.remaining > d.total && d.total >= 0) err(r, 'Kvar att betala är större än fakturabeloppet');
+      // Fakturarader från filen, annars en rad med hela beloppet
+      const lines = (d._lines ?? []) as { article: string | null; description: string | null; net: number; vat: number }[];
+      if (lines.length) {
+        const net = lines.reduce((s, l) => s + Math.round(l.net), 0);
+        const vat = lines.reduce((s, l) => s + Math.round(l.vat), 0);
+        d.net = net;
+        d.rounding = d.total - net - vat;
+        if (Math.abs(vat - d.vat) >= 100) warn(r, `Momsen på raderna (${(vat / 100).toLocaleString('sv-SE')} kr) skiljer sig från fakturans moms`);
+        d.vat = vat;
+        if (Math.abs(d.rounding) >= 100) {
+          err(r, `Raderna summerar till ${((net + vat) / 100).toLocaleString('sv-SE')} kr men fakturan är på ${(d.total / 100).toLocaleString('sv-SE')} kr`);
+        }
+        d._lines = lines.map((l) => {
+          const pct = l.net !== 0 ? (l.vat / l.net) * 100 : 0;
+          const bp = [0, 6, 12, 25].reduce((best, x) => (Math.abs(x - pct) < Math.abs(best - pct) ? x : best), 0) * 100;
+          const desc = l.description ?? '';
+          let code = addonArticle(desc, ex.articles);
+          if (code === 'other' && (/hyra/i.test(desc) || d.kindValue === 'rent_notice')) code = 'rent';
+          return { ...l, net: Math.round(l.net), vat: Math.round(l.vat), vatRateBp: bp, code };
+        });
+      } else {
+        d.net = d.total - d.vat;
+        d.rounding = 0;
+        const pct = d.net !== 0 ? (d.vat / d.net) * 100 : 0;
+        d.vatRateBp = [0, 6, 12, 25].reduce((best, x) => (Math.abs(x - pct) < Math.abs(best - pct) ? x : best), 0) * 100;
+        if (d.vat !== 0 && Math.abs(Math.round((d.net * d.vatRateBp) / 10000) - d.vat) > 100) warn(r, 'Momsen stämmer inte med någon momssats. Beloppen importeras som de är.');
+      }
+      if (isCredit || (d.total < 0 && typeof d.remaining === 'number' && d.remaining < 0)) {
+        // En kreditfaktura som inte är avräknad är ett tillgodohavande för kunden
+        if (typeof d.remaining === 'number' && d.remaining < 0) {
+          d.kindValue = 'credit_balance';
+          info(r, `Kreditfaktura med ${(-d.remaining / 100).toLocaleString('sv-SE')} kr kvar. Läggs in som tillgodohavande hos kunden.`);
+        } else {
+          r.status = 'skipped';
+          info(r, 'Kreditfakturan är redan avräknad och behövs inte');
+          continue;
+        }
+      } else {
+        if (d.total < 0) warn(r, 'Negativt belopp: importeras som faktura med minusbelopp');
+        if (typeof d.remaining === 'number' && d.remaining > d.total && d.total >= 0) err(r, 'Kvar att betala är större än fakturabeloppet');
+        if (typeof d.remaining === 'number' && d.remaining < 0 && d.total >= 0) err(r, 'Kvar att betala är negativt. Fakturan är överbetald i originalsystemet, lägg in överbetalningen för hand.');
+      }
       const paid = paymentsFor.get(d.invoiceNr ?? '');
-      d._paidFromRemaining = paid === undefined && typeof d.remaining === 'number' ? d.total - d.remaining : 0;
+      d._paidFromRemaining = paid === undefined && typeof d.remaining === 'number' && d.kindValue !== 'credit_balance' ? d.total - d.remaining : 0;
       if (paid !== undefined && typeof d.remaining === 'number' && Math.abs(d.total - paid - d.remaining) >= 100) {
         warn(r, `Kvar att betala i originalet är ${(d.remaining / 100).toLocaleString('sv-SE')} kr men betalningarna i filerna ger ${((d.total - paid) / 100).toLocaleString('sv-SE')} kr`);
       }
+      if (d._paidFromRemaining > 0 && typeof d.remaining === 'number') {
+        info(r, `Delvis betald: ${(d._paidFromRemaining / 100).toLocaleString('sv-SE')} kr betalt, ${(d.remaining / 100).toLocaleString('sv-SE')} kr kvar`);
+      }
     }
-    const k = norm(txt(d.kind) ?? '');
-    d.kindValue = k.startsWith('avi') || k.startsWith('hyresavi') || (!k && d.periodFrom) ? 'rent_notice' : 'invoice';
-    // Objektets avtal vid fakturadatum
+    for (const n of (d._notes ?? []) as string[]) info(r, n);
+    // Objektet och dess avtal vid fakturadatum, i bolaget eller i samma import
     d._contractId = null;
+    d._contractKey = null;
+    d._objectId = null;
+    d._objectKey = null;
     if (txt(d.objectRef)) {
-      const o = objByNr.get(String(d.objectRef));
-      const p = o && ex.periods.find((x) => x.object_id === o.id && x.valid_from <= d.invoiceDate && (x.valid_to ?? '9999-12-31') >= d.invoiceDate);
+      // Objektsnummer, annars platsnummer (bilplatser), annars början på Hogias kontraktsnummer
+      const candidates = [String(d.objectRef)];
+      const knr = txt(d._contractNr);
+      if (knr) candidates.push(...knr.split(/[/,]/).map((x) => x.replace(/-\d+$/, '').trim()).filter(Boolean).slice(0, 1));
+      const findRec = (n: string) => objRecs.find((o) => o.data.objectNr === n && o.status !== 'skipped');
+      const placeRec = (n: string) => {
+        const hits = objRecs.filter((o) => o.status !== 'skipped' && txt(o.data.apartmentNr) && norm(o.data.apartmentNr) === norm(n));
+        return hits.length === 1 ? hits[0] : undefined;
+      };
+      const placeDb = (n: string) => {
+        const hits = ex.objs.filter((o) => o.apartment_nr && norm(o.apartment_nr) === norm(n));
+        return hits.length === 1 ? hits[0] : undefined;
+      };
+      let nr = candidates[0];
+      let oRec: Rec | undefined;
+      let o: any;
+      for (const n of candidates) {
+        oRec = findRec(n) ?? (n === candidates[0] ? placeRec(n) : undefined);
+        o = objByNr.get(n) ?? (n === candidates[0] ? placeDb(n) : undefined);
+        if (oRec || o) {
+          nr = oRec?.data.objectNr ?? o?.object_nr ?? n;
+          break;
+        }
+      }
+      if (oRec && !oRec.targetId) d._objectKey = oRec.key;
+      else d._objectId = oRec?.targetId ?? o?.id ?? null;
+      const objId = d._objectId;
+      const p = objId && ex.periods.find((x) => x.object_id === objId && x.valid_from <= d.invoiceDate && (x.valid_to ?? '9999-12-31') >= d.invoiceDate);
       if (p) d._contractId = p.contract_id;
-      d._objectId = o?.id ?? null;
+      else {
+        const kRec = contractRecsForInvoices.find(
+          (k) =>
+            k.status !== 'skipped' &&
+            (k.data._objects ?? []).some((x: any) => (oRec && x.key === oRec.key) || (objId && x.id === objId) || x.nr === nr) &&
+            (k.data.startDate ?? '0000') <= d.invoiceDate &&
+            (k.data.endDate ?? '9999-12-31') >= (d.periodFrom ?? d.invoiceDate),
+        );
+        if (kRec?.targetId) d._contractId = kRec.targetId;
+        else if (kRec) d._contractKey = kRec.key;
+      }
+      if (!oRec && !o) warn(r, `Objekt ${d.objectRef} finns inte i bolaget. Avin läses in utan koppling till objekt.`);
     }
     const viaRef = ref('invoice', r.key);
+    if (d.kindValue === 'credit_balance') {
+      if (viaRef) matchResult(r, viaRef, true);
+      continue;
+    }
     const m = viaRef ? ex.invoices.find((i) => i.id === viaRef) : d.invoiceNr ? invByNr.get(d.invoiceNr) : null;
     if (m) {
-      if (viaRef || (Math.abs(m.total_ore - (d.total ?? 0)) < 1 && (!c.id || c.id === m.customer_id))) matchResult(r, m.id, !!viaRef);
+      if (!viaRef && !m.legacy) err(r, `Fakturanummer ${d.invoiceNr} används redan av en faktura som skapats i det här systemet`);
+      else if (viaRef || (Math.abs(m.total_ore - (d.total ?? 0)) < 1 && (!c.id || c.id === m.customer_id))) matchResult(r, m.id, !!viaRef);
       else err(r, `Fakturanummer ${d.invoiceNr} finns redan i systemet med andra uppgifter`);
       if (m && typeof d.remaining === 'number' && m.balance_ore !== null && Math.abs(m.balance_ore - d.remaining) >= 100) {
         warn(r, `Kvar att betala skiljer sig: ${(m.balance_ore / 100).toLocaleString('sv-SE')} kr i systemet, ${(d.remaining / 100).toLocaleString('sv-SE')} kr i filen`);
@@ -1081,6 +1196,8 @@ export async function validateBatch(client: PoolClient, batch: BatchInfo, decisi
       }
       if (r.entity === 'cotenant' && bad('customer', r.data._customerKey)) err(r, 'Hyresgästen kan inte importeras');
       if ((r.entity === 'invoice' || r.entity === 'payment') && bad('customer', r.data._customerKey)) err(r, 'Kunden kan inte importeras');
+      if (r.entity === 'invoice' && bad('contract', r.data._contractKey)) r.data._contractKey = null;
+      if (r.entity === 'invoice' && bad('object', r.data._objectKey)) r.data._objectKey = null;
       if (r.entity === 'payment' && bad('invoice', r.data._invoiceKey)) err(r, 'Fakturan kan inte importeras');
       if (r.entity === 'rent' && bad('object', r.data._objectKey)) err(r, 'Objektet kan inte importeras');
       if (r.issues.some((i) => i.level === 'error') && !dec.get(`${r.entity}:${r.key}`)?.skip) r.status = 'error';
