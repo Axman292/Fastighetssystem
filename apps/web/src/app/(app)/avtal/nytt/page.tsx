@@ -57,7 +57,7 @@ export default function NewContractPage() {
 }
 
 function NewContract() {
-  const { active, version } = useSession();
+  const { active, version, can } = useSession();
   const router = useRouter();
   const search = useSearchParams();
   const [customers, setCustomers] = useState<CustomerOption[]>([]);
@@ -74,12 +74,17 @@ function NewContract() {
   const [billingInterval, setBillingInterval] = useState('month');
   const [useIndex, setUseIndex] = useState(false);
   const [specialTerms, setSpecialTerms] = useState('');
+  const [kpi, setKpi] = useState<{ year: number; month: number; value: number }[] | null>(null);
+  const [kpiValue, setKpiValue] = useState('');
   const [error, setError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     api<CustomerOption[]>('/customers').then(setCustomers);
     api<ObjectRow[]>('/objects').then(setObjects);
+    api<{ year: number; month: number; value: number }[]>('/kpi')
+      .then(setKpi)
+      .catch(() => setKpi(null));
   }, [version]);
 
   const chosen = objects.filter((o) => selected.includes(o.id));
@@ -105,6 +110,12 @@ function NewContract() {
       .sort((a, b) => Number(b.status === 'vacant') - Number(a.status === 'vacant'));
   }, [objects, q]);
 
+  // Indexklausulen utgår från KPI för oktober året före avtalsstart. Saknas värdet måste det fyllas i här.
+  const kpiYear = Number(startDate.slice(0, 4)) - 1;
+  const kpiMissing = useIndex && kpi !== null && !kpi.some((k) => k.year === kpiYear && k.month === 10);
+  const kpiInput = Number(kpiValue.replace(/\s/g, '').replace(',', '.'));
+  const kpiOk = !kpiMissing || (kpiValue.trim() !== '' && Number.isFinite(kpiInput) && kpiInput > 0);
+
   const monthly = chosen.reduce((s, o) => s + (o.monthlyRentOre ?? 0), 0);
   const residentialMismatch = effectiveType !== 'residential' && chosen.some((o) => RESIDENTIAL_TYPES.has(o.type));
 
@@ -122,6 +133,11 @@ function NewContract() {
     setError(null);
     try {
       const startYear = Number(startDate.slice(0, 4));
+      const baseValue = kpiMissing ? kpiInput : undefined;
+      // Spara värdet i KPI-tabellen också, så att indexuppräkningen och nästa avtal hittar det
+      if (baseValue !== undefined && can('index.write')) {
+        await api(`/kpi/${startYear - 1}/10`, { method: 'PUT', body: { value: baseValue } }).catch(() => undefined);
+      }
       const k = await api<{ id: string }>('/contracts', {
         method: 'POST',
         body: {
@@ -134,7 +150,7 @@ function NewContract() {
           billingInterval,
           specialTerms: specialTerms || null,
           objectIds: selected,
-          indexClause: useIndex ? { baseYear: startYear - 1 } : null,
+          indexClause: useIndex ? { baseYear: startYear - 1, ...(baseValue !== undefined ? { baseValue } : {}) } : null,
         },
       });
       router.push(`/avtal/${k.id}`);
@@ -144,6 +160,9 @@ function NewContract() {
     }
   }
   const fe = (k: string) => error?.fields.find((f) => f.path === k || f.path.startsWith(`${k}.`))?.message;
+  // Fel som inte hör till något fält i formuläret visas i sammanfattningen, så att inget fel försvinner tyst
+  const SHOWN_FIELDS = ['startDate', 'endDate', 'noticeMonths', 'customerId', ...(kpiMissing ? ['baseValue', 'indexClause'] : [])];
+  const otherErrors = error?.fields.filter((f) => !SHOWN_FIELDS.some((k) => f.path === k || f.path.startsWith(`${k}.`))) ?? [];
 
   return (
     <>
@@ -241,9 +260,20 @@ function NewContract() {
               </Field>
               <label className="col-span-2 flex items-center gap-2 text-[13px]">
                 <input type="checkbox" checked={useIndex} onChange={(e) => setUseIndex(e.target.checked)} className="size-4 accent-[var(--color-brand)]" />
-                Indexklausul (KPI, bas oktober {Number(startDate.slice(0, 4)) - 1})
+                Indexklausul (KPI, bas oktober {kpiYear})
                 <span className="text-[12px] text-ink-3">Vanligt för lokaler</span>
               </label>
+              {kpiMissing && (
+                <div className="col-span-2">
+                  <Field
+                    label={`KPI för oktober ${kpiYear}`}
+                    error={fe('baseValue') ?? fe('indexClause')}
+                    hint={`KPI för oktober ${kpiYear} finns inte inlagt i systemet ännu. Fyll i värdet från SCB (1980 = 100), eller avmarkera indexklausulen och lägg till den på avtalet senare.`}
+                  >
+                    <Input inputMode="decimal" placeholder="t.ex. 418,96" value={kpiValue} onChange={(e) => setKpiValue(e.target.value)} />
+                  </Field>
+                </div>
+              )}
               <div className="col-span-2">
                 <Field label="Särskilda villkor" hint="Skrivs in i avtalet, till exempel verksamhet eller hyresgästens åtaganden">
                   <textarea
@@ -288,12 +318,30 @@ function NewContract() {
                 <ErrorNote message="Bostäder kan bara ingå i bostadsavtal." />
               </div>
             )}
-            {error && !error.fields.length && (
-              <div className="mt-3">
+            {error && (!error.fields.length || otherErrors.length > 0) && (
+              <div className="mt-3 space-y-2">
                 <ErrorNote message={error.message} />
+                {otherErrors.map((f) => (
+                  <ErrorNote key={f.path} message={f.message} />
+                ))}
               </div>
             )}
-            <Button className="mt-4 w-full" disabled={busy || !customerId || !effectiveType || startDate < '1990-01-01'} onClick={submit}>
+            {(() => {
+              const missing = [
+                !chosen.length && !customerId ? 'Välj objekt och hyresgäst.' : null,
+                chosen.length && !customerId ? 'Välj en hyresgäst.' : null,
+                !effectiveType ? 'Välj ett objekt eller en avtalstyp.' : null,
+                kpiMissing && !kpiOk ? `Fyll i KPI för oktober ${kpiYear} under Villkor, eller avmarkera indexklausulen.` : null,
+              ].filter(Boolean);
+              return missing.length > 0 && !error ? (
+                <p className="mt-3 text-[12px] leading-snug text-ink-2">{missing[0]}</p>
+              ) : null;
+            })()}
+            <Button
+              className="mt-4 w-full"
+              disabled={busy || !customerId || !effectiveType || startDate < '1990-01-01' || !kpiOk}
+              onClick={submit}
+            >
               Skapa utkast
             </Button>
             <p className="mt-2 text-[12px] text-ink-3">Inget skickas till hyresgästen. Du granskar och aktiverar avtalet i nästa steg.</p>

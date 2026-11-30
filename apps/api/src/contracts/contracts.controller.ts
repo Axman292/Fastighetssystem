@@ -749,6 +749,8 @@ async function insertLine(db: Db, k: ContractRow, l: z.output<typeof lineSchema>
   return row;
 }
 
+const MONTHS = ['januari', 'februari', 'mars', 'april', 'maj', 'juni', 'juli', 'augusti', 'september', 'oktober', 'november', 'december'];
+
 async function saveIndexClause(db: Db, client: PoolClient, k: ContractRow, c: z.output<typeof indexClauseSchema>) {
   let baseValue = c.baseValue;
   if (baseValue === undefined) {
@@ -758,8 +760,8 @@ async function saveIndexClause(db: Db, client: PoolClient, k: ContractRow, c: z.
     ]);
     if (!rows[0]) {
       throw new BadRequestException({
-        message: 'KPI saknas för basmånaden',
-        fields: [{ path: 'baseValue', message: `Ange KPI för ${c.baseYear}-${String(c.baseMonth).padStart(2, '0')} eller lägg in värdet` }],
+        message: `KPI för ${MONTHS[c.baseMonth - 1]} ${c.baseYear} saknas. Lägg in värdet under Avtal → Indexering, fyll i det på avtalet eller ta bort indexklausulen.`,
+        fields: [{ path: 'baseValue', message: `Ange KPI för ${MONTHS[c.baseMonth - 1]} ${c.baseYear} (SCB, 1980 = 100)` }],
       });
     }
     baseValue = rows[0].v as number;
