@@ -4,7 +4,11 @@ Alla märkbara ändringar i TerraMetry (Fastighetssystem). Nyast först. Varje r
 
 ## Ej släppt
 
-- Granskningsdokument runda 2: ChatGPTs fynd för nyckelkvittenser, myndighetskrav och bokföring kontrollerade (fynd 18–28), åtgärderna A9 (nycklar) och A10 (myndighetskrav), A3 kompletterad. Ingen kodändring.
+- A1 Pengar: lås och spärrar. En faktura kan inte längre överbetalas av samtidiga betalningar eller krediteras med mer än sitt belopp. Samma rad två gånger i en kreditering avvisas. Databasregler som andra skydd (migrering 0027). Moms avrundas likadant för negativa belopp.
+
+## 2026-11-30
+
+- Granskningsdokument runda 2: fynd 18–28, A9 (nycklar) och A10 (myndighetskrav), A3 kompletterad (#45)
 
 ## 2026-11-29 (efter granskningen)
 

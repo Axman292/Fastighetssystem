@@ -14,7 +14,7 @@ Varje rad är en egen, liten PR. A1 kommer först (pengarnas korrekthet), sedan 
 
 | Ordning | PR | Innehåll | Fynd | Storlek |
 |---|---|---|---|---|
-| 1 | **A1 Pengar: lås och spärrar** | Lås fakturan vid betalning och kreditering. Databasregler mot överbetalning och överkreditering. Avvisa dubblerade rader vid kreditering. Symmetrisk momsavrundning. Tester med samtidiga anrop. | 2, 3, 17 | Liten–medel |
+| 1 | **A1 Pengar: lås och spärrar** ✅ | Lås fakturan vid betalning och kreditering. Databasregler mot överbetalning och överkreditering. Avvisa dubblerade rader vid kreditering. Symmetrisk momsavrundning. Tester med samtidiga anrop. | 2, 3, 17 | Liten–medel |
 | 2 | **A2 Inloggning och drift** | Atomära engångslänkar och MFA-biljetter, villkorad `totp_last_step`. Vägra start i produktion utan `AUTH_SECRET`, `APP_SECRET_KEY`, `APP_URL`. Säkerhetsrubriker i next.config. Gräns för anropsstorlek. Räknare mot gissning i databasen. Lösenordslänk till koncernadmin bara i testläge. | 7, 11, 12, 13, 18 | Medel |
 | 3 | **A3 Bokföring och ränta** | Status "inläst i Hogia" på SIE-export och spärr mot att ångra. Stopp och varning när referensräntan saknas för halvåret. Inställning "påminnelseavgift avtalad". Kolumnen `at_payment` på fördelningar i stället för tvåminutersregeln, utan att ändra redan exporterade händelser. | 9, 10, 23 | Medel |
 | 4 | **A10 Myndighetskrav** | Ursprungligt bevakningsdatum sparas och återställs när enda kontrollen tas bort. Lås på kravet vid ny kontroll. Makulering i stället för radering av underskrivna kontroller och deras dokument, `restrict` i stället för kaskad. Total gräns för uppladdning och kontroll av filinnehåll. | 21, 22, 26, 28 | Liten–medel |
@@ -27,7 +27,7 @@ Varje rad är en egen, liten PR. A1 kommer först (pengarnas korrekthet), sedan 
 
 ## Grind 1: innan riktiga personuppgifter läggs in
 
-- [ ] A1, A2, A5, A6 och A10 sammanslagna med grön CI.
+- [ ] A1 ✅, A2, A5, A6 och A10 sammanslagna med grön CI.
 - [ ] I GitHub krävs grön kontroll "Typkontroll och tester" före sammanslagning (Settings → Branches → Branch protection rules för `main`).
 - [ ] Produktionsmiljön finns i Sverige/EU med biträdesavtal (UpCloud). Testmiljön på Render och Neon har fortfarande bara påhittade data.
 - [ ] Biträdesavtal med e-post- och SMS-leverantören (Brevo, eventuellt 46elks).
