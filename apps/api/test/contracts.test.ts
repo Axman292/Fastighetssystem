@@ -214,6 +214,23 @@ describe('avtal', () => {
     );
   });
 
+  it('ger ett tydligt fel och skapar inget avtal när KPI för basmånaden saknas', async () => {
+    const before = (await agent.get('/contracts').expect(200)).body.length;
+    const r = await agent
+      .post('/contracts')
+      .send({ type: 'commercial', customerId: org, startDate: '2025-01-01', objectIds: [obj.shop], indexClause: { baseYear: 2024 } })
+      .expect(400);
+    expect(r.body.message).toContain('KPI för oktober 2024 saknas');
+    expect(r.body.fields).toEqual([expect.objectContaining({ path: 'baseValue' })]);
+    expect((await agent.get('/contracts').expect(200)).body.length).toBe(before);
+    // Med KPI ifyllt direkt på avtalet går det bra, även om tabellen saknar värdet
+    const ok = await agent
+      .post('/contracts')
+      .send({ type: 'commercial', customerId: org, startDate: '2025-01-01', objectIds: [obj.shop], indexClause: { baseYear: 2024, baseValue: 400 } })
+      .expect(201);
+    await agent.post(`/contracts/${ok.body.id}/cancel`).send({ reason: 'Test' }).expect(201);
+  });
+
   it('upprättar lokalavtal med moms, indexklausul och förlängning', async () => {
     await agent.put('/kpi/2024/10').send({ value: 400 }).expect(200);
     const r = await agent
