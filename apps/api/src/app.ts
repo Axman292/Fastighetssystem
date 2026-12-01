@@ -49,6 +49,8 @@ import { ComplianceController } from './compliance/compliance.controller';
 import { ComplianceAlertScheduler } from './compliance/compliance';
 import { KeysController } from './keys/keys.controller';
 import { ResponsibilityController } from './responsibility/responsibility.controller';
+import { PortalAuthController, PortalController } from './portal/portal.controller';
+import { PortalAdminController } from './portal/portal-admin.controller';
 
 @Module({
   controllers: [
@@ -100,6 +102,9 @@ import { ResponsibilityController } from './responsibility/responsibility.contro
     ComplianceController,
     KeysController,
     ResponsibilityController,
+    PortalAuthController,
+    PortalController,
+    PortalAdminController,
   ],
   providers: [
     AuthService,

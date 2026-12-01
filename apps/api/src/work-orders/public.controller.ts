@@ -345,7 +345,7 @@ export class PublicWorkOrdersController {
   }
 }
 
-async function reporterView(client: PoolClient, id: string) {
+export async function reporterView(client: PoolClient, id: string) {
   const d = (await loadDetail(client, id))!;
   return {
     orderNr: d.orderNr,

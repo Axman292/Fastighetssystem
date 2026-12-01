@@ -44,6 +44,7 @@ const groups: NavGroup[] = [
       { href: '/avtal/gransdragning', label: 'Gränsdragning', icon: <Icon d="M4 4h12v12H4zM10 4v12M6 8h2M6 11h2M12 8h2M12 11h2" /> },
       { href: '/intresse', label: 'Intresselista', icon: <Icon d="M4 5h12M4 10h12M4 15h7M14.5 13.5l1.5 1.5 3-3" /> },
       { href: '/utskick', label: 'Utskick', icon: <Icon d="M3 9.5 16.5 4 13 17l-3.5-5.5zM9.5 11.5 16.5 4" /> },
+      { href: '/hyresgastportal', label: 'Mina sidor', icon: <Icon d="M10 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4.5 17c.5-2.7 2.8-4.5 5.5-4.5M13 15.5l1.5 1.5 3-3.5" /> },
     ],
   },
   {

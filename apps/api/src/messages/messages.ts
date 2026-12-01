@@ -33,6 +33,8 @@ const text = (max: number) => z.string().max(max).default('');
 export const contentSchema = z.object({
   sendEmail: z.boolean().default(true),
   sendSms: z.boolean().default(false),
+  /** Publicera meddelandet på hyresgästens Mina sidor. */
+  publishPortal: z.boolean().default(false),
   subject: text(200),
   body: text(20000),
   smsBody: text(1600),
@@ -65,9 +67,10 @@ export const templateSchema = z.object({
 
 function contentIssues(c: z.output<typeof contentSchema>): { path: string[]; message: string }[] {
   const out: { path: string[]; message: string }[] = [];
-  if (!c.sendEmail && !c.sendSms) out.push({ path: ['content', 'sendEmail'], message: 'Välj e-post, SMS eller båda' });
-  if (c.sendEmail && !c.subject.trim()) out.push({ path: ['content', 'subject'], message: 'Skriv en ämnesrad' });
-  if (c.sendEmail && !c.body.trim()) out.push({ path: ['content', 'body'], message: 'Skriv ett meddelande' });
+  if (!c.sendEmail && !c.sendSms && !c.publishPortal) out.push({ path: ['content', 'sendEmail'], message: 'Välj e-post, SMS eller Mina sidor' });
+  const needsText = c.sendEmail || c.publishPortal;
+  if (needsText && !c.subject.trim()) out.push({ path: ['content', 'subject'], message: 'Skriv en ämnesrad' });
+  if (needsText && !c.body.trim()) out.push({ path: ['content', 'body'], message: 'Skriv ett meddelande' });
   if (c.sendSms && !c.smsBody.trim()) out.push({ path: ['content', 'smsBody'], message: 'Skriv SMS-texten' });
   for (const key of ['subject', 'body', 'smsBody'] as const) {
     const bad = unknownFields(c[key]);
@@ -320,8 +323,8 @@ export async function preview(client: PoolClient, companyId: string, input: z.ou
       properties: t.properties,
       objects: t.objects,
       deliveries,
-      subject: content.sendEmail ? merge(content.subject, v) : null,
-      body: content.sendEmail ? merge(content.body, v) : null,
+      subject: content.sendEmail || content.publishPortal ? merge(content.subject, v) : null,
+      body: content.sendEmail || content.publishPortal ? merge(content.body, v) : null,
       smsBody: content.sendSms ? merge(content.smsBody, v) : null,
     };
   });
@@ -334,6 +337,7 @@ export async function preview(client: PoolClient, companyId: string, input: z.ou
       tenants: recipients.length,
       emails: all.filter((d) => d.channel === 'email' && !d.skip).length,
       sms: all.filter((d) => d.channel === 'sms' && !d.skip).length,
+      portal: content.publishPortal ? recipients.length : 0,
       missingEmail: all.filter((d) => d.channel === 'email' && d.skip).length,
       missingSms: all.filter((d) => d.channel === 'sms' && d.skip).length,
       smsParts: smsParts(longest),
@@ -356,20 +360,21 @@ export async function createCampaign(client: PoolClient, companyId: string, inpu
   await client.query('select pg_advisory_xact_lock(hashtext($1))', [`message_campaign:${companyId}`]);
   const nr = (await client.query('select coalesce(max(campaign_nr), 0) + 1 as nr from message_campaign where company_id = $1', [companyId])).rows[0].nr;
   const { rows } = await client.query(
-    `insert into message_campaign (company_id, campaign_nr, name, send_email, send_sms, subject, body, sms_body, criteria, template_id, recipient_count)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id, campaign_nr as "campaignNr"`,
+    `insert into message_campaign (company_id, campaign_nr, name, send_email, send_sms, subject, body, sms_body, criteria, template_id, recipient_count, publish_portal)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id, campaign_nr as "campaignNr"`,
     [
       companyId,
       nr,
       input.name,
       content.sendEmail,
       content.sendSms,
-      content.sendEmail ? content.subject : null,
-      content.sendEmail ? content.body : null,
+      content.sendEmail || content.publishPortal ? content.subject : null,
+      content.sendEmail || content.publishPortal ? content.body : null,
       content.sendSms ? content.smsBody : null,
       JSON.stringify({ ...input.criteria, excludeCustomerIds: input.excludeCustomerIds }),
       input.templateId ?? null,
       tenants.length,
+      content.publishPortal,
     ],
   );
   const campaignId = rows[0].id as string;
@@ -390,6 +395,10 @@ export async function createCampaign(client: PoolClient, companyId: string, inpu
         d.skip,
       ]);
     }
+    // Mina sidor: ett meddelande per hyresgäst, publicerat direkt.
+    if (content.publishPortal) {
+      cols.push([t.customerId, t.name, 'portal', null, merge(content.subject, v), merge(content.body, v), 'sent', null]);
+    }
   }
   const col = (i: number) => cols.map((c) => c[i]);
   await client.query(
@@ -397,6 +406,9 @@ export async function createCampaign(client: PoolClient, companyId: string, inpu
      select $1, $2, * from unnest($3::uuid[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::text[])`,
     [companyId, campaignId, col(0), col(1), col(2), col(3), col(4), col(5), col(6), col(7)],
   );
+  if (content.publishPortal) {
+    await client.query(`update message_recipient set sent_at = now() where campaign_id = $1 and channel = 'portal'`, [campaignId]);
+  }
   return { id: campaignId, campaignNr: rows[0].campaignNr as number };
 }
 

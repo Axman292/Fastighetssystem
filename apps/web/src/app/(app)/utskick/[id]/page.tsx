@@ -98,7 +98,7 @@ export default function CampaignPage({ params }: { params: Promise<{ id: string 
       <div className="mb-6 grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-4">
         <Card className="p-4">
           <div className="mb-2 text-[12px] font-medium text-ink-3">Meddelandet (före ifyllnad)</div>
-          {c.sendEmail && <MessageBubble channel="email" subject={c.subject} body={c.body ?? ''} />}
+          {(c.sendEmail || c.publishPortal) && <MessageBubble channel="email" subject={c.subject} body={c.body ?? ''} />}
           {c.sendSms && (
             <div className={c.sendEmail ? 'mt-3' : ''}>
               <MessageBubble channel="sms" body={c.smsBody ?? ''} from="SMS" />
@@ -160,7 +160,7 @@ export default function CampaignPage({ params }: { params: Promise<{ id: string 
       <Dialog open={!!open} onClose={() => setOpen(null)} title={open ? `${CHANNEL_LABEL[open.channel]} till ${open.customerName}` : ''} wide>
         {open && (
           <div className="space-y-3">
-            <MessageBubble channel={open.channel} subject={open.subject} body={open.body} from={open.recipient ?? undefined} />
+            <MessageBubble channel={open.channel === 'sms' ? 'sms' : 'email'} subject={open.subject} body={open.body} from={open.recipient ?? undefined} />
             <div className="flex justify-end">
               <Button variant="ghost" onClick={() => setOpen(null)}>
                 Stäng

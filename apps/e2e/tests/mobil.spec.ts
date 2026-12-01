@@ -25,6 +25,7 @@ const PAGES = [
   '/avtal/gransdragning',
   '/intresse',
   '/utskick',
+  '/hyresgastportal',
   '/avisering',
   '/fakturor',
   '/inbetalningar',

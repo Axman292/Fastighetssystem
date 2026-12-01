@@ -401,6 +401,8 @@ async function anonymizeCustomer(client: PoolClient, companyId: string, c: Plan[
   d.deliveries = deliveryIds.length;
   // Utskick till hyresgästen (e-post och SMS) är inget räkenskapsmaterial och tas bort helt.
   d.messages = (await client.query('delete from message_recipient where customer_id = $1', [c.id])).rowCount ?? 0;
+  // Mina sidor: kontot och dess inloggningar tas bort med kunduppgifterna.
+  await client.query('delete from portal_account where customer_id = $1', [c.id]);
 
   const docIds = await ids(
     client,
