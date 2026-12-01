@@ -104,7 +104,7 @@ jobs:
         run: pnpm --filter e2e e2e
       - name: Spara robotens rapport och skärmbilder
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: klickrobot-rapport
           path: |
