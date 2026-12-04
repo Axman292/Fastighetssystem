@@ -36,7 +36,7 @@ import {
   sendAuthMail,
 } from '../auth/security';
 
-const ROLE_KEYS = ['group_admin', 'finance', 'manager', 'approver', 'reader', 'auditor'] as const;
+const ROLE_KEYS = ['group_admin', 'finance', 'manager', 'approver', 'reader', 'auditor', 'caretaker'] as const;
 
 const createSchema = z.object({
   email: z.string().email('Ange en giltig e-postadress').transform((v) => v.trim().toLowerCase()),

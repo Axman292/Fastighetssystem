@@ -12,6 +12,15 @@ interface Session {
   refresh: () => Promise<void>;
   /** Ökar vid bolagsbyte så att vyer kan hämta om sina data. */
   version: number;
+  /** Bara begränsade roller (fastighetsskötare): användaren når Mina uppgifter och Mitt konto. */
+  limited: boolean;
+}
+
+/** Sidor som en begränsad roll når. */
+const LIMITED_PATHS = ['/mina-uppgifter', '/konto'];
+
+export function isLimited(me: Me): boolean {
+  return !me.user.isGroupAdmin && me.companies.length > 0 && me.companies.every((c) => !c.permissions.includes('company.read'));
 }
 
 const SessionContext = createContext<Session | null>(null);
@@ -39,6 +48,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (me?.mfaSetupRequired && window.location.pathname !== '/konto') window.location.href = '/konto';
+    else if (me && isLimited(me) && !LIMITED_PATHS.some((p) => window.location.pathname === p || window.location.pathname.startsWith(`${p}/`))) {
+      window.location.replace('/mina-uppgifter');
+    }
   }, [me]);
 
   if (!me) {
@@ -50,7 +62,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     !!companyId && !!me.companies.find((c) => c.companyId === companyId)?.permissions.includes(permission);
 
   return (
-    <SessionContext.Provider value={{ me, active, switchCompany, can, refresh, version }}>{children}</SessionContext.Provider>
+    <SessionContext.Provider value={{ me, active, switchCompany, can, refresh, version, limited: isLimited(me) }}>{children}</SessionContext.Provider>
   );
 }
 

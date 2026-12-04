@@ -1,7 +1,7 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AuthService } from './auth.service';
-import { AuthedRequest, MFA_SETUP_KEY, PUBLIC_KEY } from './request-context';
+import { AuthedRequest, LIMITED_ROLE_KEY, MFA_SETUP_KEY, PUBLIC_KEY, restrictToFullAccess } from './request-context';
 
 export const SESSION_COOKIE = 'fs_session';
 export const COMPANY_COOKIE = 'fs_company';
@@ -37,6 +37,9 @@ export class AuthGuard implements CanActivate {
         });
       }
     }
+    // Begränsade roller (fastighetsskötare) når bara routes som är märkta för dem.
+    const limitedOk = this.reflector.getAllAndOverride<boolean>(LIMITED_ROLE_KEY, [context.getHandler(), context.getClass()]);
+    if (!limitedOk) restrictToFullAccess(ctx);
     return true;
   }
 }

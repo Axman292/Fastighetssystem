@@ -17,6 +17,8 @@ const PAGES = [
   '/objekt',
   '/lediga',
   '/arenden',
+  '/uppgifter',
+  '/mina-uppgifter',
   '/myndighetskrav',
   '/nycklar',
   '/kunder',

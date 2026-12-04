@@ -7,7 +7,7 @@ import { parse } from '../common/validation';
 import { systemDb } from '../db/db';
 import { appUser, companyGroup, mfaRecoveryCode, userSecurity, userSession } from '../db/schema';
 import { hashPassword, hashToken, verifyPassword } from './password';
-import { AllowDuringMfaSetup, Ctx, RequestContext } from './request-context';
+import { AllowDuringMfaSetup, AllowLimitedRole, Ctx, RequestContext } from './request-context';
 import { assertPassword, clientMeta, ensureSecurityRow, logEvent, revokeSessions } from './security';
 import { newRecoveryCodes, newTotpSecret, openSecret, otpauthUrl, sealSecret, verifyTotp } from './totp';
 
@@ -16,6 +16,7 @@ const codeSchema = z.object({ code: z.string().trim().min(6).max(10) });
 const disableSchema = z.object({ password: z.string().min(1), code: z.string().trim().min(6).max(10) });
 
 /** Mitt konto: lösenord, tvåstegsverifiering och inloggade enheter. */
+@AllowLimitedRole()
 @Controller('account')
 @AllowDuringMfaSetup()
 export class AccountController {
