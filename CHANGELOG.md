@@ -4,6 +4,7 @@ Alla märkbara ändringar i TerraMetry (Fastighetssystem). Nyast först. Varje r
 
 ## Ej släppt
 
+- Uppgifter och Mina uppgifter: att göra-listor för vaktmästare med engångs- och återkommande uppgifter (var 10:e månad och liknande), checklista och historik. Ny roll Fastighetsskötare som bara når sina egna uppgifter och felanmälningar (migrering 0033).
 - A1 Pengar: lås och spärrar. En faktura kan inte längre överbetalas av samtidiga betalningar eller krediteras med mer än sitt belopp. Samma rad två gånger i en kreditering avvisas. Databasregler som andra skydd (migrering 0027). Moms avrundas likadant för negativa belopp.
 
 ## 2026-11-30

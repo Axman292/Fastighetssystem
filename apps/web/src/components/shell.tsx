@@ -13,9 +13,15 @@ import { Logo, Wordmark, cx } from './ui';
 type NavLink = { href: string; label: string; icon: ReactNode };
 type NavGroup = { key: string; label: string; items: NavLink[] };
 
+const MY_TASKS_ICON = 'M4 5.5l1.5 1.5L8 4.5M4 10.5 5.5 12 8 9.5M4 15.5 5.5 17 8 14.5M10.5 6h6M10.5 11h6M10.5 16h6';
+
+/** Menyn för fastighetsskötaren, som bara når sina uppgifter. */
+const limitedTop: NavLink[] = [{ href: '/mina-uppgifter', label: 'Mina uppgifter', icon: <Icon d={MY_TASKS_ICON} /> }];
+
 /** Huvudlänkar överst, utan grupp. */
 const top: NavLink[] = [
   { href: '/', label: 'Översikt', icon: <Icon d="M3 10.5 10 4l7 6.5V17h-5v-4H8v4H3z" /> },
+  { href: '/mina-uppgifter', label: 'Mina uppgifter', icon: <Icon d={MY_TASKS_ICON} /> },
   { href: '/rapporter', label: 'Rapporter', icon: <Icon d="M5 3h10v14H5zM8 7h4M8 10h4M8 13h2" /> },
 ];
 
@@ -30,6 +36,7 @@ const groups: NavGroup[] = [
       { href: '/objekt', label: 'Objekt', icon: <Icon d="M4 4h5v5H4zM11 4h5v5h-5zM4 11h5v5H4zM11 11h5v5h-5z" /> },
       { href: '/lediga', label: 'Lediga objekt', icon: <Icon d="M4 4h12v12H4zM8 10h4M10 8v4" /> },
       { href: '/arenden', label: 'Felanmälan', icon: <Icon d="M14.5 3.5a3 3 0 0 0-3.9 3.9L4 14v2h2l6.6-6.6a3 3 0 0 0 3.9-3.9l-1.8 1.8-1.7-.3-.3-1.7z" /> },
+      { href: '/uppgifter', label: 'Uppgifter', icon: <Icon d="M5 3.5h10v13H5zM7.5 7.5l1 1 2-2M7.5 12l1 1 2-2M12 7.5h1.5M12 12h1.5" /> },
       { href: '/myndighetskrav', label: 'Myndighetskrav', icon: <Icon d="M7.5 3.5h5v2.5h-5zM7.5 4.5H5V17h10V4.5h-2.5M7.5 11.5l2 2 3.5-3.5" /> },
       { href: '/nycklar', label: 'Nycklar', icon: <Icon d="M7.5 12.5a3.5 3.5 0 1 1 3.2-4.9L17 7.5v2.5h-2v2h-2.5v-2h-1.8a3.5 3.5 0 0 1-3.2 2.5zM6.5 9h.01" /> },
     ],
@@ -102,7 +109,10 @@ function readCollapsed(): string[] {
 
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { me, active } = useSession();
+  const { me, active, limited } = useSession();
+  const topLinks = limited ? limitedTop : top;
+  const navGroups = limited ? [] : groups;
+  const home = limited ? '/mina-uppgifter' : '/';
   const [collapsed, setCollapsed] = useState<string[]>(defaultCollapsed);
 
   useEffect(() => setCollapsed(readCollapsed()), []);
@@ -151,7 +161,7 @@ export function Shell({ children }: { children: ReactNode }) {
         )}
       >
         <div className="flex items-center justify-between gap-2 px-5 pb-4 pt-5">
-          <Link href="/" className="flex items-center gap-3 rounded-md focus-visible:outline-2 focus-visible:outline-accent" aria-label="TerraMetry, till översikten">
+          <Link href={home} className="flex items-center gap-3 rounded-md focus-visible:outline-2 focus-visible:outline-accent" aria-label={limited ? "TerraMetry, till Mina uppgifter" : "TerraMetry, till översikten"}>
             <Logo size={19} />
             <Wordmark className="text-[21px]" />
           </Link>
@@ -164,17 +174,19 @@ export function Shell({ children }: { children: ReactNode }) {
             <Icon d="M5 5l10 10M15 5 5 15" />
           </button>
         </div>
-        <div className="px-3">
-          <CompanySwitcher />
-        </div>
+        {!limited && (
+          <div className="px-3">
+            <CompanySwitcher />
+          </div>
+        )}
 
         <nav className="mt-3 flex-1 overflow-y-auto px-3 pb-4" aria-label="Huvudmeny">
           <div className="space-y-px">
-            {top.map((n) => (
+            {topLinks.map((n) => (
               <NavItem key={n.href} {...n} active={isActive(n.href, pathname)} />
             ))}
           </div>
-          {groups.map((g) => {
+          {navGroups.map((g) => {
             const hasActive = g.items.some((n) => isActive(n.href, pathname));
             const open = hasActive || !collapsed.includes(g.key);
             return (
@@ -230,7 +242,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <main className="relative min-w-0 flex-1">
         {/* Färgad list i bolagets färg, så att det alltid syns vilket bolag man är i */}
         <div className="sticky top-0 z-30">
-          <div className="h-1" style={{ background: active ? companyColor(active.color) : 'var(--color-line-strong)' }} aria-hidden />
+          <div className="h-1" style={{ background: active && !limited ? companyColor(active.color) : 'var(--color-line-strong)' }} aria-hidden />
           {/* Mobil: rad med menyknapp, märket och bolaget man arbetar i. */}
           <div className="flex h-14 items-center gap-2 border-b border-line bg-canvas/95 px-2 backdrop-blur lg:hidden">
             <button
@@ -245,20 +257,24 @@ export function Shell({ children }: { children: ReactNode }) {
                 <path d="M3.5 6h13M3.5 10h13M3.5 14h13" />
               </svg>
             </button>
-            <Link href="/" className="flex shrink-0 items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-accent" aria-label="TerraMetry, till översikten">
+            <Link href={home} className="flex shrink-0 items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-accent" aria-label={limited ? "TerraMetry, till Mina uppgifter" : "TerraMetry, till översikten"}>
               <Logo size={16} />
               <Wordmark className="text-[17px] max-[359px]:hidden" />
             </Link>
-            <div className="ml-auto flex min-w-0 justify-end pr-1">
-              <ActiveCompanyChip inline />
-            </div>
+            {!limited && (
+              <div className="ml-auto flex min-w-0 justify-end pr-1">
+                <ActiveCompanyChip inline />
+              </div>
+            )}
           </div>
         </div>
         <div className="px-4 pb-16 pt-5 sm:px-6 lg:px-10 lg:pt-9">
           <div className="relative mx-auto max-w-[1180px]">
-            <div className="hidden lg:block">
-              <ActiveCompanyChip />
-            </div>
+            {!limited && (
+              <div className="hidden lg:block">
+                <ActiveCompanyChip />
+              </div>
+            )}
             {children}
           </div>
         </div>

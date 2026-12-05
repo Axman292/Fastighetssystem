@@ -8,7 +8,7 @@ import { appUser } from '../db/schema';
 import { COMPANY_COOKIE, SESSION_COOKIE } from './auth.guard';
 import { AuthService } from './auth.service';
 import { limitOrThrow, LIMITS } from './rate-limit';
-import { ALL_COMPANIES, AllowDuringMfaSetup, Ctx, Public, RequestContext } from './request-context';
+import { ALL_COMPANIES, AllowDuringMfaSetup, AllowLimitedRole, Ctx, Public, RequestContext } from './request-context';
 import { appUrl, assertPassword, clientMeta, issueToken, logEvent, resetMailText, sendAuthMail } from './security';
 
 const loginSchema = z.object({ email: z.string().email('Ange en giltig e-postadress'), password: z.string().min(1) });
@@ -27,6 +27,7 @@ export function cookieOptions(expires?: Date) {
   };
 }
 
+@AllowLimitedRole()
 @Controller('auth')
 @AllowDuringMfaSetup()
 export class AuthController {

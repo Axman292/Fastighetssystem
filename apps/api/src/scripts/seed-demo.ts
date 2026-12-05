@@ -369,6 +369,30 @@ export async function seedDemo(email: string, password: string, log = console.lo
       }
     }
 
+    // ---------- Uppgifter för vaktmästaren ----------
+    await s.post('/auth/switch-company', { companyId: pdf });
+    const caretaker = await s.post<{ id: string }>('/users', {
+      email: 'vaktmastare@example.se',
+      name: 'Valter Vaktmästare',
+      password,
+      roleKey: 'caretaker',
+    });
+    const task = (body: Json) => s.post('/tasks', { assigneeUserId: caretaker.id, ...body });
+    await task({
+      title: 'Byt batterier i Salto-låsen',
+      propertyId: props[0].id,
+      location: 'Alla entréer och garaget',
+      intervalCount: 10,
+      intervalUnit: 'month',
+      nextDue: addDays(day, 5),
+      checklist: ['Port 1', 'Port 2', 'Garageporten', 'Soprummet'],
+      description: 'Batterityp CR123A. Låsen piper tre gånger när batteriet börjar ta slut.',
+    });
+    await task({ title: 'Kontrollera soprum och sortering', propertyId: props[0].id, intervalCount: 1, intervalUnit: 'week', scheduleFrom: 'due', nextDue: day, leadDays: 1 });
+    await task({ title: 'Rensa takbrunnar och hängrännor', propertyId: props[1]?.id ?? props[0].id, intervalCount: 1, intervalUnit: 'year', nextDue: addDays(day, -3), priority: 'high' });
+    await task({ title: 'Byt filter i FTX-aggregatet', propertyId: props[0].id, location: 'Fläktrummet, vind', intervalCount: 6, intervalUnit: 'month', nextDue: addDays(day, 60) });
+    await task({ title: 'Byt lysrör i källargången', propertyId: props[0].id, location: 'Källaren, trapphus B' });
+
     log(
       `Demodata upplagd: 4 fastigheter, ${contracts.length} avtal och avier för ${months[0]} till ${months[months.length - 1]}.`,
     );

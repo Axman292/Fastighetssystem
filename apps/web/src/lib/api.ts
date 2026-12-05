@@ -35,6 +35,10 @@ export async function api<T>(
     if (res.status === 403 && data.code === 'mfa_setup_required' && typeof window !== 'undefined' && window.location.pathname !== '/konto') {
       window.location.href = '/konto';
     }
+    // Fastighetsskötaren når bara Mina uppgifter
+    if (res.status === 403 && data.code === 'limited_role' && typeof window !== 'undefined' && !window.location.pathname.startsWith('/mina-uppgifter')) {
+      window.location.href = '/mina-uppgifter';
+    }
     throw new ApiError(res.status, data.message ?? 'Något gick fel', data.fields ?? []);
   }
   return data as T;

@@ -51,6 +51,8 @@ import { KeysController } from './keys/keys.controller';
 import { ResponsibilityController } from './responsibility/responsibility.controller';
 import { PortalAuthController, PortalController } from './portal/portal.controller';
 import { PortalAdminController } from './portal/portal-admin.controller';
+import { TasksController } from './tasks/tasks.controller';
+import { MyWorkController } from './tasks/my-work.controller';
 
 @Module({
   controllers: [
@@ -105,6 +107,8 @@ import { PortalAdminController } from './portal/portal-admin.controller';
     PortalAuthController,
     PortalController,
     PortalAdminController,
+    TasksController,
+    MyWorkController,
   ],
   providers: [
     AuthService,

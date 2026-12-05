@@ -214,6 +214,40 @@ async function load(client: PoolClient, id: string, req?: Request): Promise<Deta
   return { ...d, statusUrl: statusLink(req, d.publicToken), supplierUrl: d.supplierToken ? supplierLink(req, d.supplierToken) : null };
 }
 
+/**
+ * Byter status på ett ärende, loggar händelsen och ger anmälaren besked när det är valt.
+ * Används både av förvaltaren och av fastighetsskötaren (Mina uppgifter).
+ */
+export async function applyStatus(
+  client: PoolClient,
+  cur: Detail,
+  v: { status: (typeof STATUS)[number]; message: string | null; resolution: string | null; notifyReporter: boolean },
+  req: Request,
+) {
+  if (cur.status === v.status && !v.message) return;
+  const finished = v.status === 'done' || v.status === 'closed';
+  await client.query(
+    `update work_order set status = $2,
+       done_at = case when $3 then coalesce(done_at, now()) else null end,
+       closed_at = case when $2 = 'closed' then coalesce(closed_at, now()) else null end,
+       resolution = coalesce($4, resolution)
+     where id = $1`,
+    [cur.id, v.status, finished, v.resolution],
+  );
+  if (cur.status !== v.status) {
+    await addEvent(client, cur.companyId, cur.id, 'status', `Status: ${STATUS_LABEL[v.status]}${v.message ? `. ${v.message}` : ''}`, {
+      visibility: v.message ? 'reporter' : 'internal',
+    });
+  }
+  const after = await load(client, cur.id);
+  // Besked till anmälaren när det händer något som rör dem
+  const tellReporter = v.notifyReporter && after.notifyReporter && after.reporterEmail && cur.status !== v.status && ['in_progress', 'done', 'cancelled'].includes(v.status);
+  if (tellReporter) {
+    const m = statusMail(after, statusLink(req, after.publicToken), v.message);
+    await mailAndLog(client, cur.companyId, after, after.reporterEmail!, m.subject, m.text, 'Statusbesked till anmälaren');
+  }
+}
+
 @Controller('work-orders')
 export class WorkOrdersController {
   /** Ärenden. status: open (standard), late, all eller en status. */
@@ -502,28 +536,7 @@ export class WorkOrdersController {
     return withContext(dbContext(ctx), async (_db, client) => {
       const cur = await load(client, id);
       if (cur.companyId !== companyId) throw new NotFoundException('Ärendet finns inte i valt bolag');
-      if (cur.status === v.status && !v.message) return load(client, id, req);
-      const finished = v.status === 'done' || v.status === 'closed';
-      await client.query(
-        `update work_order set status = $2,
-           done_at = case when $3 then coalesce(done_at, now()) else null end,
-           closed_at = case when $2 = 'closed' then coalesce(closed_at, now()) else null end,
-           resolution = coalesce($4, resolution)
-         where id = $1`,
-        [id, v.status, finished, v.resolution],
-      );
-      if (cur.status !== v.status) {
-        await addEvent(client, companyId, id, 'status', `Status: ${STATUS_LABEL[v.status]}${v.message ? `. ${v.message}` : ''}`, {
-          visibility: v.message ? 'reporter' : 'internal',
-        });
-      }
-      const after = await load(client, id);
-      // Besked till anmälaren när det händer något som rör dem
-      const tellReporter = v.notifyReporter && after.notifyReporter && after.reporterEmail && cur.status !== v.status && ['in_progress', 'done', 'cancelled'].includes(v.status);
-      if (tellReporter) {
-        const m = statusMail(after, statusLink(req, after.publicToken), v.message);
-        await mailAndLog(client, companyId, after, after.reporterEmail!, m.subject, m.text, 'Statusbesked till anmälaren');
-      }
+      await applyStatus(client, cur, v, req);
       return load(client, id, req);
     });
   }
