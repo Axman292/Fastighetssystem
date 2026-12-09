@@ -53,6 +53,7 @@ import { renderContractPdf } from './contract-pdf';
 import { guardPersonalId } from '../common/personal-id';
 import { responsibilityPdfData } from '../responsibility/responsibility.controller';
 import { deliverEmail } from '../billing/delivery';
+import { companyInfo } from '../billing/invoice-store';
 
 type ContractRow = typeof contract.$inferSelect;
 
@@ -245,8 +246,11 @@ export class ContractsController {
 
   private async renderPdf(ctx: RequestContext, id: string) {
     const data = await this.get(ctx, id);
-    const responsibility = await withContext(dbContext(ctx, ctx.access.map((a) => a.companyId)), (_db, client) => responsibilityPdfData(client, id));
-    const buf = await renderContractPdf({ ...data, responsibility });
+    const { responsibility, letterhead } = await withContext(dbContext(ctx, ctx.access.map((a) => a.companyId)), async (_db, client) => ({
+      responsibility: await responsibilityPdfData(client, id),
+      letterhead: await companyInfo(client, data.companyId),
+    }));
+    const buf = await renderContractPdf({ ...data, responsibility, letterhead });
     return { data, buf };
   }
 
