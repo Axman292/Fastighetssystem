@@ -28,6 +28,7 @@ import {
   contractEvent,
   contractIndexClause,
   contractLine,
+  contractNegotiationClause,
   contractObject,
 } from '../db/schema';
 import { Ctx, dbContext, RequestContext, requireCompany } from '../auth/request-context';
@@ -40,6 +41,7 @@ import {
   indexClauseSchema,
   indexRunSchema,
   lineSchema,
+  negotiationClauseSchema,
   sendContractSchema,
   terminateSchema,
   updateContractSchema,
@@ -90,7 +92,13 @@ export async function createContract(
   companyId: string,
   parsed: z.output<typeof createContractSchema>,
 ): Promise<ContractRow> {
-  const { objectIds, lines, indexClause, ...data } = parsed;
+  const { objectIds, lines, indexClause, negotiationClause, ...data } = parsed;
+  if (negotiationClause && data.type !== 'residential') {
+    throw new BadRequestException('Förhandlingsklausul kan bara finnas i bostadsavtal');
+  }
+  if (negotiationClause && indexClause) {
+    throw new BadRequestException('Ett bostadsavtal kan ha förhandlingsklausul eller indexklausul, inte båda');
+  }
   await client.query(`select pg_advisory_xact_lock(hashtext('contract_nr:' || $1))`, [companyId]);
   const { rows } = await client.query(
     'select coalesce(max(contract_nr), 1000) + 1 as nr from contract where company_id = $1',
@@ -107,6 +115,8 @@ export async function createContract(
     await insertLine(db, row, l);
   }
   if (indexClause) await saveIndexClause(db, client, row, indexClause);
+  if (negotiationClause) await saveNegotiationClause(db, row, negotiationClause);
+  else if (negotiationClause === undefined && !indexClause) await defaultNegotiationClause(db, client, row);
   await addEvent(db, row, 'created', `Avtal ${row.contractNr} upprättat som utkast`);
   return row;
 }
@@ -187,6 +197,10 @@ export class ContractsController {
         .where(eq(contractLine.contractId, id))
         .orderBy(asc(contractLine.validFrom), asc(contractLine.createdAt));
       const [indexClause] = await db.select().from(contractIndexClause).where(eq(contractIndexClause.contractId, id));
+      const [negotiationClause] = await db
+        .select()
+        .from(contractNegotiationClause)
+        .where(eq(contractNegotiationClause.contractId, id));
       const deposits = await db.select().from(contractDeposit).where(eq(contractDeposit.contractId, id));
       const events = await db
         .select()
@@ -212,6 +226,7 @@ export class ContractsController {
         objects,
         lines,
         indexClause: indexClause ?? null,
+        negotiationClause: negotiationClause ?? null,
         deposits,
         events,
         monthlyOre,
@@ -310,6 +325,9 @@ export class ContractsController {
         );
       }
       const [row] = await db.update(contract).set(patch).where(eq(contract.id, id)).returning();
+      if (row.type !== 'residential') {
+        await db.delete(contractNegotiationClause).where(eq(contractNegotiationClause.contractId, id));
+      }
       return row;
     });
   }
@@ -323,6 +341,7 @@ export class ContractsController {
       if (k.status !== 'draft') throw new ConflictException('Objekt kan bara läggas till i utkast');
       const [clause] = await db.select().from(contractIndexClause).where(eq(contractIndexClause.contractId, id));
       await attachObject(db, client, k, objectId, prefill, !!clause);
+      if (!clause) await defaultNegotiationClause(db, client, k);
       return { ok: true };
     });
   }
@@ -622,6 +641,35 @@ export class ContractsController {
     });
   }
 
+  /** Förhandlingsklausul (bostadsavtal). Ersätter en befintlig. */
+  @Put(':id/negotiation-clause')
+  putNegotiationClause(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    requireCompany(ctx, 'contract.write');
+    const data = parse(negotiationClauseSchema, body);
+    return withContext(dbContext(ctx), async (db) => {
+      const k = await load(db, id);
+      assertOpen(k);
+      if (k.type !== 'residential') throw new BadRequestException('Förhandlingsklausul kan bara finnas i bostadsavtal');
+      const [index] = await db.select().from(contractIndexClause).where(eq(contractIndexClause.contractId, id));
+      if (index) throw new ConflictException('Avtalet har en indexklausul. Ta bort den först, ett bostadsavtal kan inte ha båda.');
+      const row = await saveNegotiationClause(db, k, data);
+      await addEvent(db, k, 'note', `Förhandlingsklausul: förhandlingsordning mellan ${data.landlordParty} och ${data.tenantParty}`.slice(0, 1000));
+      return row;
+    });
+  }
+
+  @Delete(':id/negotiation-clause')
+  @HttpCode(204)
+  async deleteNegotiationClause(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
+    requireCompany(ctx, 'contract.write');
+    await withContext(dbContext(ctx), async (db) => {
+      const k = await load(db, id);
+      assertOpen(k);
+      const deleted = await db.delete(contractNegotiationClause).where(eq(contractNegotiationClause.contractId, id)).returning();
+      if (deleted.length) await addEvent(db, k, 'note', 'Förhandlingsklausulen togs bort');
+    });
+  }
+
   /** Indexuppräkning av ett enskilt avtal. */
   @Post(':id/index')
   indexOne(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
@@ -803,6 +851,10 @@ async function insertLine(db: Db, k: ContractRow, l: z.output<typeof lineSchema>
 const MONTHS = ['januari', 'februari', 'mars', 'april', 'maj', 'juni', 'juli', 'augusti', 'september', 'oktober', 'november', 'december'];
 
 async function saveIndexClause(db: Db, client: PoolClient, k: ContractRow, c: z.output<typeof indexClauseSchema>) {
+  const [negotiation] = await db.select().from(contractNegotiationClause).where(eq(contractNegotiationClause.contractId, k.id));
+  if (negotiation) {
+    throw new ConflictException('Avtalet har en förhandlingsklausul. Ta bort den först, ett bostadsavtal kan inte ha båda.');
+  }
   let baseValue = c.baseValue;
   if (baseValue === undefined) {
     const { rows } = await client.query('select value::float as v from kpi_value where year = $1 and month = $2', [
@@ -824,6 +876,36 @@ async function saveIndexClause(db: Db, client: PoolClient, k: ContractRow, c: z.
     .onConflictDoUpdate({ target: contractIndexClause.contractId, set: { ...c, baseValue } })
     .returning();
   return row;
+}
+
+async function saveNegotiationClause(db: Db, k: ContractRow, c: z.output<typeof negotiationClauseSchema>) {
+  const set = { landlordParty: c.landlordParty, tenantParty: c.tenantParty, agreementDate: c.agreementDate ?? null };
+  const [row] = await db
+    .insert(contractNegotiationClause)
+    .values({ ...set, companyId: k.companyId, contractId: k.id })
+    .onConflictDoUpdate({ target: contractNegotiationClause.contractId, set })
+    .returning();
+  return row;
+}
+
+/**
+ * Ger ett bostadsavtal förhandlingsklausul från fastighetens förhandlingsordning,
+ * om fastigheten har en och avtalet inte redan har förhandlings- eller indexklausul.
+ */
+async function defaultNegotiationClause(db: Db, client: PoolClient, k: ContractRow) {
+  if (k.type !== 'residential') return;
+  const { rows } = await client.query(
+    `select n.landlord_party as "landlordParty", n.tenant_party as "tenantParty", n.agreement_date::text as "agreementDate"
+     from contract_object x
+     join rental_object o on o.id = x.object_id
+     join property_negotiation n on n.property_id = o.property_id
+     where x.contract_id = $1
+       and not exists (select 1 from contract_negotiation_clause c where c.contract_id = $1)
+       and not exists (select 1 from contract_index_clause c where c.contract_id = $1)
+     order by o.object_nr limit 1`,
+    [k.id],
+  );
+  if (rows[0]) await saveNegotiationClause(db, k, rows[0]);
 }
 
 /** Avslutar objekt och rader vid ett slutdatum. Rader som skulle börja senare tas bort. */

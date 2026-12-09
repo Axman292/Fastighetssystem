@@ -474,6 +474,27 @@ export const contractIndexClause = pgTable('contract_index_clause', {
   ...audit,
 });
 
+/** Bostadsavtalets förhandlingsklausul (hyresförhandlingslagen). Kopia av fastighetens förhandlingsordning. */
+export const contractNegotiationClause = pgTable('contract_negotiation_clause', {
+  contractId: uuid('contract_id').primaryKey(),
+  companyId: uuid('company_id').notNull(),
+  landlordParty: text('landlord_party').notNull(),
+  tenantParty: text('tenant_party').notNull(),
+  agreementDate: date('agreement_date'),
+  ...audit,
+});
+
+/** Fastighetens förhandlingsordning med Hyresgästföreningen. En per fastighet. */
+export const propertyNegotiation = pgTable('property_negotiation', {
+  propertyId: uuid('property_id').primaryKey(),
+  companyId: uuid('company_id').notNull(),
+  landlordParty: text('landlord_party').notNull(),
+  tenantParty: text('tenant_party').notNull(),
+  agreementDate: date('agreement_date'),
+  note: text('note'),
+  ...audit,
+});
+
 export const contractDeposit = pgTable('contract_deposit', {
   id: uuid('id').primaryKey().defaultRandom(),
   companyId: uuid('company_id').notNull(),

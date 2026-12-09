@@ -50,6 +50,18 @@ export const indexClauseSchema = z.object({
   adjustMonth: z.number().int().min(1).max(12).default(1),
 });
 
+/** Förhandlingsklausul på ett bostadsavtal. */
+export const negotiationClauseSchema = z.object({
+  landlordParty: z.string().trim().min(1, 'Ange hyresvärdens part, t.ex. Fastighetsägarna Syd').max(200),
+  tenantParty: z.string().trim().min(1, 'Ange hyresgästorganisationen').max(200),
+  agreementDate: optDate,
+});
+
+/** Fastighetens förhandlingsordning. */
+export const propertyNegotiationSchema = negotiationClauseSchema.extend({
+  note: nullableText(2000),
+});
+
 const contractFields = {
   type: z.enum(CONTRACT_TYPES),
   customerId: z.string().uuid('Välj en hyresgäst'),
@@ -75,6 +87,11 @@ export const createContractSchema = z
     /** Utelämnas för att fylla i hyresrader från objektens aktuella hyra. */
     lines: z.array(lineSchema).max(100).optional(),
     indexClause: indexClauseSchema.nullable().optional(),
+    /**
+     * Förhandlingsklausul för bostadsavtal. Utelämnas för att hämta den från
+     * fastighetens förhandlingsordning; null för att avtalet inte ska ha någon.
+     */
+    negotiationClause: negotiationClauseSchema.nullable().optional(),
   })
   .refine((v) => !v.endDate || v.endDate >= v.startDate, { path: ['endDate'], message: 'Slutdatum är före startdatum' });
 

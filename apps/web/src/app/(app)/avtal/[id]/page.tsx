@@ -24,6 +24,7 @@ import { useSession } from '@/lib/session';
 import { articleDefaults, articleName, articleOptions, useArticles } from '@/lib/articles';
 import { ContractBilling } from '@/components/contract-billing';
 import { ContractResponsibilitySection } from '@/components/responsibility';
+import { NegotiationClause, NegotiationClauseCard, NegotiationClauseDialog } from '@/components/negotiation';
 
 interface Line {
   id: string;
@@ -88,6 +89,7 @@ interface ContractDetail {
     adjustMonth: number;
     lastAdjusted: string | null;
   } | null;
+  negotiationClause: NegotiationClause | null;
   deposits: Deposit[];
   events: { id: string; kind: string; eventDate: string; description: string; createdAt: string }[];
   monthlyOre: number;
@@ -97,7 +99,7 @@ interface ContractDetail {
 }
 
 type DialogState =
-  | { kind: 'activate' | 'terminate' | 'extend' | 'cancel' | 'withdraw' | 'addLine' | 'index' | 'runIndex' | 'addDeposit' | 'note' | 'addObject' | 'send' }
+  | { kind: 'activate' | 'terminate' | 'extend' | 'cancel' | 'withdraw' | 'addLine' | 'index' | 'runIndex' | 'addDeposit' | 'note' | 'addObject' | 'send' | 'negotiation' }
   | { kind: 'editLine' | 'changeLine' | 'endLine'; line: Line }
   | { kind: 'editDeposit'; deposit: Deposit };
 
@@ -430,46 +432,84 @@ export default function ContractPage({ params }: { params: Promise<{ id: string 
       <ContractResponsibilitySection contract={k} canWrite={write} onChange={load} />
 
       <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section>
-          <SectionHeader
-            title="Indexklausul"
-            actions={
-              write &&
-              open && (
-                <>
-                  {k.indexClause && !draft && can('index.write', k.companyId) && (
-                    <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'runIndex' })}>
-                      Räkna upp
+        {k.negotiationClause ? (
+          <section>
+            <SectionHeader
+              title="Förhandlingsklausul"
+              actions={
+                write &&
+                open && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={async () => {
+                        await api(`/contracts/${k.id}/negotiation-clause`, { method: 'DELETE', ...opts });
+                        load();
+                      }}
+                    >
+                      Ta bort
                     </Button>
-                  )}
-                  <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'index' })}>
-                    {k.indexClause ? 'Ändra' : 'Lägg till'}
-                  </Button>
-                </>
-              )
-            }
-          />
-          <Card className="px-4 py-3 text-[13px]">
-            {k.indexClause ? (
-              <dl className="grid grid-cols-2 gap-y-1.5">
-                <dt className="text-ink-3">Bas</dt>
-                <dd className="tabular">
-                  KPI {MONTH_LABEL[k.indexClause.baseMonth - 1]} {k.indexClause.baseYear}: {k.indexClause.baseValue.toLocaleString('sv-SE', { minimumFractionDigits: 2 })}
-                </dd>
-                <dt className="text-ink-3">Andel</dt>
-                <dd>{k.indexClause.sharePct} % av förändringen</dd>
-                <dt className="text-ink-3">Omräkning</dt>
-                <dd>1 {MONTH_LABEL[k.indexClause.adjustMonth - 1]} varje år</dd>
-                <dt className="text-ink-3">Golv</dt>
-                <dd>{k.indexClause.floorAtBase ? 'Aldrig under bashyran' : 'Inget golv'}</dd>
-                <dt className="text-ink-3">Senast uppräknad</dt>
-                <dd className="tabular">{k.indexClause.lastAdjusted ?? 'aldrig'}</dd>
-              </dl>
-            ) : (
-              <span className="text-ink-3">Hyran är inte indexreglerad.</span>
-            )}
-          </Card>
-        </section>
+                    <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'negotiation' })}>
+                      Ändra
+                    </Button>
+                  </>
+                )
+              }
+            />
+            <NegotiationClauseCard clause={k.negotiationClause} />
+          </section>
+        ) : (
+          <section>
+            <SectionHeader
+              title="Indexklausul"
+              actions={
+                write &&
+                open && (
+                  <>
+                    {k.indexClause && !draft && can('index.write', k.companyId) && (
+                      <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'runIndex' })}>
+                        Räkna upp
+                      </Button>
+                    )}
+                    {!k.indexClause && k.type === 'residential' && (
+                      <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'negotiation' })}>
+                        Förhandlingsklausul
+                      </Button>
+                    )}
+                    <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'index' })}>
+                      {k.indexClause ? 'Ändra' : 'Lägg till'}
+                    </Button>
+                  </>
+                )
+              }
+            />
+            <Card className="px-4 py-3 text-[13px]">
+              {k.indexClause ? (
+                <dl className="grid grid-cols-2 gap-y-1.5">
+                  <dt className="text-ink-3">Bas</dt>
+                  <dd className="tabular">
+                    KPI {MONTH_LABEL[k.indexClause.baseMonth - 1]} {k.indexClause.baseYear}: {k.indexClause.baseValue.toLocaleString('sv-SE', { minimumFractionDigits: 2 })}
+                  </dd>
+                  <dt className="text-ink-3">Andel</dt>
+                  <dd>{k.indexClause.sharePct} % av förändringen</dd>
+                  <dt className="text-ink-3">Omräkning</dt>
+                  <dd>1 {MONTH_LABEL[k.indexClause.adjustMonth - 1]} varje år</dd>
+                  <dt className="text-ink-3">Golv</dt>
+                  <dd>{k.indexClause.floorAtBase ? 'Aldrig under bashyran' : 'Inget golv'}</dd>
+                  <dt className="text-ink-3">Senast uppräknad</dt>
+                  <dd className="tabular">{k.indexClause.lastAdjusted ?? 'aldrig'}</dd>
+                </dl>
+              ) : (
+                <span className="text-ink-3">
+                  {k.type === 'residential'
+                    ? 'Hyran är inte indexreglerad och avtalet har ingen förhandlingsklausul. Välj Förhandlingsklausul om hyran förhandlas med Hyresgästföreningen.'
+                    : 'Hyran är inte indexreglerad.'}
+                </span>
+              )}
+            </Card>
+          </section>
+        )}
         <section>
           <SectionHeader
             title="Säkerheter"
@@ -786,6 +826,14 @@ function Dialogs({
           });
           done();
         }}
+      />
+      <NegotiationClauseDialog
+        open={kind === 'negotiation'}
+        contractId={k.id}
+        companyId={k.companyId}
+        initial={k.negotiationClause}
+        onClose={onClose}
+        onSaved={done}
       />
       <FormDialog
         open={kind === 'runIndex'}

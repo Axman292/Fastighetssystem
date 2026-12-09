@@ -21,6 +21,8 @@ export interface ContractPdfData {
   objects: { objectNr: string; type: string; areaM2: number | null; rooms: number | null; addressLine: string | null; apartmentNr: string | null; propertyName: string; designation: string }[];
   lines: { description: string; amountOre: number; vatRateBp: number; validFrom: string; validTo: string | null; article: string }[];
   indexClause: { baseYear: number; baseMonth: number; baseValue: number; sharePct: number; floorAtBase: boolean; adjustMonth: number } | null;
+  /** Förhandlingsklausul enligt hyresförhandlingslagen (bara bostadsavtal). */
+  negotiationClause?: { landlordParty: string; tenantParty: string; agreementDate: string | null } | null;
   deposits: { kind: string; amountOre: number; dueDate: string | null }[];
   /** Gränsdragningslistan skrivs ut som bilaga sist i avtalet när den har rader. */
   responsibility?: ResponsibilityPdfData | null;
@@ -229,6 +231,12 @@ export function renderContractPdf(d: ContractPdfData): Promise<Buffer> {
       '.',
   );
 
+  // Förhandlingsklausul
+  if (d.negotiationClause) {
+    heading('Förhandlingsklausul');
+    para(negotiationClauseText(d.negotiationClause));
+  }
+
   // Index
   if (d.indexClause) {
     const ic = d.indexClause;
@@ -299,4 +307,14 @@ export function renderContractPdf(d: ContractPdfData): Promise<Buffer> {
   }
   doc.end();
   return done;
+}
+
+/** Förhandlingsklausulens text i avtalet. */
+export function negotiationClauseText(n: { landlordParty: string; tenantParty: string; agreementDate: string | null }): string {
+  return (
+    `Hyresvärden och hyresgästen är överens om att hyran för lägenheten ska fastställas genom förhandling enligt den förhandlingsordning ` +
+    `som gäller mellan ${n.landlordParty} och ${n.tenantParty}${n.agreementDate ? ` (tecknad ${n.agreementDate})` : ''}, ` +
+    `eller den organisation som träder i någon av deras ställe. ` +
+    `Hyran kan därmed ändras genom en förhandlingsöverenskommelse enligt hyresförhandlingslagen (1978:304).`
+  );
 }

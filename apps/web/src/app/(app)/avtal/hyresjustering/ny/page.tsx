@@ -72,6 +72,7 @@ export default function NewRentAdjustmentPage() {
   const [contractTypes, setContractTypes] = useState<string[]>([]);
   const [articleCodes, setArticleCodes] = useState<string[]>(['rent']);
   const [includeIndexed, setIncludeIndexed] = useState(false);
+  const [negotiation, setNegotiation] = useState<'all' | 'only' | 'without'>('all');
   const [updateObjectRent, setUpdateObjectRent] = useState(true);
   const [reason, setReason] = useState('');
 
@@ -104,9 +105,10 @@ export default function NewRentAdjustmentPage() {
       contractTypes,
       articles: articleCodes,
       includeIndexed,
+      negotiation,
       updateObjectRent,
     }),
-    [effectiveDate, method, numeric, rounding, propertyIds, objectTypes, contractTypes, articleCodes, includeIndexed, updateObjectRent],
+    [effectiveDate, method, numeric, rounding, propertyIds, objectTypes, contractTypes, articleCodes, includeIndexed, negotiation, updateObjectRent],
   );
 
   // Förhandsvisningen räknas om när urvalet ändras.
@@ -256,6 +258,18 @@ export default function NewRentAdjustmentPage() {
               <div className="mb-1.5 text-[12px] font-medium text-ink-2">Hyresrader som ändras</div>
               <CheckList options={options} selected={articleCodes} onChange={setArticleCodes} />
               {!articleCodes.length && <p className="mt-1 text-[12px] text-bad">Välj minst en artikel</p>}
+            </div>
+            <div>
+              <div className="mb-1.5 text-[12px] font-medium text-ink-2">Förhandlade hyror</div>
+              <Select value={negotiation} onChange={(e) => setNegotiation(e.target.value as 'all' | 'only' | 'without')}>
+                <option value="all">Alla avtal</option>
+                <option value="only">Bara avtal med förhandlingsklausul</option>
+                <option value="without">Bara avtal utan förhandlingsklausul</option>
+              </Select>
+              <p className="mt-1 text-[12px] text-ink-3">
+                Välj Bara avtal med förhandlingsklausul när hyreshöjningen kommer från en förhandling med Hyresgästföreningen. Lediga objekt tas då med om
+                fastigheten har förhandlingsordning.
+              </p>
             </div>
             <Toggle checked={includeIndexed} onChange={setIncludeIndexed} label="Ta med avtal med indexklausul" hint="De räknas normalt upp med KPI under Indexuppräkning." />
             <Toggle

@@ -23,6 +23,11 @@ export const criteriaSchema = z
     articles: z.array(articleCode).min(1, 'Välj minst en artikel').max(30).default(['rent']),
     /** Avtal med indexklausul räknas normalt upp med KPI och tas inte med. */
     includeIndexed: z.boolean().default(false),
+    /**
+     * Förhandlade hyror: only = bara avtal med förhandlingsklausul (och objekt i
+     * fastigheter med förhandlingsordning), without = bara de utan, all = alla.
+     */
+    negotiation: z.enum(['all', 'only', 'without']).default('all'),
     /** Ändra också objektens hyra (även lediga objekt) från samma datum. */
     updateObjectRent: z.boolean().default(true),
   })
@@ -116,6 +121,7 @@ const LINES_SQL = `
     and (cardinality($3::uuid[]) = 0 or o.property_id = any($3::uuid[]))
     and (cardinality($4::text[]) = 0 or o.type = any($4::text[]))
     and (cardinality($5::text[]) = 0 or k.type = any($5::text[]))
+    and ($6::text = 'all' or ($6::text = 'only') = exists (select 1 from contract_negotiation_clause n where n.contract_id = k.id))
   order by p.name, o.object_nr, k.contract_nr, l.description`;
 
 const PRICES_SQL = `
@@ -132,6 +138,7 @@ const PRICES_SQL = `
   where o.active
     and (cardinality($2::uuid[]) = 0 or o.property_id = any($2::uuid[]))
     and (cardinality($3::text[]) = 0 or o.type = any($3::text[]))
+    and ($4::text = 'all' or ($4::text = 'only') = exists (select 1 from property_negotiation n where n.property_id = o.property_id))
   order by p.name, o.object_nr`;
 
 export interface Preview {
@@ -142,7 +149,14 @@ export interface Preview {
 
 /** Räknar fram vad justeringen skulle ändra, utan att spara något. */
 export async function previewAdjustment(client: PoolClient, c: Criteria): Promise<Preview> {
-  const { rows: lines } = await client.query(LINES_SQL, [c.effectiveDate, c.articles, c.propertyIds, c.objectTypes, c.contractTypes]);
+  const { rows: lines } = await client.query(LINES_SQL, [
+    c.effectiveDate,
+    c.articles,
+    c.propertyIds,
+    c.objectTypes,
+    c.contractTypes,
+    c.negotiation,
+  ]);
   const rows: PreviewRow[] = lines.map((l) => {
     const newOre = adjustedAmount(l.amountOre, c);
     return {
@@ -175,7 +189,7 @@ export async function previewAdjustment(client: PoolClient, c: Criteria): Promis
     // Objekt vars avtalsrad justeras får samma ändring av sin egen hyra.
     // Övriga objekt i urvalet (till exempel lediga) visas som egna rader.
     const withLine = new Set(rows.map((r) => r.objectId));
-    const { rows: prices } = await client.query(PRICES_SQL, [c.effectiveDate, c.propertyIds, c.objectTypes]);
+    const { rows: prices } = await client.query(PRICES_SQL, [c.effectiveDate, c.propertyIds, c.objectTypes, c.negotiation]);
     for (const p of prices) {
       const newOre = adjustedAmount(p.amountOre, c);
       const row: PreviewRow = {
