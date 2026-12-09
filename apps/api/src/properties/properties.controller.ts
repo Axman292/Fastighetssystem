@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
+import { z } from 'zod';
 import { parse } from '../common/validation';
 import { withContext } from '../db/db';
 import {
@@ -22,12 +23,14 @@ import {
   property,
   propertyInsurance,
   propertyLoan,
+  propertyNegotiation,
   propertyTaxAssessment,
   propertyTechnical,
   propertyValuation,
 } from '../db/schema';
 import { Ctx, dbContext, RequestContext, requireCompany } from '../auth/request-context';
 import { ChildKind, childSchemas, propertySchema, technicalSchema } from './property.schemas';
+import { propertyNegotiationSchema } from '../contracts/contract.schemas';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const childTables: Record<ChildKind, { table: PgTable & Record<string, any>; order: any }> = {
@@ -161,6 +164,77 @@ export class PropertiesController {
         .returning();
       return row;
     });
+  }
+
+  // ---- Förhandlingsordning med Hyresgästföreningen (en per fastighet) ----
+
+  /** Förhandlingsordningen, eller null om fastigheten inte har någon. */
+  @Get(':id/negotiation')
+  async getNegotiation(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
+    return withContext(dbContext(ctx, ctx.access.map((a) => a.companyId)), async (db, client) => {
+      const [row] = await db.select().from(propertyNegotiation).where(eq(propertyNegotiation.propertyId, id));
+      if (!row) return null;
+      // Bostadsavtal i fastigheten som saknar förhandlingsklausul (och indexklausul).
+      const { rows } = await client.query(
+        `select count(distinct k.id)::int as n
+         from contract k
+         join contract_object x on x.contract_id = k.id
+         join rental_object o on o.id = x.object_id
+         where o.property_id = $1 and k.type = 'residential' and k.status in ('draft','active','terminated')
+           and not exists (select 1 from contract_negotiation_clause c where c.contract_id = k.id)
+           and not exists (select 1 from contract_index_clause c where c.contract_id = k.id)`,
+        [id],
+      );
+      return { ...row, contractsWithoutClause: rows[0].n as number };
+    });
+  }
+
+  /**
+   * Sparar förhandlingsordningen. Nya bostadsavtal i fastigheten får den som
+   * förhandlingsklausul. Med applyToContracts får också befintliga bostadsavtal
+   * utan förhandlings- eller indexklausul den.
+   */
+  @Put(':id/negotiation')
+  saveNegotiation(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const companyId = requireCompany(ctx, 'property.write');
+    const { applyToContracts, ...data } = parse(
+      propertyNegotiationSchema.extend({ applyToContracts: z.boolean().default(false) }),
+      body,
+    );
+    return withContext(dbContext(ctx), async (db, client) => {
+      const [p] = await db.select({ id: property.id }).from(property).where(and(eq(property.id, id), eq(property.companyId, companyId)));
+      if (!p) throw new NotFoundException('Fastigheten finns inte i valt bolag');
+      const set = { ...data, agreementDate: data.agreementDate ?? null, note: data.note ?? null };
+      const [row] = await db
+        .insert(propertyNegotiation)
+        .values({ ...set, propertyId: id, companyId })
+        .onConflictDoUpdate({ target: propertyNegotiation.propertyId, set })
+        .returning();
+      let applied = 0;
+      if (applyToContracts) {
+        const res = await client.query(
+          `insert into contract_negotiation_clause (contract_id, company_id, landlord_party, tenant_party, agreement_date)
+           select distinct k.id, k.company_id, $2, $3, $4::date
+           from contract k
+           join contract_object x on x.contract_id = k.id
+           join rental_object o on o.id = x.object_id
+           where o.property_id = $1 and k.type = 'residential' and k.status in ('draft','active','terminated')
+             and not exists (select 1 from contract_negotiation_clause c where c.contract_id = k.id)
+             and not exists (select 1 from contract_index_clause c where c.contract_id = k.id)`,
+          [id, set.landlordParty, set.tenantParty, set.agreementDate],
+        );
+        applied = res.rowCount ?? 0;
+      }
+      return { ...row, applied };
+    });
+  }
+
+  /** Tar bort förhandlingsordningen. Klausuler i befintliga avtal ligger kvar. */
+  @Delete(':id/negotiation')
+  @HttpCode(204)
+  async deleteNegotiation(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
+    requireCompany(ctx, 'property.write');
+    await withContext(dbContext(ctx), (db) => db.delete(propertyNegotiation).where(eq(propertyNegotiation.propertyId, id)));
   }
 
   // ---- Underregister: byggnader, taxering, försäkring, värdering, lån, underhåll ----

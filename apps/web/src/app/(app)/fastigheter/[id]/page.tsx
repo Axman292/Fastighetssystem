@@ -8,6 +8,7 @@ import { FieldDef, FormDialog, FormFields, fromRow, toBody } from '@/components/
 import { ObjectTable } from '@/components/object-table';
 import { PropertyEconomy } from '@/components/property-economy';
 import { PropertyCompliance } from '@/components/compliance';
+import { PropertyNegotiationSection } from '@/components/negotiation';
 import { Badge, Button, Card, ErrorNote, PageHeader, Stat, Table, Tabs, Td } from '@/components/ui';
 import { api, ApiError, errorsOutside } from '@/lib/api';
 import { newObjectExtraFields, objectFields, propertyFields } from '@/lib/fields';
@@ -141,7 +142,12 @@ export default function PropertyPage({ params }: { params: Promise<{ id: string 
 
       {tab === 'resultat' && <PropertyEconomy propertyId={id} companyId={p.companyId} editable={can('budget.write', p.companyId)} />}
 
-      {tab === 'uppgifter' && <PropertyForm property={p} editable={editable} onSaved={load} onDeleted={() => router.push('/fastigheter')} />}
+      {tab === 'uppgifter' && (
+        <div className="space-y-10">
+          <PropertyForm property={p} editable={editable} onSaved={load} onDeleted={() => router.push('/fastigheter')} />
+          <PropertyNegotiationSection propertyId={id} companyId={p.companyId} editable={editable} />
+        </div>
+      )}
 
       {tab === 'byggnader' && (
         <CrudTable<{ id: string; name: string; addressLine: string | null; constructionYear: number | null; energyClass: string | null; floors: number | null }>
