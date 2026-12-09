@@ -1,5 +1,7 @@
 import PDFDocument from 'pdfkit';
 import { drawResponsibility, ResponsibilityPdfData } from '../responsibility/responsibility-pdf';
+import type { CompanyInfo } from '../billing/invoice-store';
+import { sender, topBand } from '../billing/letterhead';
 
 /** Det PDF:en behöver, i samma form som GET /contracts/:id ger. */
 export interface ContractPdfData {
@@ -22,6 +24,8 @@ export interface ContractPdfData {
   deposits: { kind: string; amountOre: number; dueDate: string | null }[];
   /** Gränsdragningslistan skrivs ut som bilaga sist i avtalet när den har rader. */
   responsibility?: ResponsibilityPdfData | null;
+  /** Bolagets logotyp och färg (Bolag → Fakturans utseende), samma som på avierna. */
+  letterhead?: CompanyInfo | null;
 }
 
 interface Template {
@@ -115,6 +119,15 @@ export function renderContractPdf(d: ContractPdfData): Promise<Buffer> {
     doc.moveDown(0.3).font('Helvetica').fontSize(9.5);
   };
   const para = (text: string) => doc.font('Helvetica').fontSize(9.5).fillColor(ink).text(text, { width, lineGap: 2 });
+
+  // Logotyp och färglist överst, som på avierna. Utan logotyp står bolaget under Parter.
+  if (d.letterhead?.logo) {
+    sender(doc, d.letterhead, 60, width / 2);
+    doc.x = 60;
+    doc.y = Math.max(doc.y, 56) + 18;
+  } else if (d.letterhead) {
+    topBand(doc, d.letterhead);
+  }
 
   // Rubrik
   doc.font('Helvetica-Bold').fontSize(17).fillColor(ink).text(t.title);
