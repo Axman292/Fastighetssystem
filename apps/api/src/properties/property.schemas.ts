@@ -41,6 +41,14 @@ export const propertySchema = z.object({
   acquisitionPriceSek: optSek,
   soldDate: optDate,
   notes: z.string().max(5000).nullable().optional(),
+  /** Fastighetens kortnamn i objektsnumren, t.ex. BANK i BANK-1001 */
+  shortCode: z
+    .string()
+    .trim()
+    .transform((v) => (v ? v.toUpperCase() : null))
+    .refine((v) => v === null || /^[A-Z0-9ÅÄÖ]{1,10}$/.test(v), 'Bara bokstäver och siffror, högst 10 tecken')
+    .nullable()
+    .optional(),
 });
 
 export const objectSchema = z.object({

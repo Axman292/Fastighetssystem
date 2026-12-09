@@ -81,4 +81,17 @@ describe('importcentral, tillägg och medhyresgäster', () => {
     const v = (await agent.post(`/imports/${batch}/validate`).expect(200)).body;
     expect(v.perEntity.contract.error).toBe(1);
   });
+
+  it('hittar objekt som bytt nummer på det gamla numret', async () => {
+    const t1 = (await agent.get('/objects').query({ q: 'T1' }).expect(200)).body.find((o: any) => o.objectNr === 'T1');
+    await agent.post('/objects/renumber').send({ changes: [{ id: t1.id, newNr: 'TILL-1001' }] }).expect(200);
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Objekt');
+    ws.addRow(HEAD);
+    ws.addRow(['Lund Tillägg 1', 'T1', 'Lägenhet', 50, 'Testgatan 1', 8000, '2026-11-01', 'Nej', null, null, null, null, null, null, null, null, null]);
+    const batch = (await agent.post('/imports').send({ name: 'Gamla nummer', sourceSystem: 'generic' }).expect(201)).body.id;
+    await agent.post(`/imports/${batch}/files`).attach('files', Buffer.from(await wb.xlsx.writeBuffer()), 'gamla.xlsx').expect(200);
+    const v = (await agent.post(`/imports/${batch}/validate`).expect(200)).body;
+    expect(v.perEntity.object).toMatchObject({ new: 0, error: 0 });
+  });
 });

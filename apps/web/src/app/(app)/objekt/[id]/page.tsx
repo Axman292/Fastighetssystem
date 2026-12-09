@@ -19,6 +19,7 @@ interface ObjectDetail {
   propertyName: string;
   designation: string;
   objectNr: string;
+  formerNrs: string[];
   type: string;
   areaM2: number | null;
   active: boolean;
@@ -77,7 +78,7 @@ export default function ObjectPage({ params }: { params: Promise<{ id: string }>
       </div>
       <PageHeader
         title={`${OBJECT_TYPE_LABEL[o.type]} ${o.objectNr}`}
-        description={`${o.propertyName} · ${o.designation} · ${o.companyName}`}
+        description={`${o.propertyName} · ${o.designation} · ${o.companyName}${o.formerNrs?.length ? ` · Tidigare nr ${o.formerNrs.join(', ')}` : ''}`}
         actions={o.active ? <Badge tone="good">Aktivt</Badge> : <Badge>Inaktivt</Badge>}
       />
       <Card className="mb-4 flex items-center gap-4 px-4 py-3 text-[13px]">

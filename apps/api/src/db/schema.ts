@@ -221,6 +221,7 @@ export const property = pgTable('property', {
   acquisitionPriceSek: sek('acquisition_price_sek'),
   soldDate: date('sold_date'),
   notes: text('notes'),
+  shortCode: text('short_code'),
   ...audit,
 });
 
