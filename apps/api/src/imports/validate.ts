@@ -416,7 +416,8 @@ async function loadExisting(client: PoolClient, sourceSystem: string): Promise<E
     props: await q(`select id, designation, name, category, address_line, postal_code, city, municipality, construction_year,
                            area_boa_m2::float, area_loa_m2::float, area_bta_m2::float, site_area_m2::float from property`),
     objs: await q(`select o.id, o.object_nr, o.property_id, o.type, o.area_m2::float, o.rooms::float, o.floor, o.apartment_nr,
-                          o.address_line, o.description, c.monthly_rent_ore::float as rent, c.vat_liable
+                          o.address_line, o.description, c.monthly_rent_ore::float as rent, c.vat_liable,
+                          (select coalesce(array_agg(h.old_nr), '{}') from rental_object_nr_history h where h.object_id = o.id) as former_nrs
                    from rental_object o left join rental_object_current c on c.object_id = o.id`),
     customers: await q(`select id, customer_nr, kind, name, national_id, email, phone, address_line, care_of, postal_code, city,
                                invoice_reference from customer`),
@@ -554,7 +555,10 @@ export async function validateBatch(client: PoolClient, batch: BatchInfo, decisi
   }
 
   // ---- Objekt
-  const objByNr = new Map(ex.objs.map((o) => [String(o.object_nr), o]));
+  // Objekt som bytt nummer hittas även på sina tidigare nummer (t.ex. Hogias), men nuvarande nummer går först
+  const objByNr = new Map<string, any>();
+  for (const o of ex.objs) for (const n of o.former_nrs ?? []) objByNr.set(String(n), o);
+  for (const o of ex.objs) objByNr.set(String(o.object_nr), o);
   const propRecByName = new Map<string, Rec>();
   for (const p of by('property')) {
     for (const n of [p.key, norm(p.data.designation ?? ''), norm(p.data.name ?? '')]) if (n && !propRecByName.has(n)) propRecByName.set(n, p);
@@ -1156,7 +1160,9 @@ export async function validateBatch(client: PoolClient, batch: BatchInfo, decisi
       }
     }
     if (!d._link) {
-      const o = ex.objs.find((x) => tokens.has(String(x.object_nr)));
+      const o =
+        ex.objs.find((x) => tokens.has(String(x.object_nr))) ??
+        ex.objs.find((x) => (x.former_nrs ?? []).some((n: string) => tokens.has(String(n))));
       if (o) {
         const p = ex.periods
           .filter((x) => x.object_id === o.id && ['active', 'terminated'].includes(x.status))

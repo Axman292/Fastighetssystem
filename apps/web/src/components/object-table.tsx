@@ -16,6 +16,7 @@ export interface ObjectRow {
   propertyName: string;
   designation: string;
   objectNr: string;
+  formerNrs?: string[];
   type: string;
   areaM2: number | null;
   rooms: number | null;
@@ -82,7 +83,11 @@ export function ObjectTable({ propertyId, version = 0, hideProperty }: { propert
           <tr key={r.id} className="cursor-pointer hover:bg-subtle/60" onClick={() => router.push(`/objekt/${r.id}`)}>
             <Td className="font-medium">
               <Link href={`/objekt/${r.id}`}>{r.objectNr}</Link>
-              {r.addressLine && <div className="text-[12px] font-normal text-ink-3">{r.addressLine}</div>}
+              {(r.addressLine || r.formerNrs?.length) && (
+                <div className="text-[12px] font-normal text-ink-3">
+                  {[r.addressLine, r.formerNrs?.length ? `tidigare ${r.formerNrs.join(', ')}` : null].filter(Boolean).join(' · ')}
+                </div>
+              )}
             </Td>
             {!hideProperty && <Td className="text-ink-2">{r.propertyName}</Td>}
             <Td>

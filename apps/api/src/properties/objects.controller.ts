@@ -23,12 +23,15 @@ import { Db, withContext } from '../db/db';
 import { rentalObject, rentalObjectPrice, rentalObjectVat } from '../db/schema';
 import { Ctx, dbContext, RequestContext, requireCompany, requirePermission } from '../auth/request-context';
 import { newObjectSchema, objectSchema, priceSchema, RESIDENTIAL_TYPES, vatSchema } from './property.schemas';
+import { checkRenumber, naturalCompare, RenumberObject, RenumberProperty, SHORT_CODE_RE, shortCodes, suggestNumbers } from './renumber';
 
 const LIST_SQL = `
   select o.id, o.company_id as "companyId", c.name as "companyName", o.property_id as "propertyId",
          p.name as "propertyName", p.designation, o.object_nr as "objectNr", o.type,
          o.area_m2::float as "areaM2", o.rooms::float as rooms, o.floor, o.apartment_nr as "apartmentNr",
          o.address_line as "addressLine", o.active,
+         (select coalesce(array_agg(h.old_nr order by h.changed_at desc), '{}') from rental_object_nr_history h
+           where h.object_id = o.id and h.old_nr <> o.object_nr) as "formerNrs",
          cur.monthly_rent_ore::float as "monthlyRentOre", cur.vat_liable as "vatLiable",
          st.status, st.current_contract_id as "currentContractId", st.current_until::text as "currentUntil",
          st.next_contract_id as "nextContractId", st.next_from::text as "nextFrom",
@@ -42,7 +45,8 @@ const LIST_SQL = `
   where ($4::uuid is null or o.id = $4) and ($5::text is null or st.status = $5) and ($1::uuid is null or o.property_id = $1)
     and ($2::text is null or o.type = $2)
     and ($3::text is null or o.object_nr ilike '%' || $3 || '%' or o.address_line ilike '%' || $3 || '%'
-         or p.name ilike '%' || $3 || '%')
+         or p.name ilike '%' || $3 || '%'
+         or exists (select 1 from rental_object_nr_history h where h.object_id = o.id and h.old_nr ilike '%' || $3 || '%'))
   order by p.name, o.object_nr`;
 
 /**
@@ -81,8 +85,134 @@ export interface DeleteSummary {
   }[];
 }
 
+const shortCodeSchema = z
+  .string()
+  .trim()
+  .transform((v) => v.toUpperCase())
+  .refine((v) => SHORT_CODE_RE.test(v), 'Kortnamnet får bara innehålla bokstäver och siffror, högst 10 tecken');
+
+const renumberPreviewSchema = z.object({
+  propertyId: z.string().uuid().optional(),
+  /** Kortnamn per fastighet som användaren har ändrat i förhandsvisningen */
+  shortCodes: z.record(z.string().uuid(), shortCodeSchema).optional(),
+});
+
+const renumberSchema = z.object({
+  changes: z.array(z.object({ id: z.string().uuid(), newNr: z.string().max(200) })).max(5000),
+  shortCodes: z.record(z.string().uuid(), shortCodeSchema).optional(),
+  dryRun: z.boolean().optional(),
+});
+
+/** Bolag där användaren får ändra objekt: valt bolag, eller alla med behörighet i koncernvyn. */
+function writableCompanies(ctx: RequestContext): string[] {
+  if (ctx.activeCompanyId) {
+    requirePermission(ctx, ctx.activeCompanyId, 'property.write');
+    return [ctx.activeCompanyId];
+  }
+  const ids = ctx.access.filter((a) => a.permissions.includes('property.write')).map((a) => a.companyId);
+  if (!ids.length) throw new ForbiddenException('Du saknar behörighet för detta');
+  return ids;
+}
+
+async function loadForRenumber(client: PoolClient) {
+  const props = (
+    await client.query<RenumberProperty & { companyName: string; designation: string }>(
+      `select p.id, p.company_id as "companyId", c.name as "companyName", p.name, p.designation,
+              p.address_line as "addressLine", p.short_code as "shortCode"
+         from property p join company c on c.id = p.company_id
+        order by c.name, p.name`,
+    )
+  ).rows;
+  const objects = (
+    await client.query<RenumberObject & { active: boolean; formerNrs: string[] }>(
+      `select o.id, o.company_id as "companyId", o.property_id as "propertyId", o.object_nr as "objectNr", o.type,
+              o.apartment_nr as "apartmentNr", o.address_line as "addressLine", o.description, o.active,
+              (select coalesce(array_agg(h.old_nr order by h.changed_at desc), '{}') from rental_object_nr_history h
+                where h.object_id = o.id and h.old_nr <> o.object_nr) as "formerNrs"
+         from rental_object o`,
+    )
+  ).rows;
+  return { props, objects };
+}
+
 @Controller('objects')
 export class ObjectsController {
+  /**
+   * Förslag på nya, logiska objektsnummer (BANK-1001, BANK-P01 ...) för alla objekt
+   * i valt bolag, eller i alla bolag användaren får ändra i. Ändrar ingenting.
+   */
+  @Post('renumber/preview')
+  @HttpCode(200)
+  async renumberPreview(@Ctx() ctx: RequestContext, @Body() body: unknown) {
+    const { propertyId, shortCodes: overrides } = parse(renumberPreviewSchema, body ?? {});
+    const companyIds = writableCompanies(ctx);
+    return withContext(dbContext(ctx, companyIds), async (_db, client) => {
+      const all = await loadForRenumber(client);
+      const codes = shortCodes(all.props, overrides);
+      const suggestions = new Map(suggestNumbers(all.props, all.objects, overrides).map((s) => [s.id, s]));
+      const props = all.props.filter((p) => !propertyId || p.id === propertyId);
+      const order = new Map(props.map((p, i) => [p.id, i]));
+      const rows = all.objects
+        .filter((o) => order.has(o.propertyId))
+        .sort((a, b) => order.get(a.propertyId)! - order.get(b.propertyId)! || naturalCompare(a.objectNr, b.objectNr))
+        .map((o) => ({
+          ...o,
+          suggestedNr: suggestions.get(o.id)!.suggestedNr,
+          note: suggestions.get(o.id)!.note,
+        }));
+      return {
+        properties: props.filter((p) => rows.some((r) => r.propertyId === p.id)).map((p) => ({ ...p, suggestedShortCode: codes.get(p.id)! })),
+        rows,
+      };
+    });
+  }
+
+  /**
+   * Byter objektsnummer för många objekt i en transaktion. Det gamla numret sparas
+   * i historiken (trigger i databasen). Med dryRun kontrolleras bara listan.
+   */
+  @Post('renumber')
+  @HttpCode(200)
+  async renumber(@Ctx() ctx: RequestContext, @Body() body: unknown) {
+    const { changes, shortCodes: codes, dryRun } = parse(renumberSchema, body);
+    const companyIds = writableCompanies(ctx);
+    return withContext(dbContext(ctx, companyIds), async (_db, client) => {
+      const { props, objects } = await loadForRenumber(client);
+      const current = new Map(objects.map((o) => [o.id, o.objectNr]));
+      const real = changes.map((c) => ({ id: c.id, newNr: c.newNr.trim() })).filter((c) => !current.has(c.id) || current.get(c.id) !== c.newNr);
+      const problems = checkRenumber(objects, real);
+      const knownProps = new Set(props.map((p) => p.id));
+      for (const id of Object.keys(codes ?? {})) {
+        if (!knownProps.has(id))
+          problems.push({
+            id,
+            message: 'Fastigheten finns inte, eller så saknar du behörighet att ändra den',
+          });
+      }
+      if (problems.length || dryRun)
+        return {
+          changed: problems.length ? 0 : real.length,
+          problems,
+          applied: false,
+        };
+      await client.query('set constraints rental_object_company_id_object_nr_key deferred');
+      if (real.length) {
+        await client.query(
+          `update rental_object o set object_nr = c.nr
+             from unnest($1::uuid[], $2::text[]) as c(id, nr)
+            where o.id = c.id`,
+          [real.map((c) => c.id), real.map((c) => c.newNr)],
+        );
+      }
+      for (const [id, code] of Object.entries(codes ?? {})) {
+        await client.query('update property set short_code = $2 where id = $1 and short_code is distinct from $2', [id, code]);
+      }
+      // Kontrollera unikheten innan transaktionen avslutas så att felet blir begripligt
+      await client.query('set constraints rental_object_company_id_object_nr_key immediate');
+      return { changed: real.length, problems: [], applied: true };
+    });
+  }
+
   /**
    * Tar bort alla inaktiva objekt som saknar historik, i valt bolag eller i alla bolag
    * användaren får ändra i (koncernvyn). Objekt med avtal, fakturor m.m. hoppas över
