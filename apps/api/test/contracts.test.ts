@@ -1,3 +1,6 @@
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -298,6 +301,34 @@ describe('avtal', () => {
     const pdf = await agent.get(`/contracts/${commercial}/pdf`).buffer(true).expect(200);
     expect(pdf.headers['content-type']).toBe('application/pdf');
     expect((pdf.body as Buffer).subarray(0, 4).toString()).toBe('%PDF');
+  });
+
+  it('skickar avtalet med e-post och noterar det i historiken', async () => {
+    const outbox = mkdtempSync(join(tmpdir(), 'avtal-outbox-'));
+    const saved = { OUTBOX_DIR: process.env.OUTBOX_DIR, BREVO_API_KEY: process.env.BREVO_API_KEY, SMTP_HOST: process.env.SMTP_HOST };
+    process.env.OUTBOX_DIR = outbox;
+    delete process.env.BREVO_API_KEY;
+    delete process.env.SMTP_HOST;
+    try {
+      await agent.post(`/contracts/${commercial}/send`).send({ to: 'inte-en-adress', subject: 'x', message: 'y' }).expect(400);
+      const r = await agent
+        .post(`/contracts/${commercial}/send`)
+        .send({ to: 'Hyresgast@Example.se', subject: 'Hyresavtal att underteckna', message: 'Hej, avtalet bifogas.' })
+        .expect(201);
+      expect(r.body).toMatchObject({ status: 'test', to: 'hyresgast@example.se' });
+      const files = readdirSync(outbox);
+      expect(files).toHaveLength(1);
+      const eml = readFileSync(join(outbox, files[0]), 'utf8');
+      expect(eml).toMatch(/hyresavtal-\d+\.pdf/);
+      expect(eml).toContain('To: hyresgast@example.se');
+      const k = await agent.get(`/contracts/${commercial}`).expect(200);
+      expect(k.body.events.some((e: { kind: string; description: string }) => e.kind === 'sent' && e.description.includes('hyresgast@example.se'))).toBe(true);
+    } finally {
+      for (const [key, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[key];
+        else process.env[key] = v;
+      }
+    }
   });
 
   it('visar uthyrningsgrad per fastighet', async () => {

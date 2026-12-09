@@ -117,3 +117,10 @@ export const indexRunSchema = z.object({
   year: z.number().int().min(1990).max(2200),
   contractIds: z.array(z.string().uuid()).optional(),
 });
+
+/** Skicka avtalet som PDF med e-post. Ämne och text fylls i av sidan men kan ändras. */
+export const sendContractSchema = z.object({
+  to: z.string().trim().toLowerCase().email().max(200),
+  subject: z.string().trim().min(1, 'Ange ett ämne').max(200),
+  message: z.string().trim().min(1, 'Skriv ett meddelande').max(5000),
+});

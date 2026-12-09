@@ -97,7 +97,7 @@ interface ContractDetail {
 }
 
 type DialogState =
-  | { kind: 'activate' | 'terminate' | 'extend' | 'cancel' | 'withdraw' | 'addLine' | 'index' | 'runIndex' | 'addDeposit' | 'note' | 'addObject' }
+  | { kind: 'activate' | 'terminate' | 'extend' | 'cancel' | 'withdraw' | 'addLine' | 'index' | 'runIndex' | 'addDeposit' | 'note' | 'addObject' | 'send' }
   | { kind: 'editLine' | 'changeLine' | 'endLine'; line: Line }
   | { kind: 'editDeposit'; deposit: Deposit };
 
@@ -125,6 +125,7 @@ export default function ContractPage({ params }: { params: Promise<{ id: string 
   const [showHistory, setShowHistory] = useState(false);
   const [alerts, setAlerts] = useState<ContractAlert[] | null>(null);
   const [freeObjects, setFreeObjects] = useState<ObjectRow[]>([]);
+  const [sent, setSent] = useState<SendResult | null>(null);
   const { articles } = useArticles();
 
   const load = useCallback(() => {
@@ -164,6 +165,11 @@ export default function ContractPage({ params }: { params: Promise<{ id: string 
       <a href={`/api/contracts/${id}/pdf`} target="_blank" rel="noreferrer">
         <Button variant="secondary">{draft ? 'Förhandsgranska PDF' : 'Avtal som PDF'}</Button>
       </a>
+      {write && open && (
+        <Button variant="secondary" onClick={() => setDialog({ kind: 'send' })}>
+          Skicka avtal
+        </Button>
+      )}
       {write && draft && (
         <Button variant="ghost" onClick={() => setDialog({ kind: 'cancel' })}>
           Makulera
@@ -215,6 +221,24 @@ export default function ContractPage({ params }: { params: Promise<{ id: string 
         )}
         {draft && <span className="text-ink-2">Utkast. Kontrollera objekt och hyresrader och aktivera när avtalet är undertecknat.</span>}
       </div>
+
+      {sent && (
+        <div
+          className={cx(
+            'mb-6 flex items-start gap-3 rounded-lg px-4 py-3 text-[13px]',
+            sent.status === 'sent' ? 'bg-good-soft text-good' : 'bg-warn-soft text-warn',
+          )}
+        >
+          <div className="flex-1">
+            {sent.status === 'sent'
+              ? `Avtalet är skickat till ${sent.to}.${draft ? ' Aktivera avtalet när du fått det underskrivet.' : ''}`
+              : `Avtalet skickades inte på riktigt till ${sent.to}. ${sent.note ?? 'E-post är inte inkopplad, så utskicket sparades bara som test.'}`}
+          </div>
+          <button className="text-[12px] hover:underline" onClick={() => setSent(null)}>
+            Stäng
+          </button>
+        </div>
+      )}
 
       <div className="mb-8 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Hyra per månad" value={fmtOre(k.monthlyOre)} sub={k.monthlyVatOre ? `+ ${fmtOre(k.monthlyVatOre)} moms` : 'momsfri'} />
@@ -539,6 +563,10 @@ export default function ContractPage({ params }: { params: Promise<{ id: string 
         post={post}
         done={done}
         afterCancel={() => router.push('/avtal')}
+        onSent={(r) => {
+          setSent(r);
+          done();
+        }}
       />
     </>
   );
@@ -552,6 +580,7 @@ function Dialogs({
   post,
   done,
   afterCancel,
+  onSent,
 }: {
   dialog: DialogState | null;
   contract: ContractDetail;
@@ -560,6 +589,7 @@ function Dialogs({
   post: (path: string, body?: Record<string, unknown>) => Promise<unknown>;
   done: () => void;
   afterCancel: () => void;
+  onSent: (r: SendResult) => void;
 }) {
   const opts = { companyId: k.companyId };
   const { articles } = useArticles();
@@ -575,6 +605,27 @@ function Dialogs({
 
   return (
     <>
+      <FormDialog
+        open={kind === 'send'}
+        title="Skicka avtal med e-post"
+        fields={[
+          {
+            key: 'to',
+            label: 'Till',
+            required: true,
+            hint: k.customer.email ? undefined : 'Hyresgästen saknar e-postadress. Skriv in en adress eller lägg till den på kunden.',
+          },
+          { key: 'subject', label: 'Ämne', required: true },
+          { key: 'message', label: 'Meddelande', type: 'textarea', required: true, hint: 'Avtalet bifogas som PDF, med gränsdragningslistan om avtalet har en.' },
+        ]}
+        initial={{ to: k.customer.email ?? '', subject: sendSubject(k), message: sendMessage(k) }}
+        onClose={onClose}
+        submit={async (body) => {
+          const r = await post('/send', body);
+          onSent(r as SendResult);
+        }}
+        submitLabel="Skicka"
+      />
       <FormDialog
         open={kind === 'activate'}
         title="Aktivera avtal"
@@ -775,4 +826,27 @@ function Dialogs({
       />
     </>
   );
+}
+
+interface SendResult {
+  status: 'sent' | 'test';
+  note: string | null;
+  to: string;
+}
+
+function sendSubject(k: ContractDetail): string {
+  return `${k.status === 'draft' ? 'Hyresavtal att underteckna' : 'Hyresavtal'} ${k.contractNr} från ${k.companyName}`;
+}
+
+/** Förslag på mejltext. Kan ändras i dialogen innan avtalet skickas. */
+function sendMessage(k: ContractDetail): string {
+  const objects = k.objects.map((o) => `${o.objectNr} (${o.propertyName})`).join(', ');
+  const what = objects ? ` för ${objects}` : '';
+  const body =
+    k.status === 'draft'
+      ? `Bifogat finns hyresavtal ${k.contractNr}${what}.\n\n` +
+        'Läs igenom avtalet och skriv under. Skicka sedan tillbaka det underskrivna avtalet till oss, ' +
+        'till exempel som en inskannad PDF eller ett tydligt foto som svar på det här mejlet.'
+      : `Bifogat finns en kopia av hyresavtal ${k.contractNr}${what}.`;
+  return `Hej ${k.customer.name},\n\n${body}\n\nHör av dig om du har frågor.\n\nVänliga hälsningar\n${k.companyName}`;
 }

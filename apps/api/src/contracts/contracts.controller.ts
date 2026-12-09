@@ -40,6 +40,7 @@ import {
   indexClauseSchema,
   indexRunSchema,
   lineSchema,
+  sendContractSchema,
   terminateSchema,
   updateContractSchema,
 } from './contract.schemas';
@@ -49,6 +50,7 @@ import { attentionItems } from './attention';
 import { renderContractPdf } from './contract-pdf';
 import { guardPersonalId } from '../common/personal-id';
 import { responsibilityPdfData } from '../responsibility/responsibility.controller';
+import { deliverEmail } from '../billing/delivery';
 
 type ContractRow = typeof contract.$inferSelect;
 
@@ -220,12 +222,57 @@ export class ContractsController {
 
   @Get(':id/pdf')
   async pdf(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
-    const data = await this.get(ctx, id);
-    const responsibility = await withContext(dbContext(ctx, ctx.access.map((a) => a.companyId)), (_db, client) => responsibilityPdfData(client, id));
-    const buf = await renderContractPdf({ ...data, responsibility });
+    const { data, buf } = await this.renderPdf(ctx, id);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="hyresavtal-${data.contractNr}.pdf"`);
     res.send(buf);
+  }
+
+  private async renderPdf(ctx: RequestContext, id: string) {
+    const data = await this.get(ctx, id);
+    const responsibility = await withContext(dbContext(ctx, ctx.access.map((a) => a.companyId)), (_db, client) => responsibilityPdfData(client, id));
+    const buf = await renderContractPdf({ ...data, responsibility });
+    return { data, buf };
+  }
+
+  /**
+   * Skickar avtalet som PDF med e-post till hyresgästen (eller annan mottagare).
+   * Bolagets fakturamejl blir svarsadress. Utskicket noteras i avtalets historik.
+   * I testmiljön gäller samma spärrlista som för avier (EMAIL_ALLOWLIST).
+   */
+  @Post(':id/send')
+  async send(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    requireCompany(ctx, 'contract.write');
+    const { to, subject, message } = parse(sendContractSchema, body);
+    const k = await withContext(dbContext(ctx), (db) => load(db, id));
+    if (k.status === 'cancelled') throw new ConflictException('Avtalet är makulerat och kan inte skickas');
+    const { data, buf } = await this.renderPdf(ctx, id);
+    const company = await withContext(dbContext(ctx), async (_db, client) => {
+      const { rows } = await client.query('select name, invoice_email as "invoiceEmail" from company where id = $1', [k.companyId]);
+      return rows[0] as { name: string; invoiceEmail: string | null };
+    });
+    let out: { status: 'sent' | 'test'; note: string | null };
+    try {
+      out = await deliverEmail(
+        {
+          fromName: company.name,
+          to,
+          replyTo: company.invoiceEmail,
+          subject,
+          text: message,
+          attachments: [{ filename: `hyresavtal-${data.contractNr}.pdf`, content: buf, contentType: 'application/pdf' }],
+        },
+        `${k.companyId}-avtal-${data.contractNr}-${Date.now()}`,
+      );
+    } catch (err) {
+      throw new BadRequestException(`Avtalet kunde inte skickas: ${(err as Error).message}`);
+    }
+    const description =
+      out.status === 'sent'
+        ? `Avtalet skickat med e-post till ${to}`
+        : `Avtalet sparat som test, inte skickat till ${to}${out.note ? `. ${out.note}` : ''}`;
+    await withContext(dbContext(ctx), (db) => addEvent(db, k, 'sent', description.slice(0, 1000)));
+    return { status: out.status, note: out.note, to };
   }
 
   /**
