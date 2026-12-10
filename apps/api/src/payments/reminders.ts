@@ -55,7 +55,8 @@ const CANDIDATE_SQL = `
          coalesce((select max(r.level) from reminder r where r.invoice_id = i.id), 0) as "lastLevel",
          (select r.reminder_date::text from reminder r where r.invoice_id = i.id order by r.level desc limit 1) as "lastReminderDate",
          (select r.due_date::text from reminder r where r.invoice_id = i.id order by r.level desc limit 1) as "lastDueDate",
-         co.reminder_fee_ore::float as "companyFeeOre", co.reminder_grace_days as "graceDays", co.late_interest_bp as "interestBp",
+         -- Påminnelseavgift bara när bolaget har markerat att den är avtalad (lagen om ersättning för inkassokostnader)
+         (case when co.reminder_fee_agreed then co.reminder_fee_ore else 0 end)::float as "companyFeeOre", co.reminder_grace_days as "graceDays", co.late_interest_bp as "interestBp",
          coalesce((select sum(pb.unallocated_ore) from payment_balance pb where pb.customer_id = i.customer_id), 0)::float as "unallocatedOre",
          cu.delivery_method as "deliveryMethod", cu.email,
          coalesce(cu.invoice_address_line, cu.address_line) as "addressLine"

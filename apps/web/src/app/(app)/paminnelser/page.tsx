@@ -33,7 +33,7 @@ interface Candidate {
 
 interface Suggestion {
   date: string;
-  settings: { feeOre: number; graceDays: number; dueDays: number; interestBp: number } | null;
+  settings: { feeOre: number; feeAgreed: boolean; configuredFeeOre: number; graceDays: number; dueDays: number; interestBp: number } | null;
   candidates: Candidate[];
 }
 
@@ -155,7 +155,13 @@ export default function RemindersPage() {
         <Stat
           label="Påminnelseavgift"
           value={settings ? fmtOre(settings.feeOre) : '–'}
-          sub={settings ? `ny frist ${settings.dueDays} dagar · ränta ${(settings.interestBp / 100).toLocaleString('sv-SE')} %` : 'välj ett bolag'}
+          sub={
+            settings
+              ? settings.feeAgreed || !settings.configuredFeeOre
+                ? `ny frist ${settings.dueDays} dagar · ränta ${(settings.interestBp / 100).toLocaleString('sv-SE')} %`
+                : 'inte markerad som avtalad under Bolag → Påminnelser'
+              : 'välj ett bolag'
+          }
         />
       </div>
 

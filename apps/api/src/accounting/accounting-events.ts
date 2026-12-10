@@ -184,12 +184,13 @@ export async function collectEvents(
   }
 
   // ---------- Inbetalningar ----------
-  // Fördelning som gjordes samtidigt som betalningen registrerades räknas till betalningen.
+  // Fördelning som gjordes i samma anrop som betalningen registrerades räknas till betalningen
+  // (payment_allocation.at_payment, migrering 0041; äldre rader fick den tidigare tvåminutersregeln).
   const payments = (
     await client.query(
       `select p.id, p.payment_date::text as date, p.amount_ore::float as amount, p.reference, c.id as "customerId", c.customer_nr as "customerNr", c.name as "customerName",
               coalesce((select sum(a.amount_ore) from payment_allocation a
-                         where a.payment_id = p.id and a.created_at <= p.created_at + interval '2 minutes'), 0)::float as "allocatedAtOnce"
+                         where a.payment_id = p.id and a.at_payment), 0)::float as "allocatedAtOnce"
        from payment p join customer c on c.id = p.customer_id
        where p.company_id = $1 and not p.legacy and p.payment_date between $2::date and $3::date
        order by p.payment_date, p.created_at`,
@@ -216,7 +217,7 @@ export async function collectEvents(
        join payment p on p.id = a.payment_id
        join invoice i on i.id = a.invoice_id
        join customer c on c.id = p.customer_id
-       where a.company_id = $1 and not p.legacy and a.created_at > p.created_at + interval '2 minutes'
+       where a.company_id = $1 and not p.legacy and not a.at_payment
          and (a.created_at at time zone 'Europe/Stockholm')::date between $2::date and $3::date
        order by a.created_at`,
       [companyId, from, to],

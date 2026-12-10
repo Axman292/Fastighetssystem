@@ -143,7 +143,8 @@ describe('scenario A: ny hyresgäst från intresseanmälan till bokföring', () 
     for (const i of items) expect(i.rows.reduce((a, x) => a + Number(x.amountOre), 0)).toBe(0);
     const k1510 = items.flatMap((i) => i.rows).filter((x) => x.account.startsWith('151')).reduce((a, x) => a + Number(x.amountOre), 0);
     expect(k1510).toBe(0);
-    const file = await agent.get(`/accounting/sie/exports/${r.body.id}/file`).buffer(true).parse(PDF).expect(200);
+    const file = await agent.get(`/accounting/sie/exports/${r.body.id}/file`).buffer(true).parse(PDF);
+    expect(file.status, String(file.body)).toBe(200);
     expect((file.body as Buffer).toString('latin1')).toMatch(/#SIETYP 4/);
   });
 

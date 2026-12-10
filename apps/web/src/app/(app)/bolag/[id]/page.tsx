@@ -18,7 +18,8 @@ const invoiceSettingsFields: FormFieldDef[] = [
 ];
 
 const reminderSettingsFields: FormFieldDef[] = [
-  { key: 'reminderFee', label: 'Påminnelseavgift', type: 'kronor', half: true, required: true, hint: 'Högst 60 kr. Tas ut en gång per faktura, om det avtalats i förväg.' },
+  { key: 'reminderFeeAgreed', label: 'Påminnelseavgiften är avtalad i hyresavtalen', type: 'checkbox', hint: 'Krävs enligt lagen om ersättning för inkassokostnader. Utan bock tas ingen avgift ut.' },
+  { key: 'reminderFee', label: 'Påminnelseavgift', type: 'kronor', half: true, required: true, hint: 'Högst 60 kr. Tas ut en gång per faktura.' },
   { key: 'reminderGraceDays', label: 'Dagar efter förfallodagen innan påminnelse', type: 'number', half: true, required: true },
   { key: 'reminderDueDays', label: 'Ny betalningsfrist på påminnelsen (dagar)', type: 'number', half: true, required: true },
 ];
