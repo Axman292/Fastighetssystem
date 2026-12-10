@@ -8,7 +8,7 @@ Saker som inte är fel i dag men som gör systemet svårare att underhålla elle
 | T2 | Två sätt att prata med databasen | Drizzle (`db/schema.ts`) och rå SQL (`client.query`) | Drizzle-schemat beskriver bara en del av tabellerna, så typerna kan glida isär från databasen | Välj en väg: rå SQL med genererade typer, eller komplett schema.ts | Medel |
 | T3 | ~~Betalningsfördelning finns på flera ställen~~ | Åtgärdat i A1 | All fördelning går via `allocatePayment` med lås | – | Klar |
 | T4 | Schemalagda jobb körs i API-processen | `main.ts`, `GdprScheduler`, `ContractAlertScheduler`, bankhämtning | Med två instanser kan jobb köras dubbelt. Bara bankhämtningen har advisory lock | Advisory lock på alla jobb, eller en separat jobbprocess | Medel |
-| T5 | Spärr mot gissningsförsök i minnet | `auth/rate-limit.ts` | Nollställs vid omstart och fungerar inte med flera instanser | Räknare i databasen (A2) | Medel |
+| T5 | ~~Spärr mot gissningsförsök i minnet~~ | `auth/rate-limit.ts` | Åtgärdat i A2: räknare i databasen (migrering 0040) | – | – |
 | T6 | Migreringar saknar kontrollsumma och lås | `scripts/migrate.ts` | En redan körd migrering kan ändras utan att det märks. Två samtidiga starter kan krocka | Spara sha256 per migrering, `pg_advisory_lock` under körning | Låg |
 | T7 | Ingen linter | Hela repot | Stil och vanliga misstag fångas inte | ESLint och Prettier i CI | Låg |
 | T8 | Inga tester av webben | `apps/web` | Fel i formulär och flöden märks först av användaren | Några Playwright-tester: inloggning, aviseringskörning, betalning, kreditering | Medel |

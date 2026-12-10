@@ -1,40 +1,73 @@
+import { createHash } from 'node:crypto';
 import { HttpException, HttpStatus } from '@nestjs/common';
+import { getPool } from '../db/db';
 
 /**
- * Enkel spärr mot gissningsattacker i minnet (en server). Räknar händelser
- * per nyckel (t.ex. IP-adress) inom ett tidsfönster.
+ * Spärr mot gissningsattacker. Räknar händelser per nyckel (t.ex. IP-adress eller
+ * e-postadress) inom ett tidsfönster. Räknarna ligger i databasen (migrering 0040),
+ * så de gäller även efter omstart och delas mellan flera serverprocesser.
+ * Nyckeln sparas bara som hash.
  */
-const hits = new Map<string, number[]>();
 
-function recent(key: string, windowMs: number, now: number): number[] {
-  const list = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
-  if (list.length) hits.set(key, list);
-  else hits.delete(key);
-  return list;
+function keyHash(key: string): string {
+  return createHash('sha256').update(`rate-limit:${key}`).digest('hex');
 }
 
-export function isLimited(key: string, limit: number, windowMs: number, now = Date.now()): boolean {
-  return recent(key, windowMs, now).length >= limit;
+let lastCleanup = 0;
+
+/** Tar bort gamla rader högst en gång i minuten. */
+async function cleanup(now: number): Promise<void> {
+  if (now - lastCleanup < 60_000) return;
+  lastCleanup = now;
+  await getPool().query(`delete from rate_limit_hit where hit_at < now() - interval '1 day'`);
 }
 
-export function record(key: string, now = Date.now()): void {
-  const list = hits.get(key) ?? [];
-  list.push(now);
-  hits.set(key, list);
-  // Håll minnet litet
-  if (hits.size > 50_000) hits.delete(hits.keys().next().value!);
+export async function isLimited(key: string, limit: number, windowMs: number): Promise<boolean> {
+  const { rows } = await getPool().query<{ n: number }>(
+    `select count(*)::int n from rate_limit_hit where key_hash = $1 and hit_at > now() - $2 * interval '1 millisecond'`,
+    [keyHash(key), windowMs],
+  );
+  return rows[0].n >= limit;
 }
 
-/** Kastar 429 om gränsen är nådd, annars räknas försöket. */
-export function limitOrThrow(key: string, limit: number, windowMs: number): void {
-  if (isLimited(key, limit, windowMs)) {
+export async function record(key: string): Promise<void> {
+  await getPool().query(`insert into rate_limit_hit (key_hash) values ($1)`, [keyHash(key)]);
+  await cleanup(Date.now());
+}
+
+/**
+ * Kastar 429 om gränsen är nådd, annars räknas försöket. Kontroll och räkning sker
+ * under ett lås per nyckel, så många samtidiga anrop kan inte alla smita förbi gränsen.
+ */
+export async function limitOrThrow(key: string, limit: number, windowMs: number): Promise<void> {
+  const h = keyHash(key);
+  const client = await getPool().connect();
+  let limited = false;
+  try {
+    await client.query('begin');
+    await client.query('select pg_advisory_xact_lock(hashtext($1))', [h]);
+    const { rows } = await client.query<{ n: number }>(
+      `select count(*)::int n from rate_limit_hit where key_hash = $1 and hit_at > now() - $2 * interval '1 millisecond'`,
+      [h, windowMs],
+    );
+    limited = rows[0].n >= limit;
+    if (!limited) await client.query(`insert into rate_limit_hit (key_hash) values ($1)`, [h]);
+    await client.query('commit');
+  } catch (err) {
+    await client.query('rollback').catch(() => undefined);
+    throw err;
+  } finally {
+    client.release();
+  }
+  if (limited) {
     throw new HttpException('För många försök. Vänta en stund och försök igen.', HttpStatus.TOO_MANY_REQUESTS);
   }
-  record(key);
+  await cleanup(Date.now());
 }
 
-export function clearLimits(): void {
-  hits.clear();
+/** Bara för tester: nollställer alla räknare. */
+export async function clearLimits(): Promise<void> {
+  await getPool().query('delete from rate_limit_hit');
 }
 
 export const LIMITS = {

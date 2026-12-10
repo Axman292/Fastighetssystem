@@ -3,6 +3,7 @@ import { expect, Locator, Page, test as base } from '@playwright/test';
 /**
  * Robotens "ögon". Under varje test noteras:
  * - JavaScript-fel i webbläsaren (sidan kraschar),
+ * - innehåll som säkerhetsrubrikerna (CSP) stoppar, t.ex. ett skript eller en bild från en annan adress,
  * - serverfel (5xx) från API:et,
  * - tysta fel: en ändring (POST/PUT/PATCH/DELETE) som API:et nekar
  *   utan att användaren får se något felmeddelande på skärmen.
@@ -27,6 +28,12 @@ export const test = base.extend<{ problems: Problem[]; allowApiErrors: (pattern:
           return;
         }
         problems.push({ kind: 'JavaScript-fel', detail: e.message });
+      });
+      page.on('console', (msg) => {
+        // Säkerhetsrubrikerna i next.config.ts får inte stoppa något som sidan själv behöver.
+        if (msg.type() === 'error' && /Content Security Policy/i.test(msg.text())) {
+          problems.push({ kind: 'Stoppat av säkerhetsrubrik (CSP)', detail: msg.text().slice(0, 300) });
+        }
       });
       page.on('response', async (res) => {
         const url = res.url();

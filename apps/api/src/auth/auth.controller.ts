@@ -63,8 +63,8 @@ export class AuthController {
   async forgot(@Body() body: unknown, @Req() req: Request) {
     const { email } = parse(forgotSchema, body);
     const normalized = email.trim().toLowerCase();
-    limitOrThrow(`forgot-ip:${req.ip}`, LIMITS.forgotPerIp.limit, LIMITS.forgotPerIp.windowMs);
-    limitOrThrow(`forgot-email:${normalized}`, LIMITS.forgotPerEmail.limit, LIMITS.forgotPerEmail.windowMs);
+    await limitOrThrow(`forgot-ip:${req.ip}`, LIMITS.forgotPerIp.limit, LIMITS.forgotPerIp.windowMs);
+    await limitOrThrow(`forgot-email:${normalized}`, LIMITS.forgotPerEmail.limit, LIMITS.forgotPerEmail.windowMs);
     const [user] = await systemDb().select().from(appUser).where(eq(appUser.email, normalized));
     if (user?.active) {
       const token = await issueToken(user.id, 'password_reset');

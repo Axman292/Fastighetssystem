@@ -118,8 +118,8 @@ export class PortalAuthController {
   async request(@Body() body: unknown, @Req() req: Request) {
     const { email } = parse(requestSchema, body);
     const normalized = email.toLowerCase();
-    limitOrThrow(`portal-request-ip:${req.ip}`, LIMIT_REQUEST_IP.limit, LIMIT_REQUEST_IP.windowMs);
-    limitOrThrow(`portal-request-email:${normalized}`, LIMIT_REQUEST_EMAIL.limit, LIMIT_REQUEST_EMAIL.windowMs);
+    await limitOrThrow(`portal-request-ip:${req.ip}`, LIMIT_REQUEST_IP.limit, LIMIT_REQUEST_IP.windowMs);
+    await limitOrThrow(`portal-request-email:${normalized}`, LIMIT_REQUEST_EMAIL.limit, LIMIT_REQUEST_EMAIL.windowMs);
     const accounts = (
       await getPool().query(
         `select a.id, cu.name, c.name as company_name, c.invoice_email
@@ -150,7 +150,7 @@ export class PortalAuthController {
   @Post('verify')
   @HttpCode(200)
   async verify(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    limitOrThrow(`portal-verify-ip:${req.ip}`, LIMIT_VERIFY_IP.limit, LIMIT_VERIFY_IP.windowMs);
+    await limitOrThrow(`portal-verify-ip:${req.ip}`, LIMIT_VERIFY_IP.limit, LIMIT_VERIFY_IP.windowMs);
     const { token } = parse(verifySchema, body);
     const session = await redeemPortalToken(token, { ip: req.ip, userAgent: req.header('user-agent') });
     if (!session) throw new BadRequestException('Länken har redan använts eller gått ut. Be om en ny länk.');
@@ -310,7 +310,7 @@ export class PortalController {
   @UseInterceptors(FilesInterceptor('photos', MAX_PHOTOS, { limits: { fileSize: MAX_PHOTO_BYTES, fields: 20 } }))
   async createCase(@Portal() p: PortalContext, @Body() body: unknown, @Req() req: Request, @UploadedFiles() files: Express.Multer.File[] = []) {
     const v = parse(caseSchema, body);
-    limitOrThrow(`portal-case:${p.accountId}`, 10, 60 * 60_000);
+    await limitOrThrow(`portal-case:${p.accountId}`, 10, 60 * 60_000);
     if (looksLikeSpam(`${v.title} ${v.description ?? ''}`)) throw new BadRequestException('Meddelandet innehåller för många länkar');
     return withPortal(p, async (client) => {
       const settings = await portalSettings(client, p.companyId);
@@ -354,7 +354,7 @@ export class PortalController {
   @HttpCode(201)
   async caseMessage(@Portal() p: PortalContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Req() req: Request) {
     const v = parse(messageSchema, body);
-    limitOrThrow(`portal-msg:${p.accountId}`, 20, 60 * 60_000);
+    await limitOrThrow(`portal-msg:${p.accountId}`, 20, 60 * 60_000);
     if (looksLikeSpam(v.body)) throw new BadRequestException('Meddelandet innehåller för många länkar');
     return withPortal(p, async (client) => {
       await ownCase(client, p, id);
