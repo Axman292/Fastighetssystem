@@ -219,6 +219,32 @@ describe('kvartalsavisering mot facit', () => {
   });
 });
 
+describe('halvår och helår på en faktura mot facit', () => {
+  for (const [kind, month, months] of [['half_year', '2027-07', 6], ['year', '2028-01', 12]] as const) {
+    it(`${kind === 'year' ? 'helår 2028' : 'halvår jul–dec 2027'}: en faktura med en rad per månad, rätt belopp och avrundning`, async () => {
+      const r = await agent.post('/billing-runs').send({ periodKind: kind, periodMonth: month, invoiceMode: 'combined', invoiceDate: '2026-12-11' });
+      expect(r.status, JSON.stringify(r.body)).toBe(201);
+      const run = (await agent.get(`/billing-runs/${r.body.id}`).expect(200)).body;
+      await agent.post(`/billing-runs/${r.body.id}/approve`).send({ fingerprint: run.fingerprint, acknowledgeWarnings: true }).expect(201);
+      const { rows } = await db.query(
+        `select i.id, i.net_ore::bigint net, i.vat_ore::bigint vat, i.total_ore::bigint total, i.rounding_ore::bigint rnd, i.ocr,
+                (select count(*) from invoice_line l where l.invoice_id = i.id)::int lines
+         from invoice i where i.billing_run_id = $1 and i.status = 'issued'`,
+        [r.body.id],
+      );
+      // Bara bostadsavtalet löper då (lokalen slutade 2027-03-20)
+      expect(rows).toHaveLength(1);
+      const facitNet = months * (812_345 + 77_777);
+      expect(Number(rows[0].net)).toBe(facitNet);
+      expect(Number(rows[0].vat)).toBe(0);
+      expect(Number(rows[0].total)).toBe(facitKrona(facitNet));
+      expect(Number(rows[0].rnd)).toBe(facitKrona(facitNet) - facitNet);
+      expect(rows[0].lines).toBe(months * 2);
+      expect(ocrValid(rows[0].ocr)).toBe(true);
+    });
+  }
+});
+
 describe('reskontra och bokföringsunderlag går ihop', () => {
   it('delbetalning, överbetalning och kreditering ger rätt saldon', async () => {
     const inv = (await db.query(`select id, total_ore, contract_id from invoice where company_id = $1 and status = 'issued' order by invoice_nr`, [companyA])).rows;
