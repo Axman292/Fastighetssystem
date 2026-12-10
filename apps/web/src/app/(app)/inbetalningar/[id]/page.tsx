@@ -118,9 +118,11 @@ export default function BankFilePage({ params }: { params: Promise<{ id: string 
                 <Button variant="ghost" onClick={remove} disabled={busy}>
                   Ta bort filen
                 </Button>
-                <Button onClick={book} disabled={busy || !matched.length}>
-                  {busy ? 'Bokför…' : `Bokför ${matched.length} betalningar`}
-                </Button>
+                {!f.testFile && (
+                  <Button onClick={book} disabled={busy || !matched.length}>
+                    {busy ? 'Bokför…' : `Bokför ${matched.length} betalningar`}
+                  </Button>
+                )}
               </>
             )}
           </>
@@ -148,7 +150,12 @@ export default function BankFilePage({ params }: { params: Promise<{ id: string 
           <ErrorNote message={error} />
         </div>
       )}
-      {f.status === 'draft' && (
+      {f.status === 'draft' && f.testFile && (
+        <Card className="mb-6 px-4 py-3.5 text-[13px] text-ink-2">
+          Det här är en testfil från Bankgirot. Den visar hur matchningen blir men kan inte bokföras. Ta bort filen när du är klar.
+        </Card>
+      )}
+      {f.status === 'draft' && !f.testFile && (
         <Card className="mb-6 px-4 py-3.5 text-[13px] text-ink-2">
           Inget är bokfört ännu. Kontrollera matchningarna nedan och tryck på <span className="font-medium text-ink">Bokför</span>.
           {unmatched.length > 0 && ' Betalningar som inte hittade sin faktura kan du hantera nu eller senare under Inbetalningar.'}

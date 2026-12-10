@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildMandateFile, buildPaymentFile, mandateOutcome, parseAutogiroFile } from '../src/autogiro/autogiro-format';
 import { holderId, splitClearing } from '../src/autogiro/autogiro.controller';
 import { login, startApp } from './helpers';
+import { buildCamt054 } from '../src/payments/camt';
 
 /**
  * Autogiro är klart när medgivanden kan registreras och skickas till Bankgirot,
@@ -266,6 +267,27 @@ describe('Autogiro', () => {
     const again = await upload(spec.replace('20261231120000000000', '20261231130000000000')).expect(201);
     expect(again.body.paid).toBe(0);
     expect((await agent.get(`/invoices/${inv.anna.id}`).expect(200)).body.payments).toHaveLength(1);
+  });
+
+  it('autogiro bokas bara från Bankgirots fil: samma pengar i bankens fil eller i två specifikationer bokas inte igen (A4)', async () => {
+    // Bankens camt.054 redovisar Annas dragning en gång till: blir att granska, bokas inte automatiskt
+    const xml = buildCamt054({ bankgiro: '5050-1055', date: inv.anna.dueDate, payments: [{ reference: inv.anna.ocr, amountOre: inv.anna.totalOre, name: 'Anna Testsson', serial: 'AG-CAMT-1' }] });
+    const f = await agent.post('/bank-files').attach('file', Buffer.from(xml), 'camt.xml').expect(201);
+    const file = (await agent.get(`/bank-files/${f.body.id}`).expect(200)).body;
+    expect(file.transactions[0]).toMatchObject({ status: 'unmatched', invoiceId: inv.anna.id });
+    expect(file.transactions[0].note).toMatch(/redan betald med Autogiro/);
+    await agent.delete(`/bank-files/${f.body.id}`).expect(204);
+
+    // En dragning som inte finns i systemet bokas på OCR, men samma dragning i en ny fil bokas inte igen
+    const spec = paymentSpec('4711', '50501055', [{ payerNr: '7777777', amountOre: 100, date: inv.bo.dueDate, ref: inv.bo.ocr, status: '0' }]);
+    const one = await upload(spec).expect(201);
+    expect(one.body.paid).toBe(1);
+    const two = await upload(spec.replace('20261231120000000000', '20261231140000000000')).expect(201);
+    expect(two.body.paid).toBe(0);
+    expect(two.body.lines[0].outcome).toBe('Redan bokförd');
+    const bo = (await agent.get(`/invoices/${inv.bo.id}`).expect(200)).body;
+    expect(bo.payments.filter((x: { method: string }) => x.method === 'autogiro')).toHaveLength(1);
+    expect(bo.balanceOre).toBe(inv.bo.totalOre - 100);
   });
 
   it('makulerar ett medgivande och skickar makuleringen till Bankgirot', async () => {

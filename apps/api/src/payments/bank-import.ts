@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { BgMaxError, BgMaxPayment, parseBgMax, sameBankgiro } from './bgmax';
 import { CamtError, isCamt, parseCamt } from './camt';
-import { bookTransaction, matchPayment } from './payment-store';
+import { ConflictException } from '@nestjs/common';
+import { bookTransaction, matchPayment, TEST_FILE_MESSAGE } from './payment-store';
 
 /**
  * Gemensam inläsning av bankens inbetalningsfiler, oavsett om de laddas upp för hand
@@ -163,7 +164,7 @@ export async function importSections(
     const seen = p.bgcSerial
       ? (await client.query(`select 1 from bank_transaction where company_id = $1 and bgc_serial = $2 and status <> 'duplicate'`, [companyId, p.bgcSerial])).rows[0]
       : null;
-    let m: { status: string; rule: string | null; customerId: string | null; invoiceId: string | null; note: string | null };
+    let m: Match;
     if (seen) m = { status: 'duplicate', rule: null, customerId: null, invoiceId: null, note: 'Betalningen finns redan i en tidigare inläst fil' };
     else if (p.kind === 'deduction') {
       const note = parsed.format === 'bgmax' ? 'Avdrag från Bankgirot, hanteras manuellt' : 'Uttag eller återföring på kontot, hanteras manuellt';
@@ -172,6 +173,7 @@ export async function importSections(
       const res = await matchPayment(client, companyId, p.reference, p.payerName, p.amountOre);
       m = { ...res, status: 'unmatched', note: 'Betalningen avser flera fakturor. Välj hur den ska fördelas.' };
     } else m = await matchPayment(client, companyId, p.reference, p.payerName, p.amountOre);
+    if (m.status === 'matched') m = await reviewRules(client, companyId, fileId, p, m);
     if (m.status === 'matched') counts.matched += 1;
     else if (m.status === 'duplicate') counts.duplicates += 1;
     else counts.unmatched += 1;
@@ -186,12 +188,52 @@ export async function importSections(
     );
   }
   let booked = 0;
-  if (opts.autoBook) booked = (await bookFile(client, companyId, fileId)).booked;
+  if (opts.autoBook && !parsed.test) booked = (await bookFile(client, companyId, fileId)).booked;
   return { id: fileId, companyId, payments: credits.length, totalOre: total, ...counts, booked };
+}
+
+type Match = { status: string; rule: string | null; customerId: string | null; invoiceId: string | null; note: string | null };
+
+/**
+ * Regler som gör en matchad betalning till "att granska" i stället för automatisk bokning:
+ *  - banken angav ingen unik referens, så det går inte att se om samma pengar finns i en annan fil,
+ *  - avin dras med Autogiro. Autogiro bokförs bara från Bankgirots autogirofil, aldrig från bankens fil.
+ */
+async function reviewRules(client: PoolClient, companyId: string, fileId: string, p: BgMaxPayment, m: Match): Promise<Match> {
+  const review = (note: string): Match => ({ ...m, status: 'unmatched', note: m.note ? `${note} ${m.note}` : note });
+  if (m.invoiceId) {
+    const ag = (
+      await client.query(`select status from autogiro_payment where invoice_id = $1 and status in ('planned', 'sent', 'paid') limit 1`, [m.invoiceId])
+    ).rows[0];
+    if (ag) {
+      return review(
+        ag.status === 'paid'
+          ? 'Avin är redan betald med Autogiro. Det här är troligen samma pengar och ska inte bokas en gång till.'
+          : 'Avin dras med Autogiro och bokförs från Bankgirots autogirofil. Bokför bara om hyresgästen också betalat själv.',
+      );
+    }
+  }
+  if (!p.bgcSerial) {
+    const same = (
+      await client.query(
+        `select 1 from bank_transaction where company_id = $1 and bank_file_id <> $2 and kind = 'payment' and amount_ore = $3
+            and payment_date = $4 and coalesce(reference, '') = coalesce($5, '') and status not in ('ignored', 'duplicate') limit 1`,
+        [companyId, fileId, p.amountOre, p.paymentDate, p.reference],
+      )
+    ).rows[0];
+    return review(
+      same
+        ? 'Banken angav ingen unik referens, och en betalning med samma datum, belopp och referens finns redan i en annan fil. Kontrollera att det inte är samma pengar.'
+        : 'Banken angav ingen unik referens för transaktionen, så systemet kan inte se om den redan lästs in från en annan fil. Kontrollera och bekräfta.',
+    );
+  }
+  return m;
 }
 
 /** Bokför alla matchade betalningar i en fil som är utkast. */
 export async function bookFile(client: PoolClient, companyId: string, fileId: string): Promise<{ booked: number; unmatched: number }> {
+  const file = (await client.query('select test_file from bank_file where id = $1', [fileId])).rows[0];
+  if (file?.test_file) throw new ConflictException(TEST_FILE_MESSAGE);
   const txs = (await client.query(`select id from bank_transaction where bank_file_id = $1 and status = 'matched' order by position`, [fileId])).rows;
   for (const t of txs) await bookTransaction(client, companyId, t.id);
   await client.query(`update bank_file set status = 'booked', booked_at = now(), booked_by = app.current_user_id() where id = $1`, [fileId]);
