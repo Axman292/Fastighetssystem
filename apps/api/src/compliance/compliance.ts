@@ -190,7 +190,7 @@ export async function activeAlerts(client: PoolClient, opts: { now?: string; pro
     await client.query(
       `select x.id as "inspectionId", x.result, x.performed_date::text as "performed", x.remedy_due::text as "remedyDue", r.*
        from (${ITEM_SQL}) r join compliance_inspection x on x.item_id = r.id
-       where x.result <> 'approved' and x.remedied_at is null and ($1::uuid is null or r."propertyId" = $1)`,
+       where x.result <> 'approved' and x.remedied_at is null and x.voided_at is null and ($1::uuid is null or r."propertyId" = $1)`,
       [opts.propertyId ?? null],
     )
   ).rows as (ItemRow & { inspectionId: string; result: string; performed: string; remedyDue: string | null })[];

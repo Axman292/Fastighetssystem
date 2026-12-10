@@ -167,10 +167,17 @@ describe('påminnelser och kontroller', () => {
     await agent.post(`/compliance/items/${id.tak}/inspections`).send({ performedDate: addDays(now, 1), result: 'approved' }).expect(400);
   });
 
-  it('räknar om datumen när en felregistrerad kontroll tas bort', async () => {
-    const r = await agent.delete(`/compliance/inspections/${id.inspection}`).expect(200);
-    expect(r.body).toMatchObject({ lastDone: addMonths(now, -12), nextDue: now });
-    expect(r.body.inspections).toHaveLength(1);
+  it('en underskriven kontroll kan inte tas bort men makuleras, och datumen räknas om (SECURITY_REVIEW 26)', async () => {
+    const del = await agent.delete(`/compliance/inspections/${id.inspection}`).expect(409);
+    expect(del.body.message).toContain('Makulera');
+    await agent.post(`/compliance/inspections/${id.inspection}/void`).send({ reason: '' }).expect(400);
+    const r = await agent.post(`/compliance/inspections/${id.inspection}/void`).send({ reason: 'Registrerad på fel krav' }).expect(201);
+    expect(r.body).toMatchObject({ lastDone: addMonths(now, -12), nextDue: now, openRemarks: 0 });
+    // Kontrollen finns kvar i historiken, märkt som makulerad
+    expect(r.body.inspections).toHaveLength(2);
+    expect(r.body.inspections.find((x: { id: string }) => x.id === id.inspection)).toMatchObject({ voidReason: 'Registrerad på fel krav', voidedByName: expect.any(String) });
+    await agent.post(`/compliance/inspections/${id.inspection}/void`).send({ reason: 'Igen' }).expect(409);
+    await agent.post(`/compliance/inspections/${id.inspection}/remedied`).send({ remediedAt: null }).expect(400);
   });
 
   it('återställer kravets ursprungliga datum när den enda kontrollen tas bort (SECURITY_REVIEW 22)', async () => {
@@ -178,7 +185,8 @@ describe('påminnelser och kontroller', () => {
     const item = (
       await agent.post('/compliance/items').send({ propertyId: id.property, name: 'QA OVK', intervalMonths: 36, nextDue: soon }).expect(201)
     ).body;
-    const added = await agent.post(`/compliance/items/${item.id}/inspections`).send({ performedDate: now, result: 'approved' }).expect(201);
+    // Ej underskriven kontroll (felregistrering) kan tas bort
+    const added = await agent.post(`/compliance/items/${item.id}/inspections`).send({ performedDate: now, result: 'approved', sign: false }).expect(201);
     expect(added.body.nextDue).toBe(addMonths(now, 36));
     const removed = await agent.delete(`/compliance/inspections/${added.body.inspectionId}`).expect(200);
     expect(removed.body).toMatchObject({ lastDone: null, nextDue: soon });
@@ -231,13 +239,26 @@ describe('protokoll och dokument', () => {
     expect(up.body.documents[0]).toMatchObject({ fileName: 'ovk-protokoll.pdf', inspectionId: r.body.inspectionId, description: 'OVK-protokoll' });
     const dl = await agent.get(`/compliance/items/${id.ovk}/documents/${up.body.documents[0].id}`).expect(200);
     expect(dl.headers['content-type']).toContain('application/pdf');
+    // Protokollet på en underskriven kontroll kan inte tas bort
+    await agent.delete(`/compliance/items/${id.ovk}/documents/${up.body.documents[0].id}`).expect(409);
+    // Ett dokument på kravet (inte på en kontroll) kan tas bort
+    const loose = await agent
+      .post(`/compliance/items/${id.ovk}/documents`)
+      .attach('files', Buffer.from('%PDF-1.4 ritning'), { filename: 'ritning.pdf', contentType: 'application/pdf' })
+      .expect(201);
+    const looseDoc = loose.body.documents.find((d: { fileName: string }) => d.fileName === 'ritning.pdf');
 
     await agent
       .post(`/compliance/items/${id.ovk}/documents`)
       .attach('files', Buffer.from('MZ'), { filename: 'virus.exe', contentType: 'application/x-msdownload' })
       .expect(400);
-    const del = await agent.delete(`/compliance/items/${id.ovk}/documents/${up.body.documents[0].id}`).expect(200);
-    expect(del.body.documents).toHaveLength(0);
+    // En fil som säger sig vara PDF men inte är det avvisas
+    await agent
+      .post(`/compliance/items/${id.ovk}/documents`)
+      .attach('files', Buffer.from('MZ\x90\x00 inte en pdf'), { filename: 'faktura.pdf', contentType: 'application/pdf' })
+      .expect(400);
+    const del = await agent.delete(`/compliance/items/${id.ovk}/documents/${looseDoc.id}`).expect(200);
+    expect(del.body.documents).toHaveLength(1);
   });
 });
 
@@ -274,5 +295,38 @@ describe('sammanfattning och startsida', () => {
   it('visar ett kort på startsidan', async () => {
     const dash = (await agent.get('/dashboard').expect(200)).body;
     expect(dash.extras.find((e: { key: string }) => e.key === 'compliance')).toMatchObject({ href: '/myndighetskrav', value: '1' });
+  });
+});
+
+describe('skydd mot att historik och protokoll försvinner (A10)', () => {
+  it('databasen stoppar radering av underskrivna kontroller även förbi API:et', async () => {
+    const { Client } = await import('pg');
+    const db = new Client({ connectionString: process.env.DATABASE_URL });
+    await db.connect();
+    try {
+      const x = (await db.query(`select id from compliance_inspection where signed_at is not null limit 1`)).rows[0];
+      await expect(db.query(`delete from compliance_inspection where id = $1`, [x.id])).rejects.toThrow('underskriven');
+      const d = (
+        await db.query(
+          `select d.id from document d join compliance_inspection x on x.id = d.entity_id where d.entity_type = 'compliance_inspection' and x.signed_at is not null limit 1`,
+        )
+      ).rows[0];
+      await expect(db.query(`delete from document where id = $1`, [d.id])).rejects.toThrow('underskriven');
+    } finally {
+      await db.end();
+    }
+  });
+
+  it('en fastighet med utförda kontroller kan inte tas bort', async () => {
+    const r = await agent.delete(`/properties/${id.property}`).expect(400);
+    expect(r.body.message).toContain('myndighetskontroller');
+  });
+
+  it('för stora uppladdningar stoppas innan filerna läses in (SECURITY_REVIEW 28)', async () => {
+    const big = Buffer.alloc(31 * 1024 * 1024, 0x20);
+    big.write('%PDF-1.4');
+    const r = await agent.post(`/compliance/items/${id.ovk}/documents`).attach('files', big, { filename: 'stor.pdf', contentType: 'application/pdf' });
+    expect(r.status).toBe(413);
+    expect(r.body.message).toContain('30 MB');
   });
 });

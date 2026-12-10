@@ -19,6 +19,7 @@ export default function ComplianceItemPage({ params }: { params: Promise<{ id: s
   const [editing, setEditing] = useState(false);
   const [registering, setRegistering] = useState(false);
   const [remedy, setRemedy] = useState<Inspection | null>(null);
+  const [voiding, setVoiding] = useState<Inspection | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(() => {
@@ -130,11 +131,13 @@ export default function ComplianceItemPage({ params }: { params: Promise<{ id: s
             ) : (
               <ol className="space-y-4">
                 {d.inspections.map((x) => (
-                  <li key={x.id} className="rounded-md border border-line p-4">
+                  <li key={x.id} className={cx('rounded-md border border-line p-4', x.voidedAt && 'opacity-70')}>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[13.5px] font-semibold tabular">{x.performedDate}</span>
+                      <span className={cx('text-[13.5px] font-semibold tabular', x.voidedAt && 'line-through')}>{x.performedDate}</span>
                       <Badge tone={RESULT_LABEL[x.result].tone}>{RESULT_LABEL[x.result].label}</Badge>
-                      {x.result !== 'approved' &&
+                      {x.voidedAt && <Badge tone="bad">Makulerad</Badge>}
+                      {!x.voidedAt &&
+                        x.result !== 'approved' &&
                         (x.remediedAt ? (
                           <Badge tone="good">Åtgärdat {x.remediedAt}</Badge>
                         ) : (
@@ -142,6 +145,12 @@ export default function ComplianceItemPage({ params }: { params: Promise<{ id: s
                         ))}
                       <span className="ml-auto text-[12px] text-ink-3">{[x.performedBy, x.supplierName && x.supplierName !== x.performedBy ? x.supplierName : null].filter(Boolean).join(' · ')}</span>
                     </div>
+                    {x.voidedAt && (
+                      <p className="mt-2 text-[12.5px] text-ink-2">
+                        Makulerad {formatDateTime(x.voidedAt)}
+                        {x.voidedByName ? ` av ${x.voidedByName}` : ''}: {x.voidReason}. Kontrollen räknas inte längre när nästa datum beräknas.
+                      </p>
+                    )}
                     {x.summary && <p className="mt-2 whitespace-pre-wrap text-[13px]">{x.summary}</p>}
                     {x.checklist.length > 0 && (
                       <ul className="mt-3 space-y-1">
@@ -181,7 +190,7 @@ export default function ComplianceItemPage({ params }: { params: Promise<{ id: s
                       ) : (
                         <span>Registrerad av {x.createdByName ?? 'okänd'}, inte signerad</span>
                       )}
-                      {write && (
+                      {write && !x.voidedAt && (
                         <span className="ml-auto flex gap-1">
                           {x.result !== 'approved' && !x.remediedAt && (
                             <Button size="sm" variant="secondary" onClick={() => setRemedy(x)}>
@@ -193,9 +202,15 @@ export default function ComplianceItemPage({ params }: { params: Promise<{ id: s
                               Ångra åtgärdat
                             </Button>
                           )}
-                          <Button size="sm" variant="ghost" onClick={() => call(`/compliance/inspections/${x.id}`, 'DELETE')}>
-                            Ta bort
-                          </Button>
+                          {x.signedAt ? (
+                            <Button size="sm" variant="ghost" onClick={() => setVoiding(x)}>
+                              Makulera
+                            </Button>
+                          ) : (
+                            <Button size="sm" variant="ghost" onClick={() => call(`/compliance/inspections/${x.id}`, 'DELETE')}>
+                              Ta bort
+                            </Button>
+                          )}
                         </span>
                       )}
                     </div>
@@ -287,7 +302,7 @@ export default function ComplianceItemPage({ params }: { params: Promise<{ id: s
                           {insp ? `Kontroll ${insp.performedDate}` : (doc.description ?? 'Allmänt')} · {fmtBytes(doc.sizeBytes)}
                         </div>
                       </div>
-                      {write && (
+                      {write && !insp?.signedAt && (
                         <button
                           type="button"
                           title="Ta bort"
@@ -307,6 +322,13 @@ export default function ComplianceItemPage({ params }: { params: Promise<{ id: s
       </div>
 
       <InspectionDialog item={d} open={registering} onClose={() => setRegistering(false)} onSaved={setD} />
+      <VoidDialog
+        inspection={voiding}
+        onClose={() => setVoiding(null)}
+        onSave={async (reason) => {
+          if (voiding && (await call(`/compliance/inspections/${voiding.id}/void`, 'POST', { reason }))) setVoiding(null);
+        }}
+      />
       <RemedyDialog
         inspection={remedy}
         onClose={() => setRemedy(null)}
@@ -315,6 +337,31 @@ export default function ComplianceItemPage({ params }: { params: Promise<{ id: s
         }}
       />
     </>
+  );
+}
+
+function VoidDialog({ inspection, onClose, onSave }: { inspection: Inspection | null; onClose: () => void; onSave: (reason: string) => void }) {
+  const [reason, setReason] = useState('');
+  useEffect(() => setReason(''), [inspection]);
+  return (
+    <Dialog open={!!inspection} onClose={onClose} title="Makulera kontroll">
+      <div className="space-y-4">
+        <p className="text-[13px] text-ink-2">
+          En signerad kontroll kan inte tas bort. Makulerad ligger den kvar i historiken med protokoll, men räknas inte när nästa kontrolldatum beräknas.
+        </p>
+        <Field label="Varför makuleras kontrollen?">
+          <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Till exempel: registrerad på fel anläggning" />
+        </Field>
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            Avbryt
+          </Button>
+          <Button variant="danger" disabled={reason.trim().length < 3} onClick={() => onSave(reason.trim())}>
+            Makulera
+          </Button>
+        </div>
+      </div>
+    </Dialog>
   );
 }
 

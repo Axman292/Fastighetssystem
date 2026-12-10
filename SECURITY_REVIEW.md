@@ -40,9 +40,9 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 | 23 | Tvåminutersregel i bokföringen av betalningar | ChatGPT r2 | **Åtgärdat (A3)** | Medel | A3 |
 | 24 | Nyckelkvittenser visar dagens kunduppgifter | ChatGPT r2 | Bekräftat | Låg | A9 |
 | 25 | Underskrivna nyckelkvittenser kan raderas | ChatGPT r2 | Bekräftat | Medel | A9 |
-| 26 | Kontrollprotokoll och dokument kan raderas | ChatGPT r2 | Bekräftat | Medel | A10 |
+| 26 | Kontrollprotokoll och dokument kan raderas | ChatGPT r2 | **Åtgärdat (A10)**, migrering 0042 | Medel | A10 |
 | 27 | Läsbehörighet i nyckelregistret | ChatGPT r2 | Delvis bekräftat | Låg | A9 |
-| 28 | Dokumentuppladdning upp till 200 MB per anrop | ChatGPT r2 | Bekräftat | Medel | A10 |
+| 28 | Dokumentuppladdning upp till 200 MB per anrop | ChatGPT r2 | **Åtgärdat (A10)** | Medel | A10 |
 
 Åtgärdsnumren (A1–A10) finns i `PRODUCTION_READINESS.md`.
 
@@ -272,7 +272,7 @@ ChatGPTs kontroll av PR #38 stämmer i sak. Två punkter rättar detta dokument:
 - **Berörd kod:** `compliance/compliance.controller.ts` (`removeInspection`, `removeDocument`), `0025_myndighetskrav.sql:45` och `:82` (`on delete cascade` från fastighet till krav till kontroller).
 - **Bedömning:** Även underskrivna kontroller och protokoll kan raderas. Revisionsloggen sparar raderna, men inte filerna. Kaskaden från fastighet raderar all kontrollhistorik om en fastighet tas bort. En fastighet med hyresobjekt kan inte tas bort (`properties.controller.ts:136`), men en fastighet utan objekt och med bara krav kan det.
 - **Åtgärd:** Makulering med orsak för underskrivna kontroller. Dokument på underskrivna kontroller får inte raderas. Byt `on delete cascade` mot `restrict` för kontroller.
-- **Status:** Bekräftat. Allvar: medel.
+- **Status:** Åtgärdat i A10 (migrering 0042). En underskriven kontroll kan inte tas bort (409), bara makuleras med orsak (`POST /compliance/inspections/:id/void`); makulerade kontroller räknas inte när nästa datum beräknas. Dokument på underskrivna kontroller kan inte tas bort. Båda spärrarna finns också som triggrar i databasen. Kontroller har `on delete restrict` mot kravet, och en fastighet med utförda kontroller kan inte tas bort. Test: `compliance.test.ts`, klickrobot `myndighetskrav.spec.ts`.
 
 ### 27. Läsbehörighet i nyckelregistret
 
@@ -286,7 +286,7 @@ ChatGPTs kontroll av PR #38 stämmer i sak. Två punkter rättar detta dokument:
 - **Berörd kod:** `compliance/compliance.controller.ts`, `addDocuments()` (rad 692–740), `MAX_DOCS`/`MAX_DOC_BYTES`.
 - **Bedömning:** Upp till 10 filer à 20 MB läses in i minnet (multer memory storage). Testmiljön har 512 MB som delas mellan webb och API, så ett enda anrop kan få tjänsten att krascha. Filtypen kontrolleras bara mot MIME-typen som webbläsaren anger. Filerna visas med rätt `content-type` och `nosniff`, så risken för att köra kod i webbläsaren är låg.
 - **Åtgärd:** Total gräns per anrop (t.ex. 25 MB), kontroll av filens första byte (PDF, PNG, JPEG, Office), samma gräns för leverantörsfakturor och felanmälan.
-- **Status:** Bekräftat. Allvar: medel (tillgänglighet).
+- **Status:** Åtgärdat i A10. Alla uppladdningar (multipart) stoppas innan de läses in om de saknar storlek (411) eller är större än 30 MB per anrop (413); importen får 80 MB. Filens första byte kontrolleras mot filtypen (`common/file-check.ts`) för myndighetskrav, felanmälan och leverantörsfakturor; filer som inte stämmer hoppas över eller avvisas.
 
 ### Nya moduler: övrigt
 

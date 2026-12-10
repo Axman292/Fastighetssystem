@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { deliverEmail } from '../billing/delivery';
+import { contentMatchesType } from '../common/file-check';
 
 /**
  * Felanmälan och ärenden.
@@ -138,7 +139,8 @@ export async function savePhotos(
   for (const f of files) {
     if (!f.buffer?.length) continue;
     const mime = f.mimetype || 'application/octet-stream';
-    if (!PHOTO_TYPES.test(mime)) continue;
+    // Innehållet måste vara en bild av angiven typ, inte bara heta det (SECURITY_REVIEW 28)
+    if (!PHOTO_TYPES.test(mime) || !contentMatchesType(mime, f.buffer)) continue;
     const doc = (
       await client.query(
         `insert into document (company_id, kind, file_name, mime_type, sha256, size_bytes, entity_type, entity_id, description)

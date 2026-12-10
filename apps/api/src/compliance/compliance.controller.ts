@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ConflictException,
   Delete,
   Get,
   HttpCode,
@@ -39,6 +40,7 @@ import {
   toIcs,
 } from './compliance';
 import { CATEGORY, CATEGORY_LABEL, KIND, KIND_LABEL, TEMPLATE_BY_KEY, TEMPLATES } from './templates';
+import { contentMatchesType } from '../common/file-check';
 
 // Kortet "Myndighetskrav" på startsidan, när det finns krav registrerade
 registerDashboardExtra(async (client) => {
@@ -54,7 +56,7 @@ registerDashboardExtra(async (client) => {
   const late = st.filter((s) => s === 'overdue').length;
   const soon = items.filter((i) => i.nextDue && i.nextDue >= now && i.nextDue <= addDays(now, 30)).length;
   const remarks = (
-    await client.query(`select count(*)::int as n from compliance_inspection where result <> 'approved' and remedied_at is null`)
+    await client.query(`select count(*)::int as n from compliance_inspection where result <> 'approved' and remedied_at is null and voided_at is null`)
   ).rows[0].n as number;
   const sub = [late ? `${late} försenade` : null, soon ? `${soon} inom 30 dagar` : null, remarks ? `${remarks} anmärkningar` : null].filter(Boolean).join(', ');
   return {
@@ -154,8 +156,8 @@ const ITEM_COLUMNS = `
   i.name, i.category, i.kind, i.description, i.interval_months as "intervalMonths", i.lead_days as "leadDays",
   i.next_due::text as "nextDue", i.last_done::text as "lastDone", i.responsible_user_id as "responsibleUserId", u.name as "responsibleName",
   i.supplier_id as "supplierId", s.name as "supplierName", i.checklist, i.active, i.notes, i.created_at as "createdAt", i.updated_at as "updatedAt",
-  (select count(*)::int from compliance_inspection x where x.item_id = i.id and x.result <> 'approved' and x.remedied_at is null) as "openRemarks",
-  (select x.result from compliance_inspection x where x.item_id = i.id order by x.performed_date desc, x.created_at desc limit 1) as "lastResult"`;
+  (select count(*)::int from compliance_inspection x where x.item_id = i.id and x.result <> 'approved' and x.remedied_at is null and x.voided_at is null) as "openRemarks",
+  (select x.result from compliance_inspection x where x.item_id = i.id and x.voided_at is null order by x.performed_date desc, x.created_at desc limit 1) as "lastResult"`;
 const ITEM_FROM = `
   from compliance_item i
   join property p on p.id = i.property_id
@@ -189,11 +191,13 @@ async function loadItem(client: PoolClient, id: string) {
     await client.query(
       `select x.id, x.performed_date::text as "performedDate", x.performed_by as "performedBy", x.supplier_id as "supplierId", s.name as "supplierName",
               x.result, x.summary, x.checklist, x.remedy_due::text as "remedyDue", x.remedied_at::text as "remediedAt", x.remedied_note as "remediedNote",
-              x.next_due::text as "nextDue", x.signed_at as "signedAt", su.name as "signedByName", x.created_at as "createdAt", cu.name as "createdByName"
+              x.next_due::text as "nextDue", x.signed_at as "signedAt", su.name as "signedByName", x.created_at as "createdAt", cu.name as "createdByName",
+              x.voided_at as "voidedAt", x.void_reason as "voidReason", vu.name as "voidedByName"
        from compliance_inspection x
        left join supplier s on s.id = x.supplier_id
        left join app_user su on su.id = x.signed_by
        left join app_user cu on cu.id = x.created_by
+       left join app_user vu on vu.id = x.voided_by
        where x.item_id = $1
        order by x.performed_date desc, x.created_at desc`,
       [id],
@@ -239,6 +243,26 @@ async function checkRefs(
     const s = await client.query('select 1 from supplier where id = $1 and company_id = $2', [v.supplierId, companyId]);
     if (!s.rowCount) throw new BadRequestException('Leverantören finns inte i valt bolag');
   }
+}
+
+/**
+ * Kravets senaste och nästa datum från de kontroller som gäller (inte makulerade).
+ * Utan kontroller: tillbaka till kravets ursprungliga datum. Är det okänt (kontroller
+ * registrerade före migrering 0037) blir kravet förfallet i dag, hellre än "ok".
+ */
+async function recomputeDates(client: PoolClient, itemId: string, item: { intervalMonths: number | null; initialNextDue: string | null }) {
+  const prev = (
+    await client.query(
+      `select performed_date::text as performed, next_due::text as "nextDue" from compliance_inspection where item_id = $1 and voided_at is null
+       order by performed_date desc, created_at desc limit 1`,
+      [itemId],
+    )
+  ).rows[0];
+  await client.query('update compliance_item set last_done = $2, next_due = $3 where id = $1', [
+    itemId,
+    prev?.performed ?? null,
+    prev ? (prev.nextDue ?? nextDueAfter(prev.performed, item.intervalMonths)) : (item.initialNextDue ?? today()),
+  ]);
 }
 
 async function ownItem(client: PoolClient, id: string, companyId: string, lock = false) {
@@ -338,11 +362,11 @@ export class ComplianceController {
       const count = (s: ItemStatus) => st.filter((x) => x === s).length;
       const r = (
         await client.query(
-          `select (select count(*)::int from compliance_inspection where result <> 'approved' and remedied_at is null) as remarks,
+          `select (select count(*)::int from compliance_inspection where result <> 'approved' and remedied_at is null and voided_at is null) as remarks,
                   (select count(*)::int from property p where p.sold_date is null
                      and not exists (select 1 from compliance_item i where i.property_id = p.id and i.active)) as "propertiesWithout",
                   (select count(*)::int from property p where p.sold_date is null) as properties,
-                  (select count(*)::int from compliance_inspection where performed_date >= current_date - 365) as "doneLastYear"`,
+                  (select count(*)::int from compliance_inspection where performed_date >= current_date - 365 and voided_at is null) as "doneLastYear"`,
         )
       ).rows[0];
       return {
@@ -655,9 +679,11 @@ export class ComplianceController {
     const v = parse(z.object({ remediedAt: isoDate.nullable(), note: optText(2000) }), body);
     if (v.remediedAt && v.remediedAt > today()) throw new BadRequestException('Datumet kan inte vara i framtiden');
     return withContext(dbContext(ctx), async (_db, client) => {
-      const x = (await client.query('select item_id, result, performed_date::text as performed from compliance_inspection where id = $1 and company_id = $2', [id, companyId]))
-        .rows[0];
+      const x = (
+        await client.query('select item_id, result, performed_date::text as performed, voided_at from compliance_inspection where id = $1 and company_id = $2', [id, companyId])
+      ).rows[0];
       if (!x) throw new NotFoundException('Kontrollen finns inte i valt bolag');
+      if (x.voided_at) throw new BadRequestException('Kontrollen är makulerad');
       if (x.result === 'approved') throw new BadRequestException('Kontrollen har inga anmärkningar');
       if (v.remediedAt && v.remediedAt < x.performed) throw new BadRequestException('Åtgärdat kan inte vara före kontrollen');
       await client.query('update compliance_inspection set remedied_at = $2, remedied_note = $3 where id = $1', [id, v.remediedAt, v.remediedAt ? v.note : null]);
@@ -665,29 +691,40 @@ export class ComplianceController {
     });
   }
 
-  /** Tar bort en felregistrerad kontroll. Kravets senaste datum räknas om från de kontroller som finns kvar. */
+  /**
+   * Tar bort en felregistrerad kontroll som inte är underskriven. En underskriven kontroll kan
+   * inte tas bort, bara makuleras (SECURITY_REVIEW 26). Kravets datum räknas om från de
+   * kontroller som finns kvar.
+   */
   @Delete('inspections/:id')
   removeInspection(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
     const companyId = requireCompany(ctx, PERMISSION);
     return withContext(dbContext(ctx), async (_db, client) => {
-      const x = (await client.query('select item_id from compliance_inspection where id = $1 and company_id = $2', [id, companyId])).rows[0];
+      const x = (await client.query('select item_id, signed_at from compliance_inspection where id = $1 and company_id = $2', [id, companyId])).rows[0];
       if (!x) throw new NotFoundException('Kontrollen finns inte i valt bolag');
+      if (x.signed_at) throw new ConflictException('Kontrollen är underskriven och kan inte tas bort. Makulera den i stället, så finns den kvar i historiken.');
       const item = await ownItem(client, x.item_id, companyId, true);
       await client.query('delete from compliance_inspection where id = $1', [id]);
-      const prev = (
-        await client.query(
-          `select performed_date::text as performed, next_due::text as "nextDue" from compliance_inspection where item_id = $1
-           order by performed_date desc, created_at desc limit 1`,
-          [x.item_id],
-        )
-      ).rows[0];
-      await client.query('update compliance_item set last_done = $2, next_due = $3 where id = $1', [
-        x.item_id,
-        prev?.performed ?? null,
-        // Utan kvarvarande kontroller: tillbaka till kravets ursprungliga datum. Är det okänt
-        // (kontroller registrerade före migrering 0037) blir kravet förfallet i dag, hellre än "ok".
-        prev ? (prev.nextDue ?? nextDueAfter(prev.performed, item.intervalMonths)) : (item.initialNextDue ?? today()),
-      ]);
+      await recomputeDates(client, x.item_id, item);
+      return loadItem(client, x.item_id);
+    });
+  }
+
+  /**
+   * Makulerar en kontroll med en orsak. Den finns kvar i historiken men räknas inte längre:
+   * kravets datum räknas om från övriga kontroller och dess anmärkningar bevakas inte.
+   */
+  @Post('inspections/:id/void')
+  voidInspection(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const companyId = requireCompany(ctx, PERMISSION);
+    const v = parse(z.object({ reason: z.string().trim().min(3, 'Skriv varför kontrollen makuleras').max(500) }), body);
+    return withContext(dbContext(ctx), async (_db, client) => {
+      const x = (await client.query('select item_id, voided_at from compliance_inspection where id = $1 and company_id = $2', [id, companyId])).rows[0];
+      if (!x) throw new NotFoundException('Kontrollen finns inte i valt bolag');
+      if (x.voided_at) throw new ConflictException('Kontrollen är redan makulerad');
+      const item = await ownItem(client, x.item_id, companyId, true);
+      await client.query('update compliance_inspection set voided_at = now(), voided_by = $2, void_reason = $3 where id = $1', [id, ctx.userId, v.reason]);
+      await recomputeDates(client, x.item_id, item);
       return loadItem(client, x.item_id);
     });
   }
@@ -717,7 +754,8 @@ export class ComplianceController {
       let n = 0;
       for (const f of files) {
         const mime = f.mimetype || 'application/octet-stream';
-        if (!f.buffer?.length || !DOC_TYPES.test(mime)) continue;
+        // Innehållet måste stämma med filtypen, inte bara filnamnet (SECURITY_REVIEW 28)
+        if (!f.buffer?.length || !DOC_TYPES.test(mime) || !contentMatchesType(mime, f.buffer)) continue;
         const doc = (
           await client.query(
             `insert into document (company_id, kind, file_name, mime_type, sha256, size_bytes, entity_type, entity_id, description)
@@ -767,6 +805,12 @@ export class ComplianceController {
     const companyId = requireCompany(ctx, PERMISSION);
     return withContext(dbContext(ctx), async (_db, client) => {
       await ownItem(client, id, companyId);
+      const signed = await client.query(
+        `select 1 from document d join compliance_inspection x on x.id = d.entity_id
+         where d.id = $1 and d.entity_type = 'compliance_inspection' and x.signed_at is not null`,
+        [docId],
+      );
+      if (signed.rowCount) throw new ConflictException('Dokumentet hör till en underskriven kontroll och kan inte tas bort.');
       const r = await client.query(
         `delete from document where id = $1 and company_id = $3 and ((entity_type = 'compliance_item' and entity_id = $2)
            or (entity_type = 'compliance_inspection' and entity_id in (select x.id from compliance_inspection x where x.item_id = $2)))`,

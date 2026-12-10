@@ -100,6 +100,9 @@ export interface Inspection {
   nextDue: string | null;
   signedAt: string | null;
   signedByName: string | null;
+  voidedAt: string | null;
+  voidReason: string | null;
+  voidedByName: string | null;
   createdAt: string;
   createdByName: string | null;
 }
