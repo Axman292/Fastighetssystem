@@ -41,7 +41,7 @@ export const contentSchema = z.object({
   smsBody: text(1600),
 });
 
-export const previewSchema = z.object({ criteria: criteriaSchema.default({}), content: contentSchema.default({}) });
+export const previewSchema = z.object({ criteria: criteriaSchema.prefault({}), content: contentSchema.prefault({}) });
 
 export const sendSchema = previewSchema
   .extend({

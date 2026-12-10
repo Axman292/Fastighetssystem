@@ -21,12 +21,12 @@ import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { currentYear, isoDate, kronorToOre } from '../common/money';
-import { parse } from '../common/validation';
+import { parse, typeError } from '../common/validation';
 import { withContext } from '../db/db';
 import { Ctx, dbContext, RequestContext, requireCompany, requirePermission } from '../auth/request-context';
 import { contentMatchesType } from '../common/file-check';
 
-const signedKronor = z.number({ invalid_type_error: 'Ange ett belopp' }).finite().min(-1e12).max(1e12).transform(kronorToOre);
+const signedKronor = z.number({ error: typeError('Ange ett belopp') }).finite().min(-1e12).max(1e12).transform(kronorToOre);
 
 const lineSchema = z.object({
   accountNumber: z.string().regex(/^\d{4}$/, 'Ange ett fyrsiffrigt konto'),

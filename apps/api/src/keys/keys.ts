@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
+import { typeError, withoutDefaults } from '../common/validation';
 import { isoDate } from '../common/money';
 
 /**
@@ -47,10 +48,10 @@ export const keyItemSchema = z.object({
   kind: z.enum(KEY_KINDS).default('key'),
   keySystem: text(120),
   description: text(200),
-  totalCount: z.number({ invalid_type_error: 'Ange antal' }).int().min(0).max(10000).default(1),
+  totalCount: z.number({ error: typeError('Ange antal') }).int().min(0).max(10000).default(1),
   notes: text(1000),
 });
-export const keyItemUpdateSchema = keyItemSchema.omit({ propertyId: true }).partial().extend({ active: z.boolean().optional() });
+export const keyItemUpdateSchema = withoutDefaults(keyItemSchema.omit({ propertyId: true })).partial().extend({ active: z.boolean().optional() });
 
 export const receiptSchema = z
   .object({

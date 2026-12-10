@@ -13,7 +13,7 @@ import {
 } from '@nestjs/common';
 import { and, asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { luhnValid, normalizeOrgNr, parse, text } from '../common/validation';
+import { luhnValid, normalizeOrgNr, parse, text, withoutDefaults } from '../common/validation';
 import { withContext } from '../db/db';
 import { customer, customerContact } from '../db/schema';
 import { Ctx, dbContext, readableCompanyIds, RequestContext, requireCompany } from '../auth/request-context';
@@ -191,7 +191,7 @@ export class CustomersController {
     @Body() body: unknown,
   ) {
     requireCompany(ctx, 'customer.write');
-    const data = parse(contactSchema.partial(), body);
+    const data = parse(withoutDefaults(contactSchema).partial(), body);
     const [row] = await withContext(dbContext(ctx), (db) =>
       db
         .update(customerContact)

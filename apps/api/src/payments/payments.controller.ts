@@ -1,12 +1,12 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { isoDate, kronorToOre } from '../common/money';
-import { parse } from '../common/validation';
+import { parse, typeError } from '../common/validation';
 import { withContext } from '../db/db';
 import { Ctx, dbContext, RequestContext, requireCompany } from '../auth/request-context';
 import { allocatePayment, unallocated } from './payment-store';
 
-const amount = z.number({ invalid_type_error: 'Ange ett belopp' }).finite().positive('Ange ett belopp').max(1e10).transform(kronorToOre);
+const amount = z.number({ error: typeError('Ange ett belopp') }).finite().positive('Ange ett belopp').max(1e10).transform(kronorToOre);
 
 const createSchema = z.object({
   customerId: z.string().uuid(),

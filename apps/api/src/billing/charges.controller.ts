@@ -1,7 +1,7 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { isoDate, kronorToOre } from '../common/money';
-import { parse } from '../common/validation';
+import { parse, typeError } from '../common/validation';
 import { withContext } from '../db/db';
 import { Ctx, dbContext, RequestContext, requireCompany } from '../auth/request-context';
 import { monthStart } from './billing-rules';
@@ -11,7 +11,7 @@ const chargeSchema = z.object({
   article: articleCode.default('other'),
   description: z.string().trim().min(1, 'Ange en text').max(300),
   amount: z
-    .number({ invalid_type_error: 'Ange ett belopp' })
+    .number({ error: typeError('Ange ett belopp') })
     .finite()
     .refine((v) => v !== 0, 'Beloppet kan inte vara noll')
     .refine((v) => Math.abs(v) <= 1e9, 'För stort belopp')

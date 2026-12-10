@@ -15,7 +15,7 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 
 | # | Fynd | Källa | Status | Allvar | Åtgärd |
 |---|---|---|---|---|---|
-| 1 | Kända hål i beroenden (Next.js m.fl.) | Båda | Redan åtgärdat (PR #38), rest kvar | Kritisk → Låg | A6 |
+| 1 | Kända hål i beroenden (Next.js m.fl.) | Båda | **Åtgärdat (PR #38, QA, A6)**, exceljs kvar | Kritisk → Låg | A6 |
 | 2 | Överkreditering av faktura | ChatGPT | **Åtgärdat (A1)** | Hög | A1 |
 | 3 | Samtidiga betalningar överbetalar faktura | Båda | **Åtgärdat (A1)** | Hög | A1 |
 | 4 | Dublettskydd och matchning vid bankimport | ChatGPT | **Åtgärdat (A4)**, migrering 0043 | Medel | A4 |
@@ -57,7 +57,7 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 - **Åtgärd:** Byt till zod 4 och fast-xml-parser 5 i egen PR. Rotera hemligheter i testmiljön (Brevo-nyckel, Neon-lösenord, `SEED_ADMIN_PASSWORD`), eftersom miljön var sårbar 2026-11-26 till 2026-11-29. Den har bara påhittade data, och `APP_SECRET_KEY` skyddar ännu ingen riktig banknyckel.
 - **Regressionstester:** Hela sviten och bygget i CI.
 - **Kvarstående risk:** Låg. Zod-hålet kräver mycket stora anrop. Gränser för anropsstorlek (se 13) minskar det.
-- **Status:** Redan åtgärdat, rest kvar.
+- **Status:** Åtgärdat. fast-xml-parser 5 i QA (BUG-017), zod 4.6.7 i A6 (BUG-018). `pnpm audit --prod` visar nu bara unzipper och glob via exceljs, som inte går att utnyttja här (se BUG-018). Hemligheterna i testmiljön roteras av ägaren.
 
 ## 2. Överkreditering av faktura
 

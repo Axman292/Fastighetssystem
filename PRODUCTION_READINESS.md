@@ -21,13 +21,13 @@ Varje rad är en egen, liten PR. A1 kommer först (pengarnas korrekthet), sedan 
 | 5 | **A4 Bankfiler** ✅ | Transaktioner utan referens blir "att granska". Testfiler kan inte bokas. Striktare namnmatchning. Gemensamt externt id på betalningar och regel för att Autogiro bara bokas från Bankgirots fil. | 4, 5 | Medel |
 | 6 | **A5 Personuppgifter** ✅ | Maskning av kontonummer i autogiro och av personnummer i intresselista, import och inkassounderlag. Egen behörighet för nedladdning av bank- och autogirofiler. Gallring och registerutdrag för autogiro, inkasso, avbetalningsplaner och nyckelkvittenser. Test som hittar tabeller med `customer_id` som saknas i gallringen. | 6, 8 | Medel |
 | 7 | **A9 Nyckelhantering** ✅ | Avvisa dubblerade rader och databasregel mot fler återlämnade än utlämnade. Varning när en objektnyckel lämnas ut på annat objekt. Makulering i stället för radering av underskrivna kvittenser, nummer som inte återanvänds, samma lås vid radering. Mottagarens namn och nyckelns märkning sparas på kvittensen. Läsbehörighet `key.read`. | 19, 20, 24, 25, 27 | Medel |
-| 8 | **A6 Beroenden** | zod 4 och fast-xml-parser 5. Rotera testmiljöns hemligheter (görs av ägaren i Render, Neon och Brevo). | 1 | Liten–medel |
+| 8 | **A6 Beroenden** ✅ | zod 4 och fast-xml-parser 5. Rotera testmiljöns hemligheter (görs av ägaren i Render, Neon och Brevo). | 1 | Liten–medel |
 | 9 | **A7 Produktionsmiljö** | Separat staging och produktion (UpCloud Stockholm), backup med återläsningstest, felövervakning, loggning, separata hemligheter per miljö. | – | Medel |
 | 10 | **A8 Prov med testdata** | Ett fullt månadsflöde med påhittade data: avisering, camt.054, Autogiro, påminnelse, ränta, kreditering, SIE till en test-klient i Hogia. Stäm av mot förväntat resultat. | – | Medel |
 
 ## Grind 1: innan riktiga personuppgifter läggs in
 
-- [ ] A1 ✅, A2 ✅, A5, A6 och A10 sammanslagna med grön CI.
+- [x] A1, A2, A5, A6 och A10 sammanslagna med grön CI (2026-12-10).
 - [ ] I GitHub krävs grön kontroll "Typkontroll och tester" före sammanslagning (Settings → Branches → Branch protection rules för `main`).
 - [ ] Produktionsmiljön finns i Sverige/EU med biträdesavtal (UpCloud). Testmiljön på Render och Neon har fortfarande bara påhittade data.
 - [ ] Biträdesavtal med e-post- och SMS-leverantören (Brevo, eventuellt 46elks).
@@ -37,7 +37,7 @@ Varje rad är en egen, liten PR. A1 kommer först (pengarnas korrekthet), sedan 
 
 ## Grind 2: innan parallellkörning med riktiga betalningar
 
-- [ ] A3, A4, A8 och A9 klara.
+- [ ] A3, A4, A8 och A9 klara. (A3, A4 och A9 klara 2026-12-10; A8 testmånad återstår.)
 - [ ] camt.054 beställd från Danske Bank. Klarlagt hur Autogiro redovisas i camt.054 och att `AcctSvcrRef` alltid finns.
 - [ ] Bankens SFTP-fingeravtryck kontrollerat med banken innan det godkänns.
 - [ ] Första SIE-filen inläst i en test-klient i Hogia och avstämd.

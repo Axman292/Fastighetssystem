@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { typeError, withoutDefaults } from '../common/validation';
 import { isoDate, kronorToOre } from '../common/money';
 import { articleCode } from '../articles/articles.controller';
 
@@ -18,7 +19,7 @@ const optDate = isoDate.nullable().optional();
 
 /** Belopp i kronor som får vara negativt (rabatt). Ger öre. */
 export const signedKronor = z
-  .number({ invalid_type_error: 'Ange ett belopp' })
+  .number({ error: typeError('Ange ett belopp') })
   .finite()
   .min(-1e10)
   .max(1e10)
@@ -95,7 +96,7 @@ export const createContractSchema = z
   })
   .refine((v) => !v.endDate || v.endDate >= v.startDate, { path: ['endDate'], message: 'Slutdatum är före startdatum' });
 
-export const updateContractSchema = z.object(contractFields).partial();
+export const updateContractSchema = withoutDefaults(z.object(contractFields)).partial();
 
 export const terminateSchema = z.object({
   terminationReceived: isoDate,

@@ -18,7 +18,7 @@ import type { Response } from 'express';
 import { asc, eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { giro, normalizeBankgiro, normalizePlusgiro, orgNrSchema, parse, text } from '../common/validation';
+import { giro, normalizeBankgiro, normalizePlusgiro, orgNrSchema, parse, text, withoutDefaults } from '../common/validation';
 import { setCompanyIds, withContext } from '../db/db';
 import { company } from '../db/schema';
 import { inspectLogo, MAX_LOGO_BYTES } from '../billing/company-logo';
@@ -107,7 +107,7 @@ function toColumns<T extends { reminderFee?: number; lateInterestRate?: number; 
   };
 }
 const createSchema = z.object(companyFields).transform(toColumns);
-const updateSchema = z.object(companyFields).partial().extend({ active: z.boolean().optional() }).transform(toColumns);
+const updateSchema = withoutDefaults(z.object(companyFields)).partial().extend({ active: z.boolean().optional() }).transform(toColumns);
 
 @Controller('companies')
 export class CompaniesController {

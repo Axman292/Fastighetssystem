@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { typeError } from './validation';
 
 /** Kronor (upp till två decimaler) till öre. Belopp lagras alltid som heltal i öre. */
 export function kronorToOre(kr: number): number {
@@ -11,7 +12,7 @@ export function oreToKronor(ore: number | null | undefined): number | null {
 
 /** Tar emot ett belopp i kronor och ger öre. */
 export const kronor = z
-  .number({ invalid_type_error: 'Ange ett belopp' })
+  .number({ error: typeError('Ange ett belopp') })
   .finite()
   .min(0, 'Beloppet kan inte vara negativt')
   .max(1e12)

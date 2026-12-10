@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
-import { giro, normalizeBankgiro, normalizeOrgNr, normalizePlusgiro, parse, text } from '../common/validation';
+import { giro, normalizeBankgiro, normalizeOrgNr, normalizePlusgiro, parse, text, withoutDefaults } from '../common/validation';
 import { withContext } from '../db/db';
 import { Ctx, dbContext, RequestContext, requireCompany } from '../auth/request-context';
 import { defaultReportGroup, REPORT_GROUP_LABEL, REPORT_GROUPS, reportGroupOf } from '../economy/report-groups';
@@ -149,7 +149,7 @@ export class SuppliersController {
   @Patch(':id')
   async update(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const companyId = requireCompany(ctx, 'supplier.write');
-    const data = parse(supplierSchema.partial(), body);
+    const data = parse(withoutDefaults(supplierSchema).partial(), body);
     return withContext(dbContext(ctx), async (_db, client) => {
       await checkAccount(client, companyId, data.defaultAccount);
       const keys = Object.keys(data).filter((k) => data[k as keyof typeof data] !== undefined);
@@ -247,7 +247,7 @@ export class AccountsController {
   @Patch(':id')
   update(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     requireCompany(ctx, 'account.write');
-    const data = parse(accountSchema.omit({ number: true }).partial(), body);
+    const data = parse(withoutDefaults(accountSchema.omit({ number: true })).partial(), body);
     return withContext(dbContext(ctx), async (_db, client) => {
       const { rows } = await client.query(
         `update account set name = coalesce($2, name), active = coalesce($3, active),
