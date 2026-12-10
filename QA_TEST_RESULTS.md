@@ -80,6 +80,10 @@ Miljö "Lokal" = isolerad PostgreSQL 16 och API i Claudes molnmaskin, `TZ=Europe
 | QA-FIN-14 | Ränta | Dröjsmålsränta över årsskiftet utan referensränta för nya halvåret | Lokal | A3 | 2026-12-10 | Auto-API | Räntan stannar 31 december, varning, fortsätter när räntan läggs in | Som förväntat. Att spara en ny referensränta gav 500 → BUG-019, rättat | FIXED | samma |
 | QA-SEC-A10-1 | Myndighetskrav | Ta bort underskriven kontroll, makulera med och utan orsak, åtgärda makulerad | Lokal | A10 | 2026-12-10 | Auto-API, DB, klickrobot | 409 vid borttagning, 400 utan orsak, makulering räknar om datum, även direkt radering i databasen stoppas | Som förväntat | PASS | `compliance.test.ts`, `myndighetskrav.spec.ts` |
 | QA-SEC-A10-2 | Uppladdning | 31 MB i ett anrop, PDF med fel innehåll | Lokal | A10 | 2026-12-10 | Auto-API | 413 respektive 400/hoppas över | Som förväntat | PASS | `compliance.test.ts` |
+| QA-BANK-A4-1 | Bankfiler | Testfil från Bankgirot bokas | Lokal | A4 | 2026-12-10 | Auto-API | 409, ingen betalning | Som förväntat | PASS | `qa-bankfiler.test.ts` |
+| QA-BANK-A4-2 | Bankfiler | camt-post utan referens, två gånger i olika filer | Lokal | A4 | 2026-12-10 | Auto-API | Att granska, den andra flaggas som möjlig dubblett | Som förväntat | PASS | samma |
+| QA-BANK-A4-3 | Bankfiler | Fakturanummer i fritext, inbetalare med samma efternamn men annat förnamn | Lokal | A4 | 2026-12-10 | Auto-API | Förslag, inte automatisk bokning; hela namnet bokas | Som förväntat | PASS | samma |
+| QA-BANK-A4-4 | Autogiro | Autogirodragning också i bankens camt, samma dragning i två specifikationer | Lokal | A4 | 2026-12-10 | Auto-API | Camt-posten att granska, andra specifikationen "Redan bokförd" | Som förväntat | PASS | `autogiro.test.ts` |
 | QA-FIN-15 | Påminnelser | Påminnelseavgift utan och med markering "avtalad" | Lokal | A3 | 2026-12-10 | Auto-API | 0 kr utan, 60 kr med | Som förväntat | PASS | samma |
 | QA-MAIL-10 | E-post | Regressionstest misslyckas utan rättningen | Lokal | 94ac0fa + test | 2026-12-10 | Auto-API | Testerna röda | 8 av 11 röda | PASS | körning mot gamla `delivery.ts` |
 

@@ -366,11 +366,31 @@ async function applyPayments(client: PoolClient, companyId: string, fileId: stri
     if (!ap) {
       if (p.ok) {
         // Pengarna har kommit in. Bokför på avin med samma OCR om den finns.
-        const inv = (await client.query(`select id, customer_id from invoice where status = 'issued' and ocr = $1`, [ref.replace(/^0+/, '')])).rows[0];
+        const inv = (
+          await client.query(
+            `select i.id, i.customer_id, b.balance_ore::float as balance from invoice i join invoice_balance b on b.invoice_id = i.id
+             where i.status = 'issued' and i.ocr = $1`,
+            [ref.replace(/^0+/, '')],
+          )
+        ).rows[0];
+        if (inv && inv.balance <= 0) {
+          res.unmatched += 1;
+          res.lines.push({
+            payerNr: p.payerNr,
+            customerName: null,
+            outcome: 'Kontrollera',
+            message: `Dragningen fanns inte i systemet och avin med OCR ${ref} är redan betald, kanske från bankens fil. Inget bokfördes. Kontrollera och registrera för hand om pengarna ska ligga som tillgodo.`,
+          });
+          continue;
+        }
         if (inv) {
-          await bookPayment(client, companyId, inv.customer_id, inv.id, p.amountOre, p.paymentDate ?? today(), ref);
-          res.paid += 1;
-          res.lines.push({ payerNr: p.payerNr, customerName: null, outcome: 'Bokförd', message: `Dragningen fanns inte i systemet men bokfördes på avin med OCR ${ref}.` });
+          const booked = await bookPayment(client, companyId, inv.customer_id, inv.id, p.amountOre, p.paymentDate ?? today(), ref, p.payerNr);
+          if (booked) {
+            res.paid += 1;
+            res.lines.push({ payerNr: p.payerNr, customerName: null, outcome: 'Bokförd', message: `Dragningen fanns inte i systemet men bokfördes på avin med OCR ${ref}.` });
+          } else {
+            res.lines.push({ payerNr: p.payerNr, customerName: null, outcome: 'Redan bokförd', message: 'Samma dragning finns redan bokförd från en tidigare fil och bokförs inte igen.' });
+          }
           continue;
         }
       }
@@ -383,7 +403,11 @@ async function applyPayments(client: PoolClient, companyId: string, fileId: stri
       continue;
     }
     if (p.ok) {
-      const paymentId = await bookPayment(client, companyId, ap.customer_id, ap.invoice_id, p.amountOre, p.paymentDate ?? today(), ref);
+      const paymentId = await bookPayment(client, companyId, ap.customer_id, ap.invoice_id, p.amountOre, p.paymentDate ?? today(), ref, p.payerNr);
+      if (!paymentId) {
+        res.lines.push({ payerNr: p.payerNr, customerName: ap.name, outcome: 'Redan bokförd', message: 'Samma dragning finns redan bokförd från en tidigare fil och bokförs inte igen.' });
+        continue;
+      }
       await client.query(`update autogiro_payment set status = 'paid', payment_id = $2, result_file_id = $3, status_code = $4, message = null where id = $1`, [
         ap.id,
         paymentId,
@@ -405,12 +429,24 @@ async function applyPayments(client: PoolClient, companyId: string, fileId: stri
   res.fallbacks += await fallback(client, companyId, failedIds);
 }
 
-async function bookPayment(client: PoolClient, companyId: string, customerId: string, invoiceId: string, amountOre: number, date: string, ref: string): Promise<string> {
+/** Bokför en dragning. Null om samma dragning (betalarnummer, referens, datum, belopp) redan är bokförd. */
+async function bookPayment(
+  client: PoolClient,
+  companyId: string,
+  customerId: string,
+  invoiceId: string,
+  amountOre: number,
+  date: string,
+  ref: string,
+  payerNr: string,
+): Promise<string | null> {
   const p = await client.query(
-    `insert into payment (company_id, customer_id, amount_ore, payment_date, method, reference, note)
-     values ($1, $2, $3, $4, 'autogiro', $5, 'Autogiro') returning id`,
-    [companyId, customerId, amountOre, date, ref],
+    `insert into payment (company_id, customer_id, amount_ore, payment_date, method, reference, note, external_id)
+     values ($1, $2, $3, $4, 'autogiro', $5, 'Autogiro', $6)
+     on conflict (company_id, external_id) where external_id is not null do nothing returning id`,
+    [companyId, customerId, amountOre, date, ref, `ag:${payerNr}:${ref}:${date}:${amountOre}`],
   );
+  if (!p.rows[0]) return null;
   const paymentId = p.rows[0].id;
   await allocatePayment(client, companyId, paymentId, { invoiceId });
   return paymentId;

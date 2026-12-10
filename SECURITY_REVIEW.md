@@ -18,8 +18,8 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 | 1 | Kända hål i beroenden (Next.js m.fl.) | Båda | Redan åtgärdat (PR #38), rest kvar | Kritisk → Låg | A6 |
 | 2 | Överkreditering av faktura | ChatGPT | **Åtgärdat (A1)** | Hög | A1 |
 | 3 | Samtidiga betalningar överbetalar faktura | Båda | **Åtgärdat (A1)** | Hög | A1 |
-| 4 | Dublettskydd och matchning vid bankimport | ChatGPT | Delvis bekräftat | Medel | A4 |
-| 5 | Dubbelregistrering Autogiro och bankimport | ChatGPT | Kräver verifiering | Medel | A4 |
+| 4 | Dublettskydd och matchning vid bankimport | ChatGPT | **Åtgärdat (A4)**, migrering 0043 | Medel | A4 |
+| 5 | Dubbelregistrering Autogiro och bankimport | ChatGPT | **Åtgärdat i koden (A4)**, verifieras med riktiga filer | Medel | A4 |
 | 6 | För generösa läsbehörigheter | Båda | Delvis åtgärdat (PR #38) | Medel | A5 |
 | 7 | Engångskoder, tvåsteg och klartextfallback | Båda | **Åtgärdat (A2)**: atomära koder och länkar (QA), start vägras i drift utan `AUTH_SECRET` | Medel | A2 |
 | 8 | GDPR täcker inte senare moduler | ChatGPT | Bekräftat | Medel | A5 |
@@ -95,7 +95,7 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 - **Åtgärd:** Sätt transaktioner utan referens som "att granska", aldrig automatisk bokning. Stoppa bokning av testfiler. Kräv att efternamn och förnamn stämmer, eller att hela namnet stämmer, för automatisk bokning på fakturanummer.
 - **Regressionstester:** Samma camt-post i två filer med och utan `AcctSvcrRef`. BgMax-testfil ger 409 vid bokning. Två kunder med samma efternamn.
 - **Kvarstående risk:** Kräver riktiga, anonymiserade camt.054-filer från Danske Bank.
-- **Status:** Delvis bekräftat.
+- **Status:** Åtgärdat i A4 (migrering 0043). En transaktion utan bankens referens bokas aldrig automatiskt utan blir att granska, och en likadan (datum, belopp, referens) i en annan fil flaggas. Testfiler kan inte bokföras (409), inte heller vid automatisk hämtning (BUG-012). Fakturanummer i fritext bokas automatiskt bara när hela namnet stämmer (`namesMatchStrict`); stämmer bara en del blir det ett förslag. Betalningar har ett gemensamt externt id (`payment.external_id`, unikt per bolag), så samma banktransaktion kan aldrig bli två betalningar. Test: `qa-bankfiler.test.ts`.
 
 ## 5. Dubbelregistrering mellan Autogiro och bankimport
 
@@ -108,7 +108,7 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 - **Åtgärd:** Bestäm att Autogiro bara bokas från Bankgirots fil. I camt-importen ska autogiroposter (känns igen på bankgiro eller typkod) markeras som "hanterad via Autogiro". Lägg till ett gemensamt externt id på `payment` med unikt index.
 - **Regressionstester:** Samma betalning i två specifikationer. Autogiro bokat och samma OCR i camt.
 - **Kvarstående risk:** Beror på hur Danske Bank redovisar Autogiro i camt.054. Det måste frågas när camt.054 beställs.
-- **Status:** Kräver verifiering.
+- **Status:** Åtgärdat i koden i A4. Regeln är att Autogiro bara bokas från Bankgirots fil. En post i bankens fil som matchar en avi som dras med Autogiro blir att granska, med förklaring om avin redan är betald. Samma dragning (betalarnummer, referens, datum, belopp) får ett externt id och bokas bara en gång, även från olika specifikationer. Reservvägen på OCR bokar inte på en avi som redan är betald. Test: `autogiro.test.ts`. Hur Danske Bank redovisar Autogiro i camt.054 är fortfarande inte verifierat med riktiga filer.
 
 ## 6. För generösa läsbehörigheter
 

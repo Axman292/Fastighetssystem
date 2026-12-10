@@ -181,6 +181,19 @@ export function namesMatch(a: string | null | undefined, b: string | null | unde
 }
 
 /**
+ * Strängare jämförelse för automatisk bokning: alla ord i kundens namn finns hos
+ * inbetalaren, eller inbetalaren har minst två ord och alla finns i kundens namn.
+ * "Anna Andersson" och "ANDERSSON ANNA" stämmer, "Erik Andersson" gör det inte.
+ */
+export function namesMatchStrict(payer: string | null | undefined, customer: string | null | undefined): boolean {
+  const wp = nameWords(payer);
+  const wc = nameWords(customer);
+  if (!wp.size || !wc.size) return false;
+  if ([...wc].every((w) => wp.has(w))) return true;
+  return wp.size >= 2 && [...wp].every((w) => wc.has(w));
+}
+
+/**
  * Hittar fakturan för en inbetalning:
  *  1. OCR-nummer (bokförs direkt),
  *  2. fakturanummer i referensen när inbetalarens namn stämmer med kunden (bokförs direkt),
@@ -210,14 +223,24 @@ export async function matchPayment(
          where i.company_id = $1 and i.status = 'issued' and i.kind <> 'credit_note' and i.invoice_nr = $2`,
         [companyId, Number(nr)],
       );
-      // Ett tal i en fritext kan vara t.ex. ett lägenhetsnummer. Matcha bara om inbetalaren heter som kunden.
-      if (byNr.rows[0] && namesMatch(payerName, byNr.rows[0].name)) {
+      // Ett tal i en fritext kan vara t.ex. ett lägenhetsnummer. Matcha bara om inbetalaren heter som kunden,
+      // både för- och efternamn. Stämmer bara en del av namnet blir det ett förslag som ska bekräftas.
+      if (byNr.rows[0] && namesMatchStrict(payerName, byNr.rows[0].name)) {
         return {
           status: 'matched',
           rule: 'invoice_nr',
           customerId: byNr.rows[0].customer_id,
           invoiceId: byNr.rows[0].id,
           note: `Matchad på fakturanummer ${nr} och inbetalarens namn eftersom OCR saknas. Kontrollera.`,
+        };
+      }
+      if (byNr.rows[0] && namesMatch(payerName, byNr.rows[0].name)) {
+        return {
+          ...none,
+          rule: 'invoice_nr',
+          customerId: byNr.rows[0].customer_id,
+          invoiceId: byNr.rows[0].id,
+          note: `Referensen innehåller fakturanummer ${nr} för ${byNr.rows[0].name}, men bara en del av namnet stämmer med inbetalaren. Bekräfta förslaget.`,
         };
       }
       if (byNr.rows[0]) note = `Referensen innehåller ${nr}, som är fakturanummer för ${byNr.rows[0].name}, men inbetalaren heter något annat.`;
@@ -262,21 +285,27 @@ export async function matchPayment(
   return { ...none, note: `${note} Välj kund.` };
 }
 
+export const TEST_FILE_MESSAGE = 'Filen är en testfil från Bankgirot och kan inte bokföras. Ta bort den när du är klar med testet.';
+
 /** Bokför en matchad banktransaktion som betalning och fördelar den. */
 export async function bookTransaction(client: PoolClient, companyId: string, txId: string): Promise<string> {
   const { rows } = await client.query(
-    `select id, kind, status, amount_ore::float as amount, payment_date::text as date, reference, customer_id, invoice_id, payer_name
-     from bank_transaction where id = $1 for update`,
+    `select t.id, t.kind, t.status, t.amount_ore::float as amount, t.payment_date::text as date, t.reference, t.customer_id, t.invoice_id, t.payer_name,
+            t.bgc_serial, f.test_file
+     from bank_transaction t join bank_file f on f.id = t.bank_file_id where t.id = $1 for update of t`,
     [txId],
   );
   const tx = rows[0];
   if (!tx) throw new BadRequestException('Transaktionen finns inte i valt bolag');
+  if (tx.test_file) throw new ConflictException(TEST_FILE_MESSAGE);
   if (tx.status !== 'matched' || !tx.customer_id) throw new ConflictException('Transaktionen är inte matchad mot en kund');
   const p = await client.query(
-    `insert into payment (company_id, customer_id, amount_ore, payment_date, method, reference, note, bank_transaction_id)
-     values ($1, $2, $3, $4, 'bankgiro', $5, $6, $7) returning id`,
-    [companyId, tx.customer_id, tx.amount, tx.date, tx.reference, tx.payer_name ? `Inbetalare: ${tx.payer_name}` : null, tx.id],
+    `insert into payment (company_id, customer_id, amount_ore, payment_date, method, reference, note, bank_transaction_id, external_id)
+     values ($1, $2, $3, $4, 'bankgiro', $5, $6, $7, $8)
+     on conflict (company_id, external_id) where external_id is not null do nothing returning id`,
+    [companyId, tx.customer_id, tx.amount, tx.date, tx.reference, tx.payer_name ? `Inbetalare: ${tx.payer_name}` : null, tx.id, tx.bgc_serial ? `bank:${tx.bgc_serial}` : null],
   );
+  if (!p.rows[0]) throw new ConflictException('Betalningen är redan bokförd. Banken har skickat samma transaktion tidigare.');
   const paymentId = p.rows[0].id;
   if (tx.invoice_id) {
     const inv = await invoiceBalance(client, tx.invoice_id);

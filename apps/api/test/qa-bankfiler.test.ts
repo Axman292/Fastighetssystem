@@ -6,6 +6,7 @@ import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildBgMax } from '../src/payments/bgmax';
 import { buildCamt054 } from '../src/payments/camt';
+import { namesMatchStrict } from '../src/payments/payment-store';
 import { login, startApp } from './helpers';
 
 /**
@@ -172,13 +173,66 @@ describe('inbetalningsfiler i kantfall', () => {
     }
   });
 
-  it('testfil från Bankgirot märks som testfil (bokas ändå, se BUG-012)', async () => {
+  it('testfil från Bankgirot märks som testfil och kan inte bokföras (BUG-012, A4)', async () => {
     const a = inv['A:Anna Ocrsson:02'];
     const r = await upload(buildBgMax({ bankgiro: '5050-1055', date: '2027-01-11', test: true, payments: [{ reference: a.ocr, amountOre: 100, serial: '270111000001' }] }), 'test.txt');
     expect(r.status).toBe(201);
     const f = (await agent.get(`/bank-files/${r.body.id}`).expect(200)).body;
     expect(f.testFile).toBe(true);
+    const book = await agent.post(`/bank-files/${r.body.id}/book`);
+    expect(book.status).toBe(409);
+    expect(book.body.message).toMatch(/testfil/);
+    expect((await db.query('select count(*)::int n from payment where bank_transaction_id = $1', [f.transactions[0].id])).rows[0].n).toBe(0);
     await agent.delete(`/bank-files/${r.body.id}`).expect(204);
+  });
+
+  it('en transaktion utan bankens referens bokas aldrig automatiskt och en likadan i en annan fil flaggas (A4)', async () => {
+    const a = inv['A:Anna Ocrsson:02'];
+    const xml = (id: string) =>
+      buildCamt054({ bankgiro: '5050-1055', date: '2027-01-12', messageId: id, payments: [{ reference: a.ocr, amountOre: 100, name: 'Anna Ocrsson' }] }).replace(
+        /<AcctSvcrRef>[^<]*<\/AcctSvcrRef>/g,
+        '',
+      );
+    const one = await upload(xml('NOREF1'), 'utan-ref-1.xml').expect(201);
+    const t1 = (await agent.get(`/bank-files/${one.body.id}`).expect(200)).body.transactions[0];
+    expect(t1).toMatchObject({ status: 'unmatched', invoiceId: a.id });
+    expect(t1.note).toMatch(/ingen unik referens/);
+    const two = await upload(xml('NOREF2'), 'utan-ref-2.xml').expect(201);
+    const t2 = (await agent.get(`/bank-files/${two.body.id}`).expect(200)).body.transactions[0];
+    expect(t2.status).toBe('unmatched');
+    expect(t2.note).toMatch(/finns redan i en annan fil/);
+    await agent.delete(`/bank-files/${one.body.id}`).expect(204);
+    await agent.delete(`/bank-files/${two.body.id}`).expect(204);
+  });
+
+  it('fakturanummer i fritexten bokas automatiskt bara när hela namnet stämmer (A4)', async () => {
+    const a = inv['A:Anna Ocrsson:02'];
+    const nr = (await db.query('select invoice_nr from invoice where id = $1', [a.id])).rows[0].invoice_nr;
+    const r = await upload(
+      buildCamt054({
+        bankgiro: '5050-1055',
+        date: '2027-01-13',
+        payments: [
+          { text: `Hyra ${nr}`, amountOre: 100, name: 'Erik Ocrsson', serial: 'NAMN1' },
+          { text: `Hyra ${nr}`, amountOre: 100, name: 'OCRSSON ANNA', serial: 'NAMN2' },
+        ],
+      }),
+      'namn.xml',
+    ).expect(201);
+    const tx = (await agent.get(`/bank-files/${r.body.id}`).expect(200)).body.transactions;
+    expect(tx[0]).toMatchObject({ status: 'unmatched', invoiceId: a.id });
+    expect(tx[0].note).toMatch(/bara en del av namnet/);
+    expect(tx[1]).toMatchObject({ status: 'matched', invoiceId: a.id });
+    await agent.delete(`/bank-files/${r.body.id}`).expect(204);
+  });
+
+  it('jämför namn strängt för automatisk bokning', () => {
+    expect(namesMatchStrict('ANDERSSON ANNA', 'Anna Andersson')).toBe(true);
+    expect(namesMatchStrict('Anna Andersson', 'Anna Maria Andersson')).toBe(true);
+    expect(namesMatchStrict('ROBOTBOLAGET I HÖÖR AB', 'Robotbolaget AB')).toBe(true);
+    expect(namesMatchStrict('Erik Andersson', 'Anna Andersson')).toBe(false);
+    expect(namesMatchStrict('Andersson', 'Anna Andersson')).toBe(false);
+    expect(namesMatchStrict(null, 'Anna Andersson')).toBe(false);
   });
 
   it('reskontran går ihop efter alla filer', async () => {
