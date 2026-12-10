@@ -373,13 +373,17 @@ export default function InvoicesPage() {
         <div className="tabular">
           {rows ? (
             <>
-              <span className="font-medium text-ink-2">{totals.count} fakturor</span>
+              <span className="font-medium text-ink-2">
+                {rows.length >= LIMIT ? `De ${LIMIT.toLocaleString('sv-SE')} senaste fakturorna visas` : `${totals.count} fakturor`}
+              </span>
               {totals.count > 0 && (
                 <>
                   {' · '}Belopp {fmtOre(totals.total)} · Kvar att betala {fmtOre(totals.balance)}
+                  {rows.length >= LIMIT && ' för dessa'}
                 </>
               )}
-              {rows.length >= LIMIT && <> · Visar de {LIMIT} senaste, filtrera för att se äldre</>}
+              {/* Summorna gäller bara de visade raderna. Korten ovanför räknar på alla fakturor. */}
+              {rows.length >= LIMIT && <> · Filtrera för att se äldre</>}
             </>
           ) : (
             'Laddar…'

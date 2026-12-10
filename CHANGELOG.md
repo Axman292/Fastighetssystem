@@ -4,6 +4,7 @@ Alla märkbara ändringar i TerraMetry (Fastighetssystem). Nyast först. Varje r
 
 ## Ej släppt
 
+- Avisering öppnas snabbare (2 s → under 1 s med två års körningar). Översikten säger tydligt ekonomisk och fysisk uthyrningsgrad. Fakturalistan säger att summan gäller de visade när listan är begränsad.
 - Kreditering av en betald eller delbetald faktura: fakturan får saldo 0 och det kunden betalat blir ett tillgodo som kan fördelas på nästa avi eller betalas tillbaka. Syns på fakturan som "Flyttat till tillgodo vid kreditering" (migrering 0039).
 - Prestanda: översikten och fakturasummeringen går ungefär 10 gånger snabbare (ny saldovy och index, migrering 0038), objektlistan ungefär 10 gånger snabbare. Seed-skript för en syntetisk QA-koncern och ett lastverktyg som vägrar köra mot driftsatta miljöer utan godkännande.
 - Kvalitetssäkring, rättningar: samtidiga återbetalningar gav ibland 500 (låses nu), dödlägen ger 409 i stället för 500, tom ändring ger 400, engångskoder och länkar för nytt lösenord förbrukas atomärt, myndighetskrav återfår sitt ursprungliga datum när enda kontrollen tas bort och låses vid ny kontroll, nyckelåterlämning stoppar dubbletter och fler återlämnade än utlämnade (migrering 0037). Nya testsviter: ekonomisk facitmodell, behörighetssvep över alla endpoints och samtidighetstester.

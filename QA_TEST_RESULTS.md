@@ -68,6 +68,8 @@ Miljö "Lokal" = isolerad PostgreSQL 16 och API i Claudes molnmaskin, `TZ=Europe
 | QA-RACE-13 | Leverantörsfakturor | 5 samtidiga slutbetalningar | Lokal | qa-bug004 | 2026-12-10 | Auto-API, DB | Betald exakt en gång | 1 betalning | PASS | samma |
 | QA-RACE-14 | Fakturor | Kreditering och två betalningar samtidigt, 3 omgångar | Lokal | qa-bug004 | 2026-12-10 | Auto-API, DB | Inga negativa saldon, inte överkrediterad, inbetalt = fördelat + ej fördelat | Som förväntat | PASS | samma |
 | QA-RACE-15 | Hyresjustering | Samma justering startad 3 gånger samtidigt | Lokal | qa-bug004 | 2026-12-10 | Auto-API, DB | Hyran höjs en gång | En ny hyresrad och ett nytt objektpris | PASS | samma |
+| QA-UI-01 | Alla | Klickroboten (Playwright, 36 flöden) mot QA-koncernen med 5 700 avier | Lokal | qa-bug004 | 2026-12-10 | Webbläsare | Alla gröna | 35 av 36. Uppgifter-flödet kräver demoanvändaren Valter som saknas i den lokala kopian (grönt i GitHub) | PASS | körlogg |
+| QA-UI-02 | Alla | Alla 34 menysidor på dator och mobil: svar, JS-fel, sidbredd, laddtid | Lokal | qa-bug004 | 2026-12-10 | Webbläsare | 200, inga fel, ingen sidledsrullning, under 2 s | 68 av 68 utan fel. Avisering 2,0 s → BUG-015, rättat till 0,76 s | FIXED | `UX_IMPROVEMENTS.md`, skärmbilder |
 | QA-MAIL-10 | E-post | Regressionstest misslyckas utan rättningen | Lokal | 94ac0fa + test | 2026-12-10 | Auto-API | Testerna röda | 8 av 11 röda | PASS | körning mot gamla `delivery.ts` |
 
 ## Inte verifierat

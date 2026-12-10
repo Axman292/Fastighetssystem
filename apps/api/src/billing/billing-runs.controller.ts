@@ -84,17 +84,27 @@ const RUN_SQL = `
          r.status, r.note, r.fingerprint, r.generated_at as "generatedAt", r.issued_at as "issuedAt",
          (select name from app_user u where u.id = r.issued_by) as "issuedByName",
          r.created_at as "createdAt", (select name from app_user u where u.id = r.created_by) as "createdByName",
-         (select count(*) from invoice i where i.billing_run_id = r.id)::int as "invoiceCount",
-         (select coalesce(sum(i.net_ore), 0) from invoice i where i.billing_run_id = r.id)::float as "netOre",
-         (select coalesce(sum(i.vat_ore), 0) from invoice i where i.billing_run_id = r.id)::float as "vatOre",
-         (select coalesce(sum(i.total_ore), 0) from invoice i where i.billing_run_id = r.id)::float as "totalOre",
+         coalesce(iv.n, 0)::int as "invoiceCount", coalesce(iv.net, 0)::float as "netOre",
+         coalesce(iv.vat, 0)::float as "vatOre", coalesce(iv.total, 0)::float as "totalOre",
          (select count(*) from billing_run_issue x where x.billing_run_id = r.id and x.severity = 'blocking')::int as "blockingCount",
          (select count(*) from billing_run_issue x where x.billing_run_id = r.id and x.severity = 'warning')::int as "warningCount",
-         (select count(*) from invoice_delivery d join invoice i on i.id = d.invoice_id where i.billing_run_id = r.id and d.status = 'queued')::int as "queuedCount",
-         (select count(*) from invoice_delivery d join invoice i on i.id = d.invoice_id where i.billing_run_id = r.id and d.status = 'queued' and d.channel = 'post')::int as "queuedPostCount",
-         (select count(distinct d.invoice_id) from invoice_delivery d join invoice i on i.id = d.invoice_id where i.billing_run_id = r.id and d.status in ('sent','test'))::int as "sentCount",
-         (select count(*) from invoice_delivery d join invoice i on i.id = d.invoice_id where i.billing_run_id = r.id and d.status = 'failed')::int as "failedCount"
-  from billing_run r join company co on co.id = r.company_id`;
+         coalesce(dv.queued, 0)::int as "queuedCount", coalesce(dv.queued_post, 0)::int as "queuedPostCount",
+         coalesce(dv.sent, 0)::int as "sentCount", coalesce(dv.failed, 0)::int as "failedCount"
+  from billing_run r join company co on co.id = r.company_id
+  -- Summor och utskick räknas en gång per körning. Tidigare en delfråga per kolumn, som med
+  -- radsäkerheten blev en genomsökning av alla utskick per körning (Avisering tog 1,4 s, QA 2026-12).
+  left join (
+    select i.billing_run_id, count(*) as n, sum(i.net_ore) as net, sum(i.vat_ore) as vat, sum(i.total_ore) as total
+    from invoice i where i.billing_run_id is not null group by i.billing_run_id
+  ) iv on iv.billing_run_id = r.id
+  left join (
+    select i.billing_run_id,
+           count(*) filter (where d.status = 'queued') as queued,
+           count(*) filter (where d.status = 'queued' and d.channel = 'post') as queued_post,
+           count(distinct d.invoice_id) filter (where d.status in ('sent', 'test')) as sent,
+           count(*) filter (where d.status = 'failed') as failed
+    from invoice i join invoice_delivery d on d.invoice_id = i.id where i.billing_run_id is not null group by i.billing_run_id
+  ) dv on dv.billing_run_id = r.id`;
 
 @Controller('billing-runs')
 export class BillingRunsController {
