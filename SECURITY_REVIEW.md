@@ -20,9 +20,9 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 | 3 | Samtidiga betalningar överbetalar faktura | Båda | **Åtgärdat (A1)** | Hög | A1 |
 | 4 | Dublettskydd och matchning vid bankimport | ChatGPT | **Åtgärdat (A4)**, migrering 0043 | Medel | A4 |
 | 5 | Dubbelregistrering Autogiro och bankimport | ChatGPT | **Åtgärdat i koden (A4)**, verifieras med riktiga filer | Medel | A4 |
-| 6 | För generösa läsbehörigheter | Båda | Delvis åtgärdat (PR #38) | Medel | A5 |
+| 6 | För generösa läsbehörigheter | Båda | **Åtgärdat (PR #38, A5)** | Medel | A5 |
 | 7 | Engångskoder, tvåsteg och klartextfallback | Båda | **Åtgärdat (A2)**: atomära koder och länkar (QA), start vägras i drift utan `AUTH_SECRET` | Medel | A2 |
-| 8 | GDPR täcker inte senare moduler | ChatGPT | Bekräftat | Medel | A5 |
+| 8 | GDPR täcker inte senare moduler | ChatGPT | **Åtgärdat (A5)**, migrering 0044 | Medel | A5 |
 | 9 | SIE-export kan ångras efter import i Hogia | ChatGPT | **Åtgärdat (A3)** | Medel | A3 |
 | 10 | Referensränta och rätt till påminnelseavgift | Båda | **Åtgärdat (A3)**. Kvar: granskning av redovisningskunnig | Medel | A3 |
 | 11 | Säkerhetsrubriker saknas | Claude | **Åtgärdat (A2)** | Medel | A2 |
@@ -119,7 +119,7 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 - **Åtgärd:** Använd samma maskning i autogiro, intresselista, import och PDF. Lägg till egen behörighet för nedladdning av bankfiler och autogirofiler. Logga visning av omaskerat personnummer.
 - **Regressionstester:** Läsbehörig och attestant mot varje endpoint som returnerar personnummer eller kontonummer.
 - **Kvarstående risk:** Medel tills alla vägar är täckta.
-- **Status:** Delvis åtgärdat.
+- **Status:** Åtgärdat i A5. Kontonummer i autogiromedgivanden visas som `***6543` för roller utan `customer.personal_id.read`. Inkassoärenden (lista, detalj, export och PDF) visar personnummer maskerat för samma roller. Autogirofiler laddas bara ner med den nya rättigheten `bank_file.download` (koncernadministratör, ekonomi, revisor); bankfiler sparas inte med innehåll och kan inte laddas ner. Importens rader, händelser och detalj kräver `import.manage`. Intresseanmälningar sparar inget personnummer (det anges först när hyresgästen skapas), så där fanns inget att maskera. Kvar: loggning av visning av omaskerat personnummer. Test: `qa-a5-personuppgifter.test.ts`.
 
 ## 7. Engångskoder, tvåstegsverifiering och klartextfallback
 
@@ -141,7 +141,7 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 - **Åtgärd:** Ta med autogiro, inkasso, avbetalningsplaner och nycklar i gallringen och registerutdraget. Spärra anonymisering medan ett aktivt medgivande eller inkassoärende finns. Följ bokföringslagens 7 år för det som är räkenskapsinformation (autogirofiler som underlag för betalning). Lägg till ett test som listar alla tabeller med `customer_id` och misslyckas om en tabell saknas i gallringen.
 - **Regressionstester:** Anonymiserad kund med medgivande, inkasso, avbetalningsplan och nyckel har inga personuppgifter kvar utanför bokföringsunderlag.
 - **Kvarstående risk:** Säkerhetskopior gallras inte. Det ska beskrivas i rutinen för backup (lagringstid).
-- **Status:** Bekräftat.
+- **Status:** Åtgärdat i A5 (migrering 0044). Anonymiseringen tar bort kontonummer, personnummer och namn i autogiromedgivanden, mottagarens namn och telefon i nyckelkvittenser och fria anteckningar i inkassoärenden och avbetalningsplaner, även i revisionsloggen. Kunden kan inte anonymiseras medan ett medgivande inte är avslutat, ett inkassoärende pågår, en avbetalningsplan är aktiv eller en nyckel är ute. Autogirofiler töms när bokföringens lagringstid gått ut. Registerutdraget har nya avsnitt för autogiro, inkasso, avbetalningsplaner och nyckelkvittenser. Testet `qa-gdpr-tackning.test.ts` har inga kända luckor kvar.
 
 ## 9. SIE-export kan ångras efter import i Hogia
 

@@ -84,6 +84,9 @@ Miljö "Lokal" = isolerad PostgreSQL 16 och API i Claudes molnmaskin, `TZ=Europe
 | QA-BANK-A4-2 | Bankfiler | camt-post utan referens, två gånger i olika filer | Lokal | A4 | 2026-12-10 | Auto-API | Att granska, den andra flaggas som möjlig dubblett | Som förväntat | PASS | samma |
 | QA-BANK-A4-3 | Bankfiler | Fakturanummer i fritext, inbetalare med samma efternamn men annat förnamn | Lokal | A4 | 2026-12-10 | Auto-API | Förslag, inte automatisk bokning; hela namnet bokas | Som förväntat | PASS | samma |
 | QA-BANK-A4-4 | Autogiro | Autogirodragning också i bankens camt, samma dragning i två specifikationer | Lokal | A4 | 2026-12-10 | Auto-API | Camt-posten att granska, andra specifikationen "Redan bokförd" | Som förväntat | PASS | `autogiro.test.ts` |
+| QA-GDPR-A5-1 | GDPR | Anonymisera kund med medgivande, inkasso och nyckel ute; sedan efter avslut | Lokal | A5 | 2026-12-10 | Auto-API, DB | Stoppas med förklaring; efter avslut inga kontonummer, namn eller telefon kvar, inte heller i revisionsloggen | Som förväntat | PASS | `qa-a5-personuppgifter.test.ts` |
+| QA-GDPR-A5-2 | GDPR | Autogirofil äldre än bokföringens lagringstid | Lokal | A5 | 2026-12-10 | Auto-API, DB | Innehållet töms, nedladdning ger 410 | Som förväntat | PASS | samma |
+| QA-SEC-A5-3 | Behörighet | Läsbehörig mot autogiromedgivanden, autogirofil, inkassoärende och import | Lokal | A5 | 2026-12-10 | Auto-API | Maskerat respektive 403 | Som förväntat | PASS | samma |
 | QA-FIN-15 | Påminnelser | Påminnelseavgift utan och med markering "avtalad" | Lokal | A3 | 2026-12-10 | Auto-API | 0 kr utan, 60 kr med | Som förväntat | PASS | samma |
 | QA-MAIL-10 | E-post | Regressionstest misslyckas utan rättningen | Lokal | 94ac0fa + test | 2026-12-10 | Auto-API | Testerna röda | 8 av 11 röda | PASS | körning mot gamla `delivery.ts` |
 

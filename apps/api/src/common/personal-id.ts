@@ -32,6 +32,21 @@ export function guardPersonalId<T extends { kind?: string | null; nationalId?: s
   return { ...row, nationalId: maskPersonalId(row.nationalId) };
 }
 
+/** Visar bara de fyra sista siffrorna i ett kontonummer: 1234567 blir ***4567. */
+export function maskAccountNr<T extends string | null | undefined>(value: T): T {
+  if (!value) return value;
+  return (value.length <= 4 ? '****' : `${'*'.repeat(Math.min(value.length - 4, 8))}${value.slice(-4)}`) as T;
+}
+
+/** Kontonummer i autogiro visas hela bara för den som får se hela personnummer. */
+export function guardAccountNr(ctx: RequestContext, companyId: string, accountNr: string | null): string | null {
+  if (!accountNr || canSeePersonalId(ctx, companyId)) return accountNr;
+  return maskAccountNr(accountNr);
+}
+
+/** Rättighet att ladda ner autogirofiler, som innehåller personnummer och kontonummer för många betalare. */
+export const BANK_FILE_DOWNLOAD_PERMISSION = 'bank_file.download';
+
 /** Kontohavarens id i autogiro: 12 siffror, personnummer eller 00 + organisationsnummer. */
 export function guardHolderId(ctx: RequestContext, companyId: string, holderId: string | null): string | null {
   if (!holderId || holderId.startsWith('00') || canSeePersonalId(ctx, companyId)) return holderId;

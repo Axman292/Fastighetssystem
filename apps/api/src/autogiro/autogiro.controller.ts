@@ -4,6 +4,7 @@ import {
   ConflictException,
   Controller,
   Get,
+  GoneException,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -19,12 +20,12 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import { luhnValid, normalizeOrgNr, parse } from '../common/validation';
 import { withContext } from '../db/db';
-import { Ctx, dbContext, RequestContext, requireCompany } from '../auth/request-context';
+import { Ctx, dbContext, RequestContext, requireCompany, requirePermission } from '../auth/request-context';
 import { normalizePersonalId } from '../customers/customers.controller';
 import { AutogiroFileError, parseAutogiroFile } from './autogiro-format';
 import { cancelMandate, createMandateFile, createPaymentFile, importIncoming, loadSettings, planPayments } from './autogiro-store';
 import { renderMandateForm } from './mandate-pdf';
-import { guardHolderId, guardPersonalId } from '../common/personal-id';
+import { BANK_FILE_DOWNLOAD_PERMISSION, guardAccountNr, guardHolderId, guardPersonalId } from '../common/personal-id';
 
 const settingsSchema = z.object({
   enabled: z.boolean(),
@@ -115,7 +116,7 @@ const PAYMENT_SQL = `
 
 const FILE_SQL = `
   select f.id, f.direction, f.kind, f.filename, f.record_count as "recordCount", f.total_ore::float as "totalOre",
-         f.file_date::text as "fileDate", f.status, f.uploaded_at as "uploadedAt", f.result, f.created_at as "createdAt",
+         f.file_date::text as "fileDate", f.status, f.uploaded_at as "uploadedAt", f.result, f.created_at as "createdAt", f.purged_at as "purgedAt",
          (select name from app_user u where u.id = f.created_by) as "createdByName"
   from autogiro_file f`;
 
@@ -173,7 +174,7 @@ export class AutogiroController {
            order by (m.status in ('rejected','cancelled')), c.name, m.created_at desc limit 2000`,
           [customerId || null],
         )
-      ).rows.map((m) => ({ ...m, holderId: guardHolderId(ctx, m.companyId, m.holderId) })),
+      ).rows.map((m) => ({ ...m, holderId: guardHolderId(ctx, m.companyId, m.holderId), accountNr: guardAccountNr(ctx, m.companyId, m.accountNr) })),
     );
   }
 
@@ -346,8 +347,13 @@ export class AutogiroController {
 
   @Get('files/:id/download')
   async download(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
-    const f = await withContext(dbContext(ctx), async (_db, client) => (await client.query('select filename, content from autogiro_file where id = $1', [id])).rows[0]);
+    const f = await withContext(
+      dbContext(ctx),
+      async (_db, client) => (await client.query('select company_id, filename, content, purged_at from autogiro_file where id = $1', [id])).rows[0],
+    );
     if (!f) throw new BadRequestException('Filen finns inte');
+    requirePermission(ctx, f.company_id, BANK_FILE_DOWNLOAD_PERMISSION);
+    if (f.purged_at) throw new GoneException('Filen är gallrad. Innehållet togs bort när bokföringens lagringstid gått ut.');
     res.setHeader('Content-Type', 'text/plain; charset=ISO-8859-1');
     res.setHeader('Content-Disposition', `attachment; filename="${f.filename.replace(/"/g, '')}"`);
     res.send(Buffer.from(f.content, 'latin1'));

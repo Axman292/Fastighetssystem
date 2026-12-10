@@ -17,7 +17,7 @@ const NOT_TENANT_DATA = new Set([
   'message_campaign', 'property', 'rental_object', 'supplier', 'work_order_setting',
 ]);
 // Kända luckor, SECURITY_REVIEW punkt 8 (plan A5). Ta bort härifrån när de är åtgärdade.
-const KNOWN_GAPS = new Set(['autogiro_mandate', 'key_receipt']);
+const KNOWN_GAPS = new Set<string>([]);
 
 const PII = '(personal_id|national_id|email|phone|payer_name|payer_address|reporter_name|holder_name|recipient_name|address_line|account_nr|clearing_nr)';
 

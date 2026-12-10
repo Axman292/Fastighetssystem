@@ -118,6 +118,10 @@ interface CandidateRow {
   draftInvoices: number;
   contacts: number;
   documents: number;
+  activeMandates: number;
+  openCollections: number;
+  activePlans: number;
+  keysOut: number;
 }
 
 const CANDIDATES_SQL = `
@@ -145,6 +149,11 @@ const CANDIDATES_SQL = `
     (select count(*) from bank_transaction t where t.customer_id = c.id and t.status = 'matched')::int as "pendingPayments",
     (select count(*) from invoice i where i.customer_id = c.id and i.status = 'draft')::int as "draftInvoices",
     (select count(*) from customer_contact x where x.customer_id = c.id)::int as contacts,
+    (select count(*) from autogiro_mandate m where m.customer_id = c.id and m.status not in ('rejected', 'cancelled'))::int as "activeMandates",
+    (select count(*) from collection_case x where x.customer_id = c.id and x.status in ('prepared', 'sent', 'enforcement'))::int as "openCollections",
+    (select count(*) from payment_plan x where x.customer_id = c.id and x.status = 'active')::int as "activePlans",
+    coalesce((select sum(l.count - coalesce((select sum(r.count) from key_return r where r.line_id = l.id), 0))
+              from key_receipt k join key_receipt_line l on l.receipt_id = k.id where k.customer_id = c.id), 0)::int as "keysOut",
     (select count(*) from document d where d.company_id = c.company_id
        and ((d.entity_type = 'customer' and d.entity_id = c.id)
          or (d.entity_type = 'contract' and d.entity_id in (select k.id from contract k where k.customer_id = c.id))))::int as documents
@@ -162,6 +171,10 @@ export function blockersFor(r: CandidateRow): string[] {
   if (r.depositsHeld) b.push('Depositionen är inte återbetald');
   if (r.pendingPayments) b.push('En inbetalning väntar på att bokföras');
   if (r.draftInvoices) b.push('Har fakturautkast');
+  if (r.activeMandates) b.push('Har ett autogiromedgivande som inte är avslutat');
+  if (r.openCollections) b.push('Har ett pågående inkassoärende');
+  if (r.activePlans) b.push('Har en pågående avbetalningsplan');
+  if (r.keysOut > 0) b.push(r.keysOut === 1 ? 'Har en nyckel som inte är återlämnad' : `Har ${r.keysOut} nycklar som inte är återlämnade`);
   return b;
 }
 
@@ -186,6 +199,8 @@ export interface Plan {
   interests: { id: string; registrationNr: number; name: string; status: string; lastActivity: string }[];
   interestRetentionMonths: number;
   unmatchedBankTransactions: number;
+  /** Autogirofiler äldre än bokföringens lagringstid. Innehållet töms. */
+  autogiroFiles: number;
   /** Avslutade ärenden (felanmälningar) utan kopplad hyresgäst vars anmälaruppgifter ska rensas. */
   workOrders: number;
 }
@@ -204,7 +219,7 @@ export async function plan(
   const today = todayIso();
   const fiscalStart = (await client.query('select fiscal_year_start from company where id = $1', [companyId])).rows[0]?.fiscal_year_start ?? 1;
   const rows = (await client.query(CANDIDATES_SQL, [companyId, opts.customerId ?? null])).rows as CandidateRow[];
-  const p: Plan = { today, settings, anonymize: [], accounting: [], blocked: [], upcoming: [], imports: [], interests: [], interestRetentionMonths: 12, unmatchedBankTransactions: 0, workOrders: 0 };
+  const p: Plan = { today, settings, anonymize: [], accounting: [], blocked: [], upcoming: [], imports: [], interests: [], interestRetentionMonths: 12, unmatchedBankTransactions: 0, autogiroFiles: 0, workOrders: 0 };
 
   for (const r of rows) {
     const fullMode = r.kind === 'person' || settings.includeOrganizations;
@@ -277,6 +292,9 @@ export async function plan(
       )
     ).rows[0].n;
     p.workOrders = (await client.query(`select count(*)::int as n from (${WORK_ORDERS_DUE_SQL}) x`, [companyId, settings.retentionMonths])).rows[0].n;
+    p.autogiroFiles = (
+      await client.query(`select count(*)::int as n from (${AUTOGIRO_FILES_DUE_SQL}) x`, [companyId, unmatchedCutoff(today, settings.bookkeepingYears)])
+    ).rows[0].n;
   }
   return p;
 }
@@ -296,6 +314,11 @@ const WORK_ORDERS_DUE_SQL = `
     and status in ('closed', 'cancelled')
     and coalesce(closed_at, updated_at) < now() - make_interval(months => $2)
     and (reporter_name is not null or reporter_email is not null or reporter_phone is not null or access_note is not null or reporter_ip is not null)`;
+
+/** Autogirofiler vars innehåll ska tömmas: skapade före det senaste möjliga räkenskapsåret som ska sparas. */
+const AUTOGIRO_FILES_DUE_SQL = `
+  select id from autogiro_file
+  where company_id = $1 and purged_at is null and coalesce(file_date, created_at::date) < $2::date`;
 
 const WORK_ORDER_KEYS = ['reporter_name', 'reporter_email', 'reporter_phone', 'access_note', 'reporter_ip'];
 
@@ -414,6 +437,25 @@ async function anonymizeCustomer(client: PoolClient, companyId: string, c: Plan[
   await client.query('delete from document where id = any($1::uuid[])', [docIds]);
   d.documents = docIds.length;
 
+  // Autogiro: kontonummer, personnummer och namn på kontoinnehavaren. Betalarnumret (kundnumret) blir kvar.
+  const mandateIds = full ? await ids(client, 'select id from autogiro_mandate where customer_id = $1 and anonymized_at is null', [c.id]) : [];
+  await client.query(
+    `update autogiro_mandate set clearing_nr = null, account_nr = null, holder_id = null, holder_name = null, note = null, anonymized_at = now()
+     where id = any($1::uuid[])`,
+    [mandateIds],
+  );
+  d.autogiroMandates = mandateIds.length;
+  // Inkasso och avbetalningsplaner: fria anteckningar. Belopp och datum är räkenskapsinformation.
+  const caseIds = await ids(client, 'select id from collection_case where customer_id = $1 and note is not null', [c.id]);
+  await client.query('update collection_case set note = null where id = any($1::uuid[])', [caseIds]);
+  const planIds = await ids(client, 'select id from payment_plan where customer_id = $1 and (note is not null or closed_reason is not null)', [c.id]);
+  await client.query('update payment_plan set note = null, closed_reason = null where id = any($1::uuid[])', [planIds]);
+  d.collectionNotes = caseIds.length + planIds.length;
+  // Nyckelkvittenser: mottagarens namn och telefon
+  const receiptIds = full ? await ids(client, 'select id from key_receipt where customer_id = $1', [c.id]) : [];
+  await client.query('update key_receipt set recipient_name = $2, recipient_phone = null, note = null where id = any($1::uuid[])', [receiptIds, name]);
+  d.keyReceipts = receiptIds.length;
+
   // Felanmälningar som hyresgästen gjort
   const workOrderIds = full ? await ids(client, 'select id from work_order where customer_id = $1 and anonymized_at is null', [c.id]) : [];
   const wo = await purgeWorkOrders(client, companyId, workOrderIds);
@@ -430,6 +472,10 @@ async function anonymizeCustomer(client: PoolClient, companyId: string, c: Plan[
   audit += await scrub(client, companyId, 'reminder', reminderIds, ['bill_to', 'recipient']);
   audit += await scrub(client, companyId, 'invoice_delivery', deliveryIds, ['recipient']);
   audit += await scrub(client, companyId, 'document', docIds, ['file_name', 'description']);
+  audit += await scrub(client, companyId, 'autogiro_mandate', mandateIds, ['clearing_nr', 'account_nr', 'holder_id', 'holder_name', 'note']);
+  audit += await scrub(client, companyId, 'collection_case', caseIds, ['note']);
+  audit += await scrub(client, companyId, 'payment_plan', planIds, ['note', 'closed_reason']);
+  audit += await scrub(client, companyId, 'key_receipt', receiptIds, ['recipient_name', 'recipient_phone', 'note']);
   d.auditRows = audit + wo.auditRows;
   return { kind: 'anonymize', customerId: c.id, customerNr: c.customerNr, details: { mode: c.mode, ...d } };
 }
@@ -552,6 +598,13 @@ export async function run(
     await scrub(client, companyId, 'bank_transaction', txIds, ['payer_name', 'payer_address', 'payer_org_nr', 'information', 'extra_references']);
     bankTransactions = txIds.length;
     log.push({ kind: 'accounting', details: { unmatchedBankTransactions: bankTransactions } });
+  }
+
+  if (!opts.customerId && p.autogiroFiles) {
+    const fileIds = await ids(client, AUTOGIRO_FILES_DUE_SQL, [companyId, unmatchedCutoff(p.today, p.settings.bookkeepingYears)]);
+    await client.query(`update autogiro_file set content = '', result = '{}'::jsonb, purged_at = now() where id = any($1::uuid[])`, [fileIds]);
+    const auditRows = await scrub(client, companyId, 'autogiro_file', fileIds, ['content', 'result']);
+    log.push({ kind: 'accounting', details: { autogiroFiles: fileIds.length, auditRows } });
   }
 
   if (!opts.customerId && p.workOrders) {

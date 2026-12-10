@@ -11,6 +11,13 @@ import { chargeInterest, interestCandidates, interestSettings, missingReferenceF
 import { closePlan, createPlan, loadPlan, loadPlans } from './payment-plans';
 import { CASE_STATUS, collectionReady, createCase, exportCsv, exportXlsx, listCases, loadCase, setStatus, writeOff } from './collection';
 import { renderCasesPdf, renderPlanPdf } from './collection-pdf';
+import { canSeePersonalId, maskPersonalId } from '../common/personal-id';
+
+/** Personnummer i inkassoärenden visas maskerade för roller utan rätt att se dem, även i export och PDF. */
+function guardCase<T extends { companyId: string; customerKind: string; nationalId: string | null }>(ctx: RequestContext, c: T): T {
+  if (c.customerKind !== 'person' || !c.nationalId || canSeePersonalId(ctx, c.companyId)) return c;
+  return { ...c, nationalId: maskPersonalId(c.nationalId) };
+}
 
 const PERMISSION = 'collection.manage';
 const dateParam = (d?: string) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : today());
@@ -260,7 +267,7 @@ export class CollectionCasesController {
 
   @Get()
   list(@Ctx() ctx: RequestContext, @Query('status') status?: string) {
-    return withContext(dbContext(ctx), (_db, client) => listCases(client, status));
+    return withContext(dbContext(ctx), async (_db, client) => (await listCases(client, status)).map((c) => guardCase(ctx, c)));
   }
 
   /** Ärendefil för inkassobolaget (Excel eller CSV) för valda ärenden, eller alla förberedda. */
@@ -271,7 +278,7 @@ export class CollectionCasesController {
       const wanted = uuidList(ids);
       const found = wanted.length ? wanted : (await client.query(`select id from collection_case where status = 'prepared' order by case_nr`)).rows.map((r) => r.id as string);
       const out = [];
-      for (const id of found) out.push(await loadCase(client, id));
+      for (const id of found) out.push(guardCase(ctx, await loadCase(client, id)));
       return out;
     });
     if (!cases.length) throw new BadRequestException('Det finns inga ärenden att exportera');
@@ -283,7 +290,7 @@ export class CollectionCasesController {
 
   @Get(':id')
   get(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
-    return withContext(dbContext(ctx), (_db, client) => loadCase(client, id));
+    return withContext(dbContext(ctx), async (_db, client) => guardCase(ctx, await loadCase(client, id)));
   }
 
   @Post()
@@ -292,7 +299,7 @@ export class CollectionCasesController {
     const d = parse(caseSchema, body);
     return withContext(dbContext(ctx), async (_db, client) => {
       const id = await createCase(client, companyId, { ...d, date: d.date ?? today() });
-      return loadCase(client, id);
+      return guardCase(ctx, await loadCase(client, id));
     });
   }
 
@@ -302,7 +309,7 @@ export class CollectionCasesController {
     const d = parse(statusSchema, body);
     return withContext(dbContext(ctx), async (_db, client) => {
       await setStatus(client, companyId, id, { ...d, date: d.date ?? today() });
-      return loadCase(client, id);
+      return guardCase(ctx, await loadCase(client, id));
     });
   }
 
@@ -314,13 +321,13 @@ export class CollectionCasesController {
     const d = parse(writeOffSchema, body);
     return withContext(dbContext(ctx), async (_db, client) => {
       await writeOff(client, companyId, id, { date: d.date ?? today(), reason: d.reason });
-      return loadCase(client, id);
+      return guardCase(ctx, await loadCase(client, id));
     });
   }
 
   @Get(':id/pdf')
   async pdf(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
-    const c = await withContext(dbContext(ctx), (_db, client) => loadCase(client, id));
+    const c = await withContext(dbContext(ctx), async (_db, client) => guardCase(ctx, await loadCase(client, id)));
     send(res, await renderCasesPdf([c]), 'application/pdf', `inkasso-${c.caseNr}.pdf`, true);
   }
 }

@@ -58,6 +58,7 @@ interface AgFile {
   uploadedAt: string | null;
   createdAt: string;
   createdByName: string | null;
+  purgedAt: string | null;
   result: { lines?: ResultLine[]; paid?: number; failed?: number; fallbacks?: number; unmatched?: number };
 }
 
@@ -138,6 +139,7 @@ export default function AutogiroPage() {
   useEffect(load, [load, version]);
 
   const canWrite = !!active && can('payment.write');
+  const canDownload = !!active && can('bank_file.download');
   const enabled = !!overview?.settings?.enabled;
 
   async function run(key: string, fn: () => Promise<void>) {
@@ -163,7 +165,7 @@ export default function AutogiroPage() {
         `/autogiro/files/${kind}`,
         { method: 'POST' },
       );
-      download(r.id);
+      if (canDownload) download(r.id);
       setResult({
         title: kind === 'mandates' ? 'Medgivandefil skapad' : 'Dragningsfil skapad',
         text:
@@ -405,9 +407,12 @@ export default function AutogiroPage() {
                         Visa
                       </Button>
                     ) : null}
-                    <Button size="sm" variant="ghost" onClick={() => download(f.id)}>
-                      Ladda ned
-                    </Button>
+                    {canDownload && !f.purgedAt && (
+                      <Button size="sm" variant="ghost" onClick={() => download(f.id)}>
+                        Ladda ned
+                      </Button>
+                    )}
+                    {f.purgedAt && <span className="text-[12px] text-ink-3">Gallrad</span>}
                     {canWrite && f.direction === 'out' && f.status !== 'uploaded' && (
                       <Button size="sm" variant="secondary" onClick={() => run(`u-${f.id}`, () => api(`/autogiro/files/${f.id}/uploaded`, { method: 'POST' }))}>
                         Markera som skickad

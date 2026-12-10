@@ -24,6 +24,10 @@ export interface Extract {
   bankPayments: Record<string, unknown>[];
   documents: Record<string, unknown>[];
   workOrders: Record<string, unknown>[];
+  autogiroMandates: Record<string, unknown>[];
+  collectionCases: Record<string, unknown>[];
+  paymentPlans: Record<string, unknown>[];
+  keyReceipts: Record<string, unknown>[];
   purposes: { purpose: string; legalBasis: string; data: string }[];
   retention: string[];
   recipients: string[];
@@ -97,6 +101,28 @@ export async function buildExtract(client: PoolClient, customerId: string): Prom
             w.reporter_name as "reporterName", w.reporter_email as "reporterEmail", w.reporter_phone as "reporterPhone"
      from work_order w where w.customer_id = $1 order by w.created_at`,
   );
+  const autogiroMandates = await q(
+    `select payer_nr as "payerNr", status, clearing_nr as "clearingNr", account_nr as "accountNr", holder_id as "holderId",
+            holder_name as "holderName", signed_date::text as "signedDate", activated_date::text as "activatedDate",
+            cancelled_date::text as "cancelledDate"
+     from autogiro_mandate where customer_id = $1 order by created_at`,
+  );
+  const collectionCases = await q(
+    `select case_nr as "caseNr", status, agency, sent_date::text as "sentDate", closed_date::text as "closedDate",
+            capital_ore::float as "capitalOre", interest_ore::float as "interestOre", note
+     from collection_case where customer_id = $1 order by case_nr`,
+  );
+  const paymentPlans = await q(
+    `select plan_nr as "planNr", status, agreed_date::text as "agreedDate", total_ore::float as "totalOre",
+            closed_date::text as "closedDate", note
+     from payment_plan where customer_id = $1 order by plan_nr`,
+  );
+  const keyReceipts = await q(
+    `select k.receipt_nr as "receiptNr", k.handed_out_on::text as "handedOutOn", k.due_back_on::text as "dueBackOn",
+            k.recipient_name as "recipientName", k.recipient_phone as "recipientPhone",
+            coalesce((select sum(l.count) from key_receipt_line l where l.receipt_id = k.id), 0)::int as "keys"
+     from key_receipt k where k.customer_id = $1 order by k.receipt_nr`,
+  );
   const s = await getSettings(client, c.companyId);
   const company = await companyInfo(client, c.companyId);
   const { companyId: _companyId, id: _id, ...customer } = c;
@@ -114,6 +140,10 @@ export async function buildExtract(client: PoolClient, customerId: string): Prom
     bankPayments,
     documents,
     workOrders,
+    autogiroMandates,
+    collectionCases,
+    paymentPlans,
+    keyReceipts,
     purposes: [
       {
         purpose: 'Administrera hyresförhållandet (avtal, objekt, in- och avflyttning, kontakt)',
@@ -134,6 +164,21 @@ export async function buildExtract(client: PoolClient, customerId: string): Prom
         purpose: 'Felanmälan och underhåll (åtgärda fel i lägenheten eller fastigheten)',
         legalBasis: 'Avtal (artikel 6.1 b)',
         data: 'Namn, e-post, telefon, beskrivning av felet, bilder och om huvudnyckel får användas',
+      },
+      {
+        purpose: 'Dra hyran med Autogiro när du har lämnat ett medgivande',
+        legalBasis: 'Avtal (artikel 6.1 b)',
+        data: 'Kontoinnehavarens namn och personnummer, clearing- och kontonummer',
+      },
+      {
+        purpose: 'Driva in obetalda skulder och följa upp avbetalningsplaner',
+        legalBasis: 'Berättigat intresse (artikel 6.1 f)',
+        data: 'Namn, person- eller organisationsnummer, adress, obetalda fakturor och belopp',
+      },
+      {
+        purpose: 'Hålla reda på utlämnade nycklar',
+        legalBasis: 'Avtal (artikel 6.1 b)',
+        data: 'Namn, telefon och vilka nycklar som lämnats ut',
       },
     ],
     retention: [
@@ -387,6 +432,44 @@ function draw(doc: Doc, e: Extract) {
     table(
       [{ t: 'Ärende', w: w(0.12) }, { t: 'Datum', w: w(0.16) }, { t: 'Fel', w: w(0.42) }, { t: 'Anmälare', w: w(0.3) }],
       e.workOrders.map((x) => [String(x.orderNr), String(x.createdAt), String(x.title), [x.reporterName, x.reporterPhone, x.reporterEmail].filter(Boolean).join(', ')]),
+      '',
+    );
+  }
+
+  if (e.autogiroMandates?.length) {
+    section('Autogiro');
+    table(
+      [{ t: 'Betalarnummer', w: w(0.18) }, { t: 'Status', w: w(0.16) }, { t: 'Konto', w: w(0.3) }, { t: 'Kontoinnehavare', w: w(0.36) }],
+      e.autogiroMandates.map((x) => [
+        String(x.payerNr),
+        String(x.status),
+        x.accountNr ? `${x.clearingNr ?? ''} ${x.accountNr}`.trim() : 'borttaget',
+        [x.holderName, x.holderId].filter(Boolean).join(', ') || 'borttaget',
+      ]),
+      '',
+    );
+  }
+  if (e.collectionCases?.length) {
+    section('Inkasso');
+    table(
+      [{ t: 'Ärende', w: w(0.14) }, { t: 'Status', w: w(0.18) }, { t: 'Skickat', w: w(0.18) }, { t: 'Avslutat', w: w(0.18) }, { t: 'Kapital', w: w(0.32), right: true }],
+      e.collectionCases.map((x) => [String(x.caseNr), String(x.status), String(x.sentDate ?? ''), String(x.closedDate ?? ''), kr(Number(x.capitalOre))]),
+      '',
+    );
+  }
+  if (e.paymentPlans?.length) {
+    section('Avbetalningsplaner');
+    table(
+      [{ t: 'Plan', w: w(0.14) }, { t: 'Status', w: w(0.2) }, { t: 'Överenskommen', w: w(0.22) }, { t: 'Avslutad', w: w(0.2) }, { t: 'Belopp', w: w(0.24), right: true }],
+      e.paymentPlans.map((x) => [String(x.planNr), String(x.status), String(x.agreedDate ?? ''), String(x.closedDate ?? ''), kr(Number(x.totalOre))]),
+      '',
+    );
+  }
+  if (e.keyReceipts?.length) {
+    section('Nyckelkvittenser');
+    table(
+      [{ t: 'Kvitto', w: w(0.14) }, { t: 'Utlämnad', w: w(0.2) }, { t: 'Åter senast', w: w(0.2) }, { t: 'Nycklar', w: w(0.12), right: true }, { t: 'Mottagare', w: w(0.34) }],
+      e.keyReceipts.map((x) => [String(x.receiptNr), String(x.handedOutOn), String(x.dueBackOn ?? ''), String(x.keys), [x.recipientName, x.recipientPhone].filter(Boolean).join(', ')]),
       '',
     );
   }
