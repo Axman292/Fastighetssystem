@@ -502,7 +502,7 @@ type BlockEntry = { id: string; pattern: string; reason: string | null; createdA
 
 /** Adresser som aldrig får ta emot e-post från systemet, oavsett tillåtelselistan i testmiljön. */
 function EmailBlocklist() {
-  const [data, setData] = useState<{ entries: BlockEntry[]; fromEnvironment: string[]; namePatterns: string[] } | null>(null);
+  const [data, setData] = useState<{ entries: BlockEntry[]; permanent: string[]; fromEnvironment: string[]; namePatterns: string[] } | null>(null);
   const [pattern, setPattern] = useState('');
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -573,6 +573,7 @@ function EmailBlocklist() {
         ))}
       </Table>
       <div className="rounded-md bg-subtle px-3 py-2 text-[12px] text-ink-2">
+        <span className="block">Alltid spärrat (inbyggt, kan inte tas bort): {data.permanent.join(', ')}.</span>
         {data.fromEnvironment.length > 0 && (
           <span className="block">Spärrat i serverns inställningar (EMAIL_BLOCKLIST): {data.fromEnvironment.join(', ')}.</span>
         )}

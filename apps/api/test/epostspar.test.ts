@@ -125,6 +125,15 @@ describe('spärren går före allt annat', () => {
     expect(brevo).not.toHaveBeenCalled();
   });
 
+  it('The More Hotels adress för digitala underlag är alltid spärrad, utan någon inställning', async () => {
+    process.env.EMAIL_ALLOWLIST = 'digitalaunderlag@themorehotel.se';
+    for (const to of ['digitalaunderlag@themorehotel.se', 'DigitalaUnderlag@TheMoreHotel.se', '"The More" <DIGITALAUNDERLAG@THEMOREHOTEL.SE>']) {
+      expect((await deliverEmail(mail(to), 'qa-perm')).blocked).toBe(true);
+      expect((await deliverEmail(mail(OK, { bcc: [to] }), 'qa-perm-bcc')).blocked).toBe(true);
+    }
+    expect(brevo).not.toHaveBeenCalled();
+  });
+
   it('stoppar via EMAIL_BLOCKLIST i serverns inställningar, även i testläge', async () => {
     delete process.env.BREVO_API_KEY;
     process.env.EMAIL_BLOCKLIST = '@morehotel-qa.test';
@@ -203,6 +212,7 @@ describe('spärren i verkliga flöden', () => {
     const list = await agent.get('/users/email-blocklist').expect(200);
     expect(list.body.entries.map((e: { pattern: string }) => e.pattern)).toContain(FORBIDDEN);
     expect(list.body.namePatterns).toEqual(['more hotel']);
+    expect(list.body.permanent).toEqual(['digitalaunderlag@themorehotel.se']);
     await agent.post('/users/email-blocklist').send({ pattern: 'inte en adress' }).expect(400);
     const log = await agent.get('/users/login-log').expect(200);
     expect(log.body.some((e: { event: string }) => e.event === 'email_blocklist_changed')).toBe(true);

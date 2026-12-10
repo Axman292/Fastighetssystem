@@ -29,11 +29,13 @@ Följd: allt som står som PASS i resultaten är kört lokalt eller i CI, inte i
 
 ## Säkerhetsregler under testningen
 
-1. **The More Hotels adress för digitala underlag får aldrig få e-post.** Den exakta adressen är inte känd för Claude (den finns bara i testmiljöns databas, som inte går att nå). Därför:
-   - En spärrlista kontrolleras i backend före varje e-post, i alla lägen och före tillåtelselistan (`apps/api/src/billing/email-guard.ts`, migrering 0036).
-   - Namnspärr: en adress som är registrerad på en kund, kundkontakt eller ett bolag vars namn innehåller "more hotel" spärras automatiskt, även innan den exakta adressen har lagts in.
+1. **The More Hotels adress för digitala underlag får aldrig få e-post.** Ägaren bekräftade adressen 2026-12-10. Skyddet:
+   - Adressen är spärrad i koden (`PERMANENT_BLOCKLIST` i `apps/api/src/billing/email-guard.ts`) och kan inte tas bort i appen eller i Render.
+   - Spärrlistan kontrolleras i backend före varje e-post, i alla lägen och före tillåtelselistan. Den gäller mottagare, kopia och dold kopia. Mer kan spärras under Administration → Användare → E-postspärr (migrering 0036) eller med `EMAIL_BLOCKLIST`.
+   - Namnspärr: en adress som är registrerad på en kund, kundkontakt eller ett bolag vars namn innehåller "more hotel" spärras också.
    - Kan spärren inte kontrolleras stoppas utskicket.
-   - **Inga riktiga e-postutskick görs av Claude** förrän ägaren har bekräftat adressen och lagt in den under Administration → Användare → E-postspärr. All e-post i testerna går till en atrapp.
+   - Spärren är testad med simulerad leverans. Inget riktigt meddelande har skickats till adressen.
+   - Claude kan inte själv skicka riktig e-post: testmiljön (där Brevo-nyckeln finns) går inte att nå härifrån. Riktiga leveranstester får därför göras av ägaren efter att PR 67 är driftsatt.
 2. Inga ändringar i befintliga data i den delade testmiljön. Den nås inte heller.
 3. Inga riktiga betalningar, autogirodragningar, inkassoärenden eller SIE-inläsningar i Hogia.
 4. Testdata märks med `QA` i namn och `.test`-domäner i e-post (reserverad toppdomän som aldrig levererar).
@@ -76,4 +78,5 @@ Status per område. Detaljer per testfall står i `QA_TEST_RESULTS.md`.
 **2026-12-10, session 1**
 - Klart: inventering, lokal miljö, baslinje (432/432 gröna), e-postspärr med 11 regressionstester (PR 1).
 - Nästa: seed-script för testkoncernen, sedan ekonomiska kontrolltester och samtidighetstester mot den lokala miljön, sedan behörighetsmatrisen.
-- Väntar på ägaren: exakt adress för The More Hotels digitala underlag (läggs in i spärrlistan), och om Claude ska få nå testmiljön (nätverksinställning).
+- Adressen för The More Hotels digitala underlag är bekräftad och spärrad i koden (PR 67).
+- Väntar på ägaren: om Claude ska få nå testmiljön (nätverksinställning).

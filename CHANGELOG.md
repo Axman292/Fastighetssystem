@@ -4,7 +4,7 @@ Alla märkbara ändringar i TerraMetry (Fastighetssystem). Nyast först. Varje r
 
 ## Ej släppt
 
-- E-postspärr: adresser och domäner som aldrig får e-post från systemet, kontrollerade i backend före varje utskick och före tillåtelselistan, även kopia, dold kopia, massutskick och nya försök. Namnspärr för kunder och bolag som heter något med "More Hotel". Administration → Användare → E-postspärr (migrering 0036). Testplan, testresultat och buggregister för kvalitetssäkringen.
+- E-postspärr: adresser och domäner som aldrig får e-post från systemet, kontrollerade i backend före varje utskick och före tillåtelselistan, även kopia, dold kopia, massutskick och nya försök. The More Hotels adress för digitala underlag är spärrad i koden. Namnspärr för kunder och bolag som heter något med "More Hotel". Administration → Användare → E-postspärr (migrering 0036). Testplan, testresultat och buggregister för kvalitetssäkringen.
 - Byt objektsnummer: Objekt → Byt objektsnummer föreslår logiska nummer (BANK-1001, BANK-L01, BANK-P01, BANK-F01) som går att ändra och byts i ett svep. Tidigare nummer sparas, visas och går att söka på, och importen hittar objekt på sina gamla nummer. Fastigheter får ett kortnamn (migrering 0034).
 - Uppgifter och Mina uppgifter: att göra-listor för vaktmästare med engångs- och återkommande uppgifter (var 10:e månad och liknande), checklista och historik. Ny roll Fastighetsskötare som bara når sina egna uppgifter och felanmälningar (migrering 0033).
 - A1 Pengar: lås och spärrar. En faktura kan inte längre överbetalas av samtidiga betalningar eller krediteras med mer än sitt belopp. Samma rad två gånger i en kreditering avvisas. Databasregler som andra skydd (migrering 0027). Moms avrundas likadant för negativa belopp.

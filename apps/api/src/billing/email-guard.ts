@@ -5,6 +5,7 @@ import { getPool } from '../db/db';
  * (Brevo, SMTP och testläge), och har alltid företräde framför tillåtelselistan (EMAIL_ALLOWLIST).
  *
  * En adress spärras om något av följande gäller:
+ *  0. Den står i PERMANENT_BLOCKLIST nedan (kan inte tas bort utan kodändring).
  *  1. Den finns i miljövariabeln EMAIL_BLOCKLIST (kommaseparerad, "@domän.se" spärrar en hel domän).
  *  2. Den finns i tabellen email_blocklist (Administration → Användare → E-postspärr).
  *  3. Namnspärren: adressen är registrerad på en kund, kundkontakt eller ett bolag vars namn
@@ -15,6 +16,13 @@ import { getPool } from '../db/db';
  * Kan spärrkontrollen mot databasen inte köras stoppas utskicket (fail closed).
  * Ett meddelande med flera mottagare (to, cc, bcc) stoppas helt om någon av dem är spärrad.
  */
+
+/**
+ * Adresser som är spärrade i koden och inte kan tas bort i appen eller i inställningarna.
+ * The More Hotels adress för digitala underlag (bekräftad av ägaren 2026-12-10): den tar emot
+ * hotellets ekonomiska underlag och får aldrig få något från TerraMetry.
+ */
+export const PERMANENT_BLOCKLIST: readonly string[] = ['digitalaunderlag@themorehotel.se'];
 
 const EMAIL_RE = /[^\s<>,;:"'()[\]]+@[^\s<>,;:"'()[\]]+/g;
 
@@ -58,7 +66,7 @@ export function namePatterns(): string[] {
 
 /** Spärr enligt EMAIL_BLOCKLIST. Ingen databas behövs. */
 export function envBlock(addresses: string[]): string | null {
-  const list = listFromEnv('EMAIL_BLOCKLIST');
+  const list = [...PERMANENT_BLOCKLIST, ...listFromEnv('EMAIL_BLOCKLIST')];
   for (const a of addresses) {
     if (list.some((p) => matchesPattern(a, p))) return a;
   }
@@ -118,7 +126,7 @@ export async function blockReason(recipients: { to: string; cc?: string[]; bcc?:
 export async function blockedAmong(addresses: string[]): Promise<Map<string, string>> {
   const all = extractAddresses(addresses);
   const out = new Map<string, string>();
-  const env = listFromEnv('EMAIL_BLOCKLIST');
+  const env = [...PERMANENT_BLOCKLIST, ...listFromEnv('EMAIL_BLOCKLIST')];
   for (const a of all) if (env.some((p) => matchesPattern(a, p))) out.set(a, 'Spärrad: finns på spärrlistan.');
   const rest = all.filter((a) => !out.has(a));
   if (!rest.length || !process.env.DATABASE_URL) return out;

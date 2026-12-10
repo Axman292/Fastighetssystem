@@ -19,7 +19,7 @@ import { and, asc, desc, eq, gt, inArray, isNull, lt } from 'drizzle-orm';
 import { z } from 'zod';
 import { parse } from '../common/validation';
 import { getPool, systemDb, withContext } from '../db/db';
-import { namePatterns } from '../billing/email-guard';
+import { namePatterns, PERMANENT_BLOCKLIST } from '../billing/email-guard';
 import { appUser, authToken, company, companyGroup, loginEvent, membership, role, userSecurity } from '../db/schema';
 import { hashPassword } from '../auth/password';
 import { clearMfa } from '../auth/account.controller';
@@ -334,6 +334,7 @@ export class UsersController {
     );
     return {
       entries: rows,
+      permanent: PERMANENT_BLOCKLIST,
       fromEnvironment: (process.env.EMAIL_BLOCKLIST ?? '').split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean),
       namePatterns: namePatterns(),
     };
