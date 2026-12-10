@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
-import { api, CompanyAccess, Me } from './api';
+import { api, CompanyAccess, Me, redirectOnce } from './api';
 
 interface Session {
   me: Me;
@@ -47,9 +47,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
-    if (me?.mfaSetupRequired && window.location.pathname !== '/konto') window.location.href = '/konto';
+    if (me?.mfaSetupRequired && window.location.pathname !== '/konto') redirectOnce('/konto');
     else if (me && isLimited(me) && !LIMITED_PATHS.some((p) => window.location.pathname === p || window.location.pathname.startsWith(`${p}/`))) {
-      window.location.replace('/mina-uppgifter');
+      redirectOnce('/mina-uppgifter', true);
     }
   }, [me]);
 
