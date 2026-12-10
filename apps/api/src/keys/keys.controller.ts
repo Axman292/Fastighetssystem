@@ -18,7 +18,9 @@ import type { Response } from 'express';
 import { today } from '../common/money';
 import { parse } from '../common/validation';
 import { withContext } from '../db/db';
-import { Ctx, dbContext, RequestContext, requireCompany } from '../auth/request-context';
+import { z } from 'zod';
+import { ForbiddenException } from '@nestjs/common';
+import { Ctx, dbContext, readableCompanyIds, RequestContext, requireCompany } from '../auth/request-context';
 import { renderKeyReceipt } from './key-receipt-pdf';
 import {
   createReceipt,
@@ -35,6 +37,21 @@ import {
 } from './keys';
 
 const PERMISSION = 'key.manage';
+
+/**
+ * Nyckelregistret visar vem som har nycklar till vilken lägenhet och vilket låssystem som används.
+ * Det läses bara i bolag där användaren har key.read eller key.manage (SECURITY_REVIEW 27).
+ */
+function keyContext(ctx: RequestContext) {
+  const ids = readableCompanyIds(ctx).filter((id) => {
+    const p = ctx.access.find((a) => a.companyId === id)?.permissions ?? [];
+    return p.includes('key.read') || p.includes(PERMISSION);
+  });
+  if (!ids.length) throw new ForbiddenException('Du saknar behörighet att se nyckelregistret');
+  return dbContext(ctx, ids);
+}
+
+const voidSchema = z.object({ reason: z.string().trim().min(3, 'Ange varför kvittensen makuleras').max(500) });
 const idOrNull = (v?: string) => {
   if (!v) return null;
   if (!/^[0-9a-f-]{36}$/i.test(v)) throw new BadRequestException('Ogiltigt id');
@@ -46,7 +63,7 @@ export class KeysController {
   /** Nyckeltal för sidhuvudet. */
   @Get('overview')
   overview(@Ctx() ctx: RequestContext) {
-    return withContext(dbContext(ctx), async (_db, client) => {
+    return withContext(keyContext(ctx), async (_db, client) => {
       const { rows } = await client.query(
         `select
            (select count(*) from key_item where active)::int as items,
@@ -66,7 +83,7 @@ export class KeysController {
   /** Nuvarande eller kommande hyresgäst för ett objekt, som förslag på mottagare. */
   @Get('objects/:id/tenant')
   tenant(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
-    return withContext(dbContext(ctx), async (_db, client) => {
+    return withContext(keyContext(ctx), async (_db, client) => {
       const { rows } = await client.query(
         `select c.customer_id as "customerId", c.id as "contractId", cu.name
          from rental_object_status st join contract c on c.id = coalesce(st.next_contract_id, st.current_contract_id)
@@ -86,7 +103,7 @@ export class KeysController {
   items(@Ctx() ctx: RequestContext, @Query('propertyId') propertyId?: string, @Query('objectId') objectId?: string) {
     const pid = idOrNull(propertyId);
     const oid = idOrNull(objectId);
-    return withContext(dbContext(ctx), async (_db, client) =>
+    return withContext(keyContext(ctx), async (_db, client) =>
       (
         await client.query(
           `${ITEM_SELECT}
@@ -181,12 +198,12 @@ export class KeysController {
   ) {
     if (status && !['open', 'closed', 'all'].includes(status)) throw new BadRequestException('Ogiltig status');
     const f = { status, customerId: idOrNull(customerId), supplierId: idOrNull(supplierId), objectId: idOrNull(objectId), propertyId: idOrNull(propertyId) };
-    return withContext(dbContext(ctx), (_db, client) => listReceipts(client, f));
+    return withContext(keyContext(ctx), (_db, client) => listReceipts(client, f));
   }
 
   @Get('receipts/:id')
   receipt(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
-    return withContext(dbContext(ctx), (_db, client) => receiptDetail(client, id));
+    return withContext(keyContext(ctx), (_db, client) => receiptDetail(client, id));
   }
 
   @Post('receipts')
@@ -195,7 +212,7 @@ export class KeysController {
     const d = parse(receiptSchema, body);
     return withContext(dbContext(ctx), async (_db, client) => {
       const r = await createReceipt(client, companyId, d);
-      return receiptDetail(client, r.id);
+      return { ...(await receiptDetail(client, r.id)), warnings: r.warnings };
     });
   }
 
@@ -204,10 +221,12 @@ export class KeysController {
     const companyId = requireCompany(ctx, PERMISSION);
     const d = parse(receiptUpdateSchema, body);
     return withContext(dbContext(ctx), async (_db, client) => {
-      const cur = await client.query('select handed_out_on::text as h from key_receipt where id = $1 and company_id = $2', [id, companyId]);
+      const cur = await client.query('select handed_out_on::text as h, voided_at, signed from key_receipt where id = $1 and company_id = $2', [id, companyId]);
       if (!cur.rowCount) throw new NotFoundException('Kvittensen finns inte i valt bolag');
+      if (cur.rows[0].voided_at) throw new ConflictException('Kvittensen är makulerad och kan inte ändras');
       if (d.dueBackOn && d.dueBackOn < cur.rows[0].h) throw new BadRequestException('Datumet kan inte vara före utlämningen');
       const changes: [string, unknown][] = [];
+      if (d.signed === false && cur.rows[0].signed) throw new ConflictException('En underskriven kvittens kan inte ändras tillbaka. Makulera den om den blivit fel.');
       if (d.signed !== undefined) changes.push(['signed', d.signed]);
       if (d.dueBackOn !== undefined) changes.push(['due_back_on', d.dueBackOn]);
       if (body && typeof body === 'object' && 'note' in body) changes.push(['note', d.note]);
@@ -236,6 +255,11 @@ export class KeysController {
   async remove(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
     const companyId = requireCompany(ctx, PERMISSION);
     await withContext(dbContext(ctx), async (_db, client) => {
+      // Samma lås som utlämning och återlämning, så att en samtidig återlämning inte försvinner med kvittensen
+      await client.query(`select pg_advisory_xact_lock(hashtext('key_receipt:' || $1))`, [companyId]);
+      const cur = (await client.query('select signed, voided_at from key_receipt where id = $1 and company_id = $2', [id, companyId])).rows[0];
+      if (!cur) throw new NotFoundException('Kvittensen finns inte i valt bolag');
+      if (cur.signed || cur.voided_at) throw new ConflictException('En underskriven kvittens kan inte tas bort. Makulera den i stället, så finns den kvar i historiken.');
       const used = await client.query('select 1 from key_return z join key_receipt_line l on l.id = z.line_id where l.receipt_id = $1 limit 1', [id]);
       if (used.rowCount) throw new ConflictException('Kvittensen har återlämningar och sparas i historiken');
       const { rowCount } = await client.query('delete from key_receipt where id = $1 and company_id = $2', [id, companyId]);
@@ -243,11 +267,29 @@ export class KeysController {
     });
   }
 
+  /**
+   * Makulerar en kvittens som blivit fel. Den ligger kvar i historiken med orsak, men nycklarna
+   * räknas inte längre som utlämnade och numret används aldrig igen.
+   */
+  @Post('receipts/:id/void')
+  voidReceipt(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const companyId = requireCompany(ctx, PERMISSION);
+    const d = parse(voidSchema, body);
+    return withContext(dbContext(ctx), async (_db, client) => {
+      await client.query(`select pg_advisory_xact_lock(hashtext('key_receipt:' || $1))`, [companyId]);
+      const cur = (await client.query('select voided_at from key_receipt where id = $1 and company_id = $2', [id, companyId])).rows[0];
+      if (!cur) throw new NotFoundException('Kvittensen finns inte i valt bolag');
+      if (cur.voided_at) throw new ConflictException('Kvittensen är redan makulerad');
+      await client.query('update key_receipt set voided_at = now(), voided_by = app.current_user_id(), void_reason = $2 where id = $1', [id, d.reason]);
+      return receiptDetail(client, id);
+    });
+  }
+
   /** Kvittensen som PDF. ?typ=aterlamning ger kvitto på återlämnade nycklar. */
   @Get('receipts/:id/kvittens.pdf')
   async pdf(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Query('typ') typ: string | undefined, @Res() res: Response) {
     const kind = typ === 'aterlamning' ? 'return' : 'handout';
-    const data = await withContext(dbContext(ctx), async (_db, client) => {
+    const data = await withContext(keyContext(ctx), async (_db, client) => {
       const r = await receiptDetail(client, id);
       const company = (
         await client.query(`select name, org_nr as "orgNr", address_line as "addressLine", postal_code as "postalCode", city from company where id = $1`, [r.companyId])

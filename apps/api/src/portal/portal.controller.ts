@@ -264,7 +264,7 @@ export class PortalController {
   @Get('keys/:id/pdf')
   async keyPdf(@Portal() p: PortalContext, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
     const data = await withPortal(p, async (client) => {
-      await ownRow(client, `select 1 from key_receipt where id = $1 and customer_id = $2 and company_id = $3`, [id, p.customerId, p.companyId], 'Kvittensen finns inte');
+      await ownRow(client, `select 1 from key_receipt where id = $1 and customer_id = $2 and company_id = $3 and voided_at is null`, [id, p.customerId, p.companyId], 'Kvittensen finns inte');
       const r = await receiptDetail(client, id);
       const company = (
         await client.query(`select name, org_nr as "orgNr", address_line as "addressLine", postal_code as "postalCode", city from company where id = $1`, [p.companyId])
@@ -509,12 +509,12 @@ async function contractList(client: PoolClient, p: PortalContext) {
 async function keyList(client: PoolClient, p: PortalContext) {
   const { rows } = await client.query(
     `select r.id, r.receipt_nr as "receiptNr", r.handed_out_on::text as "handedOutOn", o.object_nr as "objectNr", pr.name as "propertyName",
-            coalesce((select json_agg(json_build_object('keyNr', k.key_nr, 'kind', k.kind, 'description', k.description, 'count', l.count) order by k.key_nr)
+            coalesce((select json_agg(json_build_object('keyNr', coalesce(l.key_nr, k.key_nr), 'kind', k.kind, 'description', coalesce(l.key_description, k.description), 'count', l.count) order by k.key_nr)
                       from key_receipt_line l join key_item k on k.id = l.key_id where l.receipt_id = r.id), '[]') as keys
      from key_receipt r
      join property pr on pr.id = r.property_id
      left join rental_object o on o.id = r.object_id
-     where r.customer_id = $1 and r.company_id = $2 and r.recipient_kind = 'tenant'
+     where r.customer_id = $1 and r.company_id = $2 and r.recipient_kind = 'tenant' and r.voided_at is null
      order by r.handed_out_on desc`,
     [p.customerId, p.companyId],
   );

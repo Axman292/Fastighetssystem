@@ -34,14 +34,14 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 | 17 | Avrundning av negativa belopp (kredit) | Claude | **Åtgärdat (A1)** | Låg | A1 |
 | 18 | Lösenordslänk visas för koncernadmin när e-post misslyckas | ChatGPT r2 | **Åtgärdat (A2)**: bara i testläge | Låg | A2 |
 | 19 | Dubblerade rader vid nyckelåterlämning | ChatGPT r2 | **Åtgärdat (QA 2026-12-10)** | Medel | A9 |
-| 20 | Nyckel kontrolleras inte mot objekt och avtal | ChatGPT r2 | Delvis bekräftat | Låg | A9 |
+| 20 | Nyckel kontrolleras inte mot objekt och avtal | ChatGPT r2 | **Åtgärdat (A9)** | Låg | A9 |
 | 21 | Samtidiga kontroller på samma krav | ChatGPT r2 | **Åtgärdat (QA 2026-12-10)**, lås på kravet | Låg | A10 |
 | 22 | Fel nästa datum när enda kontrollen tas bort | ChatGPT r2 | **Åtgärdat (QA 2026-12-10)**, migrering 0037 | Hög | A10 |
 | 23 | Tvåminutersregel i bokföringen av betalningar | ChatGPT r2 | **Åtgärdat (A3)** | Medel | A3 |
-| 24 | Nyckelkvittenser visar dagens kunduppgifter | ChatGPT r2 | Bekräftat | Låg | A9 |
-| 25 | Underskrivna nyckelkvittenser kan raderas | ChatGPT r2 | Bekräftat | Medel | A9 |
+| 24 | Nyckelkvittenser visar dagens kunduppgifter | ChatGPT r2 | **Åtgärdat (A9)**, migrering 0045 | Låg | A9 |
+| 25 | Underskrivna nyckelkvittenser kan raderas | ChatGPT r2 | **Åtgärdat (A9)**, migrering 0045 | Medel | A9 |
 | 26 | Kontrollprotokoll och dokument kan raderas | ChatGPT r2 | **Åtgärdat (A10)**, migrering 0042 | Medel | A10 |
-| 27 | Läsbehörighet i nyckelregistret | ChatGPT r2 | Delvis bekräftat | Låg | A9 |
+| 27 | Läsbehörighet i nyckelregistret | ChatGPT r2 | **Åtgärdat (A9)** | Låg | A9 |
 | 28 | Dokumentuppladdning upp till 200 MB per anrop | ChatGPT r2 | **Åtgärdat (A10)** | Medel | A10 |
 
 Åtgärdsnumren (A1–A10) finns i `PRODUCTION_READINESS.md`.
@@ -225,7 +225,7 @@ ChatGPTs kontroll av PR #38 stämmer i sak. Två punkter rättar detta dokument:
 - **Berörd kod:** `keys/keys.ts`, `createReceipt()` (rad 211–292).
 - **Bedömning:** Nyckeln måste höra till fastigheten. En nyckel med `object_id` (en lägenhetsnyckel) kan ändå lämnas ut på en kvittens för en annan lägenhet i samma fastighet. Ett angivet `contractId` kontrolleras mot hyresgästen men inte mot objektet. Det kan vara rätt i undantagsfall, t.ex. när en hantverkare får nycklar till flera lägenheter. Därför är det ingen säkerhetsbrist, men det ger fel uppgifter i registret.
 - **Åtgärd:** Varna (inte stoppa) när en objektnyckel lämnas ut på en kvittens för ett annat objekt. Kontrollera att avtalet omfattar objektet.
-- **Status:** Delvis bekräftat. Allvar: låg.
+- **Status:** Åtgärdat i A9. Kvittensen sparas med en varning som visas direkt efter utlämningen. Ett angivet avtal som inte omfattar kvittensens objekt ger 400. Test: `qa-a9-nycklar.test.ts`.
 
 ### 21. Samtidiga kontroller på samma krav
 
@@ -258,14 +258,14 @@ ChatGPTs kontroll av PR #38 stämmer i sak. Två punkter rättar detta dokument:
 - **Berörd kod:** `keys/keys.ts` (`RECEIPT_SELECT`, `receiptDetail`), `keys.controller.ts` (`pdf`).
 - **Bedömning:** PDF:en byggs varje gång från dagens kundregister och nyckelregister. Byter kunden namn, eller anonymiseras kunden, ändras en underskriven kvittens i efterhand.
 - **Åtgärd:** Spara mottagarens namn och nyckelns märkning på kvittensen när den skapas, och spara den underskrivna PDF:en med kontrollsumma.
-- **Status:** Bekräftat. Allvar: låg.
+- **Status:** Åtgärdat i A9 (migrering 0045). Mottagarens namn och nyckelns märkning och beskrivning sparas på kvittensen och dess rader när den skapas, och befintliga kvittenser fick dagens värden. Lista, detalj, PDF och Mina sidor visar de sparade värdena. Den underskrivna PDF:en sparas inte; kvittensen kan återskapas ur sparade värden.
 
 ### 25. Underskrivna nyckelkvittenser kan raderas
 
 - **Berörd kod:** `keys/keys.controller.ts`, `remove()` (rad 234–244). `keys/keys.ts:262` (kvittensnummer = högsta + 1).
 - **Bedömning:** En kvittens utan återlämningar kan raderas även när den är underskriven. Raderas den senaste återanvänds dess nummer. Raderingen tar inte samma lås som återlämningen, så i värsta fall raderas en återlämning som registreras samtidigt (kaskad).
 - **Åtgärd:** Underskrivna kvittenser makuleras med orsak i stället för att raderas. Nummerserie som inte återanvänds. Samma advisory lock i `remove()`.
-- **Status:** Bekräftat. Allvar: medel.
+- **Status:** Åtgärdat i A9 (migrering 0045). En underskriven kvittens kan inte tas bort (409, även direkt i databasen via trigger) eller ändras tillbaka till ej underskriven, bara makuleras med orsak (`POST /keys/receipts/:id/void`). Makulerade kvittenser räknas inte som utlämnade nycklar och kan inte få återlämningar. Kvittensnummer tas från en räknare per bolag (`key_receipt_counter`) och återanvänds aldrig. `remove()` tar samma lås som utlämning och återlämning.
 
 ### 26. Kontrollprotokoll och dokument kan raderas
 
@@ -279,7 +279,7 @@ ChatGPTs kontroll av PR #38 stämmer i sak. Två punkter rättar detta dokument:
 - **Berörd kod:** `keys/keys.controller.ts`.
 - **Bedömning:** Ändringar kräver `key.manage`. Läsning kräver bara en roll i bolaget, som överallt i systemet (se 6). Nyckelregistret visar vem som har nycklar till vilken lägenhet och vilket låssystem som används. Det är känsligt för fysisk säkerhet.
 - **Åtgärd:** Egen läsbehörighet `key.read` för förvaltare och koncernadministratör. Dölj låssystem för övriga.
-- **Status:** Delvis bekräftat. Allvar: låg.
+- **Status:** Åtgärdat i A9. Nyckelregistret (översikt, nycklar, kvittenser, PDF) läses bara i bolag där användaren har `key.read` (koncernadministratör, ekonomi, förvaltare) eller `key.manage`. Övriga roller ser inte registret alls, så låssystemet syns inte heller. Hyresgästen ser sina egna kvittenser på Mina sidor som förut.
 
 ### 28. Dokumentuppladdning upp till 200 MB per anrop
 
