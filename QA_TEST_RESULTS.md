@@ -78,6 +78,8 @@ Miljö "Lokal" = isolerad PostgreSQL 16 och API i Claudes molnmaskin, `TZ=Europe
 | QA-FIN-12 | Bokföring | Fördelning i samma anrop som betalningen och fördelning för hand direkt efteråt | Lokal | A3 | 2026-12-10 | Auto-API, DB | Första räknas till betalningen, andra blir förskott + egen händelse | Som förväntat | PASS | `qa-a3-bokforing.test.ts` |
 | QA-FIN-13 | Bokföring | SIE-export markerad som inläst | Lokal | A3 | 2026-12-10 | Auto-API, DB | Kan inte ångras, inte heller direkt i databasen; markeringen kan inte tas bort | Som förväntat | PASS | samma |
 | QA-FIN-14 | Ränta | Dröjsmålsränta över årsskiftet utan referensränta för nya halvåret | Lokal | A3 | 2026-12-10 | Auto-API | Räntan stannar 31 december, varning, fortsätter när räntan läggs in | Som förväntat. Att spara en ny referensränta gav 500 → BUG-019, rättat | FIXED | samma |
+| QA-SEC-A10-1 | Myndighetskrav | Ta bort underskriven kontroll, makulera med och utan orsak, åtgärda makulerad | Lokal | A10 | 2026-12-10 | Auto-API, DB, klickrobot | 409 vid borttagning, 400 utan orsak, makulering räknar om datum, även direkt radering i databasen stoppas | Som förväntat | PASS | `compliance.test.ts`, `myndighetskrav.spec.ts` |
+| QA-SEC-A10-2 | Uppladdning | 31 MB i ett anrop, PDF med fel innehåll | Lokal | A10 | 2026-12-10 | Auto-API | 413 respektive 400/hoppas över | Som förväntat | PASS | `compliance.test.ts` |
 | QA-FIN-15 | Påminnelser | Påminnelseavgift utan och med markering "avtalad" | Lokal | A3 | 2026-12-10 | Auto-API | 0 kr utan, 60 kr med | Som förväntat | PASS | samma |
 | QA-MAIL-10 | E-post | Regressionstest misslyckas utan rättningen | Lokal | 94ac0fa + test | 2026-12-10 | Auto-API | Testerna röda | 8 av 11 röda | PASS | körning mot gamla `delivery.ts` |
 

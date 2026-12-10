@@ -137,6 +137,12 @@ export class PropertiesController {
     await withContext(dbContext(ctx), async (db, client) => {
       const { rows } = await client.query('select count(*)::int as n from rental_object where property_id = $1', [id]);
       if (rows[0].n > 0) throw new BadRequestException('Fastigheten har hyresobjekt och kan inte tas bort');
+      // Utförda myndighetskontroller är historik som ska finnas kvar (SECURITY_REVIEW 26)
+      const insp = await client.query(
+        'select count(*)::int as n from compliance_inspection x join compliance_item i on i.id = x.item_id where i.property_id = $1',
+        [id],
+      );
+      if (insp.rows[0].n > 0) throw new BadRequestException('Fastigheten har utförda myndighetskontroller och kan inte tas bort');
       const deleted = await db.delete(property).where(eq(property.id, id)).returning({ id: property.id });
       if (!deleted.length) throw new NotFoundException('Fastigheten finns inte i valt bolag');
     });

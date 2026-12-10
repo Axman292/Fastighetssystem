@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { INestApplication, Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, NestFactory } from '@nestjs/core';
+import { uploadLimitFor } from './common/file-check';
 import cookieParser from 'cookie-parser';
 import { AuditController } from './audit/audit.controller';
 import { AuthController } from './auth/auth.controller';
@@ -131,6 +132,28 @@ export async function createApp(): Promise<INestApplication> {
     res.setHeader('Referrer-Policy', 'same-origin');
     next();
   });
+  // Gräns för hela uppladdningsanropet innan filerna läses in i minnet (SECURITY_REVIEW 28).
+  app.use(
+    (
+      req: { method: string; path: string; headers: Record<string, string | string[] | undefined> },
+      res: { status(code: number): { json(body: unknown): void } },
+      next: () => void,
+    ) => {
+      const type = String(req.headers['content-type'] ?? '');
+      if (req.method === 'GET' || !type.toLowerCase().startsWith('multipart/form-data')) return next();
+      const length = Number(req.headers['content-length']);
+      if (!Number.isFinite(length) || length <= 0) {
+        res.status(411).json({ message: 'Uppladdningen saknar storlek. Försök igen.' });
+        return;
+      }
+      const limit = uploadLimitFor(req.path);
+      if (length > limit) {
+        res.status(413).json({ message: `Filerna är för stora. Högst ${Math.round(limit / 1024 / 1024)} MB per uppladdning.` });
+        return;
+      }
+      next();
+    },
+  );
   app.getHttpAdapter().getInstance().set('trust proxy', 'loopback');
   app.getHttpAdapter().getInstance().disable('x-powered-by');
   return app;

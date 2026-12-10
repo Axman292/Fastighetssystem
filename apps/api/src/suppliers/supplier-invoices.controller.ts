@@ -24,6 +24,7 @@ import { currentYear, isoDate, kronorToOre } from '../common/money';
 import { parse } from '../common/validation';
 import { withContext } from '../db/db';
 import { Ctx, dbContext, RequestContext, requireCompany, requirePermission } from '../auth/request-context';
+import { contentMatchesType } from '../common/file-check';
 
 const signedKronor = z.number({ invalid_type_error: 'Ange ett belopp' }).finite().min(-1e12).max(1e12).transform(kronorToOre);
 
@@ -518,6 +519,7 @@ export class SupplierInvoicesController {
     if (!file?.buffer?.length) throw new BadRequestException('Välj en fil');
     const mime = file.mimetype || 'application/octet-stream';
     if (!/^(application\/pdf|image\/(png|jpeg|webp|tiff))$/.test(mime)) throw new BadRequestException('Bifoga fakturan som PDF eller bild');
+    if (!contentMatchesType(mime, file.buffer)) throw new BadRequestException('Filens innehåll stämmer inte med filtypen. Bifoga fakturan som PDF eller bild.');
     return withContext(dbContext(ctx), async (_db, client) => {
       const cur = (await client.query('select document_id, status from supplier_invoice where id = $1 for update', [id])).rows[0];
       if (!cur) throw new NotFoundException('Fakturan finns inte i valt bolag');
