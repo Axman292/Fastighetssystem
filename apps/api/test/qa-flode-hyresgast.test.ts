@@ -12,7 +12,8 @@ import { login, startApp } from './helpers';
  * körs i ordning. Allt i ett nytt bolag med test-id QA-A.
  */
 
-const PDF = (res: NodeJS.ReadableStream & { setEncoding?: unknown }, cb: (e: Error | null, b: Buffer) => void) => {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const PDF = (res: any, cb: (e: Error | null, b: Buffer) => void) => {
   const chunks: Buffer[] = [];
   res.on('data', (c: Buffer) => chunks.push(c));
   res.on('end', () => cb(null, Buffer.concat(chunks)));
