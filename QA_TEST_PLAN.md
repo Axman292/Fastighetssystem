@@ -85,3 +85,9 @@ Status per område. Detaljer per testfall står i `QA_TEST_RESULTS.md`.
 - Klart: samtidighet, behörighetssvep, ekonomisk facit (PR 68), seed-skript `seed-qa.ts`, lastverktyg `apps/e2e/load/api-load.mjs`, prestandaåtgärder (BUG-010, migrering 0038). Nästa lediga migrering: 0039.
 - Kör QA-koncernen: `cd apps/api && npx tsc -p tsconfig.build.json && DATABASE_URL=… SEED_ADMIN_PASSWORD=… OUTBOX_DIR=/tmp/qa-outbox node dist/scripts/seed-qa.js` (efter migrate, seed, seed-test-company). Skriptet vägrar köra om BREVO_API_KEY eller SMTP_HOST är satt.
 - Nästa: BUG-004 enligt ägarens beslut (tillgodo på kunden), sedan flödestester A–L, bankfiler, Mina sidor, GDPR, återställning, UX.
+
+**2026-12-10, session 3**
+- Klart (gren `qa-bug004`, ovanpå PR 68): BUG-004 enligt ägarens beslut (kreditering av betald faktura gör det inbetalda till tillgodo, migrering 0039), bankfiler, e-postvägar, GDPR-täckning, flödestester A och E, samtidighet omgång 2, återställning, klickrobot och sidgenomgång, BUG-011 och 015–017 rättade. 504/504 API-tester gröna. Nästa lediga migrering: 0040.
+- Slutrapport på svenska med betyg per område: Claude Doc "TerraMetry – slutrapport kvalitetssäkring".
+- Kvar: BUG-002, 007, 012, 013, 018; A2 (säkerhetshuvuden, väntar på ägarens klartecken); A4, A5 (GDPR för autogiro och nycklar); retroaktiv hyresjustering mot facit; riktiga utskick i testmiljön; Hogia-jämförelse.
+- E-postspärren respekterades hela tiden: inga riktiga e-post eller sms skickades under kvalitetssäkringen.
