@@ -23,8 +23,8 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 | 6 | För generösa läsbehörigheter | Båda | Delvis åtgärdat (PR #38) | Medel | A5 |
 | 7 | Engångskoder, tvåsteg och klartextfallback | Båda | **Åtgärdat (A2)**: atomära koder och länkar (QA), start vägras i drift utan `AUTH_SECRET` | Medel | A2 |
 | 8 | GDPR täcker inte senare moduler | ChatGPT | Bekräftat | Medel | A5 |
-| 9 | SIE-export kan ångras efter import i Hogia | ChatGPT | Bekräftat | Medel | A3 |
-| 10 | Referensränta och rätt till påminnelseavgift | Båda | Bekräftat | Medel | A3 |
+| 9 | SIE-export kan ångras efter import i Hogia | ChatGPT | **Åtgärdat (A3)** | Medel | A3 |
+| 10 | Referensränta och rätt till påminnelseavgift | Båda | **Åtgärdat (A3)**. Kvar: granskning av redovisningskunnig | Medel | A3 |
 | 11 | Säkerhetsrubriker saknas | Claude | **Åtgärdat (A2)** | Medel | A2 |
 | 12 | Lösenordslänk byggs från Host om APP_URL saknas | Claude | **Åtgärdat (A2)**: start vägras i drift utan `APP_URL` | Medel | A2 |
 | 13 | Spärr mot gissningsförsök ligger i minnet | Claude | **Åtgärdat (A2)**: räknare i databasen. Kvar: kontrollera IP i inloggningsloggen på Render | Medel | A2 |
@@ -37,7 +37,7 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 | 20 | Nyckel kontrolleras inte mot objekt och avtal | ChatGPT r2 | Delvis bekräftat | Låg | A9 |
 | 21 | Samtidiga kontroller på samma krav | ChatGPT r2 | **Åtgärdat (QA 2026-12-10)**, lås på kravet | Låg | A10 |
 | 22 | Fel nästa datum när enda kontrollen tas bort | ChatGPT r2 | **Åtgärdat (QA 2026-12-10)**, migrering 0037 | Hög | A10 |
-| 23 | Tvåminutersregel i bokföringen av betalningar | ChatGPT r2 | Delvis bekräftat | Medel | A3 |
+| 23 | Tvåminutersregel i bokföringen av betalningar | ChatGPT r2 | **Åtgärdat (A3)** | Medel | A3 |
 | 24 | Nyckelkvittenser visar dagens kunduppgifter | ChatGPT r2 | Bekräftat | Låg | A9 |
 | 25 | Underskrivna nyckelkvittenser kan raderas | ChatGPT r2 | Bekräftat | Medel | A9 |
 | 26 | Kontrollprotokoll och dokument kan raderas | ChatGPT r2 | Bekräftat | Medel | A10 |
@@ -150,7 +150,7 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 - **Befintliga skydd:** Bara den senaste exporten kan ångras. Exporten spärras mot samtidiga körningar, obalanserade verifikationer stoppas och ändringar efter export blir rättelseverifikationer.
 - **Åtgärd:** Status per export: skapad → nedladdad → markerad inläst i Hogia. När den är markerad som inläst kan den inte ångras, bara rättas. Lägg till en avstämningsrapport (summa per konto och period) att jämföra med Hogia.
 - **Regressionstester:** En inläst export kan inte ångras. En ångrad export kommer med i nästa export exakt en gång.
-- **Status:** Bekräftat.
+- **Status:** Åtgärdat i A3 (migrering 0041). Exporten visar om filen är hämtad och kan markeras som inläst under Bokföring → Gjorda exporter. En inläst export kan inte ångras, varken i appen eller direkt i databasen, och markeringen kan inte tas bort. Avstämningsrapporten per konto och period återstår (A8). Test `qa-a3-bokforing.test.ts`.
 
 ## 10. Referensränta och rätt till påminnelseavgift
 
@@ -160,7 +160,7 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
   - **Påminnelseavgift: bekräftat som saknad regel.** Avgiften är spärrad till högst 60 kr och tas bara en gång, men systemet vet inte om den är avtalad i förväg. Det krävs enligt lagen om ersättning för inkassokostnader.
 - **Åtgärd:** Stoppa räntedebitering för dagar efter ett halvårsskifte där referensräntan saknas, och varna på startsidan. Lägg till en inställning per bolag och avtalstyp, "påminnelseavgift avtalad", som krävs för att avgiften ska tas ut. Låt en redovisningskunnig person granska reglerna.
 - **Regressionstester:** Ränta över 1 januari utan ny referensränta stoppas. Avgift utan avtalad rätt blir 0.
-- **Status:** Bekräftat.
+- **Status:** Åtgärdat i A3 (migrering 0041). Räntan räknas bara till och med sista dagen med känd referensränta. Inkasso → Dröjsmålsränta och startsidan varnar, och koncernadministratören lägger in räntan direkt i varningen. Det gick tidigare inte alls att spara en ny referensränta (BUG-019, rättat). Påminnelseavgift tas bara ut när bolaget har bocken "Påminnelseavgiften är avtalad i hyresavtalen" (Bolag → Påminnelser). Bolag som fanns före migreringen och hade en avgift fick bocken, så att inget ändras för dem; nya bolag börjar utan. Inställningen gäller per bolag, inte per avtalstyp. Reglerna bör fortfarande granskas av en redovisningskunnig person.
 
 ## 11. Säkerhetsrubriker saknas
 
@@ -251,7 +251,7 @@ ChatGPTs kontroll av PR #38 stämmer i sak. Två punkter rättar detta dokument:
 - **Bedömning:** En fördelning räknas till betalningen om den skapades inom 2 minuter från betalningen. Annars blir den en senare händelse: förskott mot kundfordran på fördelningsdagen. I dag fungerar det, eftersom betalning och fördelning skapas i samma transaktion och `now()` i PostgreSQL är samma under hela transaktionen. Regeln är ändå skör. En betalning som registreras och sedan fördelas för hand inom 2 minuter blir en annan bokning än om det dröjer 3 minuter. Det går inte att se i data vilken regel som gällde.
 - **Åtgärd:** Ny kolumn `payment_allocation.at_payment boolean`, satt när fördelningen görs i samma anrop som betalningen. Bokföringen läser kolumnen i stället för tiden. Befintliga rader fylls i med dagens regel i migreringen, så att redan exporterade händelser inte ändras.
 - **Regressionstester:** Fördelning direkt, efter 1 minut och efter 3 minuter ger förväntad bokning. Månadsskifte mellan betalning och fördelning.
-- **Status:** Delvis bekräftat. Allvar: medel.
+- **Status:** Åtgärdat i A3 (migrering 0041). `payment_allocation.at_payment` sätts av databasen: sant när fördelningen görs i samma transaktion som betalningen. Befintliga rader fick den gamla tvåminutersregeln, så redan exporterade händelser ändras inte. En fördelning för hand direkt efter en registrering blir nu alltid en egen händelse (förskott mot kundfordran).
 
 ### 24. Nyckelkvittenser visar dagens kunduppgifter
 

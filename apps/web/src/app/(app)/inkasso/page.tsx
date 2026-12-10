@@ -27,12 +27,15 @@ interface InterestCandidate {
   canUseNotice: boolean;
   paidInFull: boolean;
   inPlan: boolean;
+  rateMissingFrom: string | null;
 }
 interface InterestSuggestion {
   date: string;
   settings: { useReference: boolean; marginBp: number; fixedBp: number; minOre: number; method: 'next_notice' | 'invoice'; fromDate: string } | null;
   currentRate: string | null;
   referenceRate: { validFrom: string; rateBp: number } | null;
+  /** Halvårets första dag när referensräntan inte är inlagd, annars null */
+  referenceMissingFrom: string | null;
   candidates: InterestCandidate[];
 }
 interface InterestCharge {
@@ -182,6 +185,54 @@ function Done({ text }: { text: string | null }) {
 // Dröjsmålsränta
 // ---------------------------------------------------------------------
 
+const HALF_NAME = (from: string) => `${from.slice(5, 7) === '01' ? 'första' : 'andra'} halvåret ${from.slice(0, 4)}`;
+
+/**
+ * Referensräntan för halvåret är inte inlagd. Räntan räknas då bara fram till dagen före,
+ * aldrig med en gammal eller påhittad ränta. Koncernadministratören lägger in räntan här.
+ */
+function MissingReferenceRate({ from, onSaved }: { from: string; onSaved: () => void }) {
+  const { me } = useSession();
+  const [rate, setRate] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api('/reference-rates', { method: 'PUT', body: { validFrom: from, rate: Number(rate.replace(',', '.')) } });
+      setRate('');
+      onSaved();
+    } catch (e) {
+      setError((e as ApiError).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card className="mb-4 px-4 py-3.5 text-[13px]">
+      <div className="font-medium text-warn">Referensräntan för {HALF_NAME(from)} saknas</div>
+      <p className="mt-1 text-ink-2">
+        Räntan räknas bara till och med dagen före {from}. Riksbanken fastställer referensräntan den 1 januari och den 1 juli
+        (riksbank.se, sök på &quot;referensränta&quot;).
+      </p>
+      {me.user.isGroupAdmin ? (
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <div className="w-44">
+            <Field label={`Referensränta från ${from} (%)`}>
+              <Input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="t.ex. 1,75" />
+            </Field>
+          </div>
+          <Button onClick={save} disabled={busy || rate.trim() === ''}>Spara referensräntan</Button>
+          {error && <ErrorNote message={error} />}
+        </div>
+      ) : (
+        <p className="mt-1 text-ink-2">Be en koncernadministratör lägga in den här.</p>
+      )}
+    </Card>
+  );
+}
+
 function InterestTab({ canManage, version, setCount }: TabProps) {
   const [date, setDate] = useState(todayIso());
   const [s, setS] = useState<InterestSuggestion | null>(null);
@@ -247,6 +298,7 @@ function InterestTab({ canManage, version, setCount }: TabProps) {
       </div>
       <Done text={result} />
       {error && <div className="mb-4"><ErrorNote message={error} /></div>}
+      {s?.referenceMissingFrom && <MissingReferenceRate from={s.referenceMissingFrom} onSaved={load} />}
       <Card className="mb-4 flex flex-wrap items-end gap-4 px-4 py-3.5">
         <div className="w-44">
           <Field label="Ränta till och med">

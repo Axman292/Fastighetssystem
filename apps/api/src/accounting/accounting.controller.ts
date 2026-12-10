@@ -86,8 +86,9 @@ const EXPORT_LIST_SQL = `
   select e.id, e.export_nr as "exportNr", e.period_from::text as "from", e.period_to::text as "to", e.series,
          e.voucher_count as "voucherCount", e.correction_count as "correctionCount", e.debit_ore::float as "debitOre",
          e.filename, e.created_at as "createdAt", u.name as "createdBy",
+         e.downloaded_at as "downloadedAt", e.imported_at as "importedAt", iu.name as "importedBy",
          e.export_nr = (select max(x.export_nr) from sie_export x where x.company_id = e.company_id) as latest
-  from sie_export e left join app_user u on u.id = e.created_by`;
+  from sie_export e left join app_user u on u.id = e.created_by left join app_user iu on iu.id = e.imported_by`;
 
 /**
  * Export till bokföringen (Hogia eller annat ekonomiprogram) med SIE-fil.
@@ -195,7 +196,10 @@ export class AccountingController {
   @Get('sie/exports/:id/file')
   async file(@Ctx() ctx: RequestContext, @Res() res: Response, @Param('id', ParseUUIDPipe) id: string) {
     requireCompany(ctx, 'accounting.export');
-    const f = await withContext(dbContext(ctx), async (_db, client) => (await client.query('select filename, file from sie_export where id = $1', [id])).rows[0]);
+    // Första nedladdningen noteras, så att listan visar vilka filer som hämtats
+    const f = await withContext(dbContext(ctx), async (_db, client) =>
+      (await client.query('update sie_export set downloaded_at = coalesce(downloaded_at, now()) where id = $1 returning filename, file', [id])).rows[0],
+    );
     if (!f) throw new NotFoundException('Exporten finns inte');
     res.setHeader('content-type', 'text/plain; charset=IBM437');
     res.setHeader('content-disposition', `attachment; filename="${f.filename}"`);
@@ -203,9 +207,27 @@ export class AccountingController {
   }
 
   /**
+   * Markerar att filen är inläst i bokföringen (Hogia). Därefter kan exporten inte ångras,
+   * eftersom samma verifikationer annars skulle komma med två gånger. Ändringar efteråt
+   * kommer som rättelser i nästa export. Markeringen går inte att ta bort.
+   */
+  @Post('sie/exports/:id/imported')
+  async markImported(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
+    requireCompany(ctx, 'accounting.export');
+    return withContext(dbContext(ctx), async (_db, client) => {
+      const { rowCount } = await client.query(
+        'update sie_export set imported_at = coalesce(imported_at, now()), imported_by = coalesce(imported_by, $2) where id = $1',
+        [id, ctx.userId],
+      );
+      if (!rowCount) throw new NotFoundException('Exporten finns inte');
+      return (await client.query(`${EXPORT_LIST_SQL} where e.id = $1`, [id])).rows[0];
+    });
+  }
+
+  /**
    * Ångrar den senaste exporten, till exempel om filen inte gick att läsa in.
-   * Händelserna kommer då med i nästa export igen. Har filen redan lästs in i
-   * bokföringen ska verifikationerna tas bort där också.
+   * Händelserna kommer då med i nästa export igen. En export som markerats som
+   * inläst i bokföringen kan inte ångras (spärras också i databasen, migrering 0041).
    */
   @Delete('sie/exports/:id')
   @HttpCode(204)
@@ -216,6 +238,9 @@ export class AccountingController {
       const exp = (await client.query(`${EXPORT_LIST_SQL} where e.id = $1`, [id])).rows[0];
       if (!exp) throw new NotFoundException('Exporten finns inte');
       if (!exp.latest) throw new ConflictException('Bara den senaste exporten kan ångras');
+      if (exp.importedAt) {
+        throw new ConflictException('Exporten är markerad som inläst i bokföringen och kan inte ångras. Ändringar kommer som rättelser i nästa export.');
+      }
       await client.query('delete from sie_export where id = $1', [id]);
     });
   }

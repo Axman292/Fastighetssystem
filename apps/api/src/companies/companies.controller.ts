@@ -52,6 +52,8 @@ const companyFields = {
   roundToKrona: z.boolean().optional(),
   // Påminnelseavgift i kronor, högst 60 kr enligt förordningen om ersättning för inkassokostnader
   reminderFee: z.number().finite().min(0, 'Kan inte vara negativ').max(60, 'Högst 60 kr är tillåtet').optional(),
+  // Avgiften får bara tas ut om den avtalats i förväg (lagen om ersättning för inkassokostnader)
+  reminderFeeAgreed: z.boolean().optional(),
   reminderGraceDays: z.number().int().min(0).max(90).optional(),
   reminderDueDays: z.number().int().min(1).max(60).optional(),
   // Dröjsmålsränta i procent per år

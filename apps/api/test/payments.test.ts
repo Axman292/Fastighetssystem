@@ -80,7 +80,7 @@ beforeAll(async () => {
   agent = await login(app);
   const me = await agent.get('/auth/me').expect(200);
   companyA = me.body.companies.find((c: { companyName: string }) => c.companyName === 'Fastighet AB Hemporten K').companyId;
-  await agent.patch(`/companies/${companyA}`).send({ bankgiro: '5050-1055', invoiceEmail: 'hyror@example.se' }).expect(200);
+  await agent.patch(`/companies/${companyA}`).send({ bankgiro: '5050-1055', invoiceEmail: 'hyror@example.se', reminderFeeAgreed: true }).expect(200);
   await agent.post('/auth/switch-company').send({ companyId: companyA }).expect(200);
 
   const p = await agent.post('/properties').send({ name: 'Kvarnen', designation: 'Malmö Kvarnen 4', category: 'residential' }).expect(201);

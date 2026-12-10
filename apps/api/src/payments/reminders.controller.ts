@@ -27,7 +27,8 @@ export class RemindersController {
       const settings = ctx.activeCompanyId
         ? (
             await client.query(
-              `select reminder_fee_ore::float as "feeOre", reminder_grace_days as "graceDays", reminder_due_days as "dueDays",
+              `select (case when reminder_fee_agreed then reminder_fee_ore else 0 end)::float as "feeOre", reminder_fee_agreed as "feeAgreed",
+                      reminder_fee_ore::float as "configuredFeeOre", reminder_grace_days as "graceDays", reminder_due_days as "dueDays",
                       late_interest_bp as "interestBp" from company where id = $1`,
               [ctx.activeCompanyId],
             )

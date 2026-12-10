@@ -56,6 +56,9 @@ interface ExportRow {
   filename: string;
   createdAt: string;
   createdBy: string | null;
+  downloadedAt: string | null;
+  importedAt: string | null;
+  importedBy: string | null;
   latest: boolean;
 }
 
@@ -130,6 +133,7 @@ export default function AccountingExportPage() {
   const [showSettings, setShowSettings] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [undo, setUndo] = useState<ExportRow | null>(null);
+  const [imported, setImported] = useState<ExportRow | null>(null);
 
   const loadExports = useCallback(() => {
     if (!allowed) return;
@@ -173,6 +177,16 @@ export default function AccountingExportPage() {
       setError((e as ApiError).message);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const markImported = async (e: ExportRow) => {
+    try {
+      await api(`/accounting/sie/exports/${e.id}/imported`, { method: 'POST' });
+      setImported(null);
+      loadExports();
+    } catch (err) {
+      setError((err as ApiError).message);
     }
   };
 
@@ -417,7 +431,7 @@ export default function AccountingExportPage() {
 
         <section>
           <h2 className="mb-2 text-[14px] font-semibold">Gjorda exporter</h2>
-          <Table head={['Nr', 'Period', 'Verifikationer', <span key="b" className="block text-right">Omslutning</span>, 'Gjord', '']} empty="Ingen export är gjord ännu">
+          <Table head={['Nr', 'Period', 'Verifikationer', <span key="b" className="block text-right">Omslutning</span>, 'Gjord', 'I Hogia', '']} empty="Ingen export är gjord ännu">
             {exports.map((e) => (
               <tr key={e.id}>
                 <Td className="tabular">{e.exportNr}</Td>
@@ -432,11 +446,23 @@ export default function AccountingExportPage() {
                   {formatDateTime(e.createdAt)}
                   {e.createdBy ? `, ${e.createdBy}` : ''}
                 </Td>
+                <Td className="text-ink-2">
+                  {e.importedAt ? (
+                    <span title={e.importedBy ? `Markerad av ${e.importedBy}` : undefined}>Inläst {formatDateTime(e.importedAt)}</span>
+                  ) : (
+                    <>
+                      <span className="text-ink-3">{e.downloadedAt ? 'Hämtad, ej markerad' : 'Inte hämtad'}</span>
+                      <button className="ml-2 text-accent hover:underline" onClick={() => setImported(e)}>
+                        Markera som inläst
+                      </button>
+                    </>
+                  )}
+                </Td>
                 <Td className="whitespace-nowrap text-right">
                   <a className="text-accent hover:underline" href={`/api/accounting/sie/exports/${e.id}/file`}>
                     Hämta fil
                   </a>
-                  {e.latest && (
+                  {e.latest && !e.importedAt && (
                     <button className="ml-3 text-ink-3 hover:text-bad" onClick={() => setUndo(e)}>
                       Ångra
                     </button>
@@ -447,6 +473,18 @@ export default function AccountingExportPage() {
           </Table>
         </section>
       </div>
+
+      <Dialog open={!!imported} onClose={() => setImported(null)} title={`Export ${imported?.exportNr ?? ''} är inläst i Hogia`}>
+        <p className="text-[13px] text-ink-2">
+          Markera när filen är inläst i bokföringen. Därefter går exporten inte att ångra, så att samma verifikationer aldrig bokförs två gånger. Ändras något efteråt kommer det som rättelse i nästa export. Markeringen går inte att ta bort.
+        </p>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => setImported(null)}>
+            Avbryt
+          </Button>
+          <Button onClick={() => imported && markImported(imported)}>Markera som inläst</Button>
+        </div>
+      </Dialog>
 
       <Dialog open={!!undo} onClose={() => setUndo(null)} title={`Ångra export ${undo?.exportNr ?? ''}`}>
         <p className="text-[13px] text-ink-2">

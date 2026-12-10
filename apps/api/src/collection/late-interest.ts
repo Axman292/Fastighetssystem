@@ -36,6 +36,32 @@ export function rateOn(day: string, s: RateSettings): number {
   return Math.max(0, (ref ?? 0) + s.marginBp);
 }
 
+/**
+ * Sista dagen som referensräntan är känd. Riksbanken fastställer den 1 januari och 1 juli,
+ * och varje inlagd ränta gäller sitt kalenderhalvår. null = ingen referensränta inlagd.
+ */
+export function referenceCoveredUntil(refs: { validFrom: string }[]): string | null {
+  const last = refs.at(-1);
+  if (!last) return null;
+  const y = last.validFrom.slice(0, 4);
+  return last.validFrom.slice(5, 7) <= '06' ? `${y}-06-30` : `${y}-12-31`;
+}
+
+/** Första dagen i kalenderhalvåret. */
+export function halfYearStart(day: string): string {
+  return `${day.slice(0, 4)}-${day.slice(5, 7) <= '06' ? '01' : '07'}-01`;
+}
+
+/**
+ * Saknas referensräntan för dagens halvår? Då ska ingen ränta räknas för dagar efter
+ * det senast kända halvåret (SECURITY_REVIEW 10). Returnerar halvårets första dag, annars null.
+ */
+export function missingReferenceFrom(day: string, refs: { validFrom: string }[]): string | null {
+  const covered = referenceCoveredUntil(refs);
+  if (covered && day <= covered) return null;
+  return covered ? addDays(covered, 1) : halfYearStart(day);
+}
+
 export const pct = (bp: number) => `${(bp / 100).toLocaleString('sv-SE', { maximumFractionDigits: 2 })} %`;
 
 export interface InterestResult {
@@ -128,6 +154,8 @@ export interface InterestCandidate {
   rateText: string;
   /** Under bolagets lägsta belopp: väntar till nästa gång */
   belowMinimum: boolean;
+  /** Räntan räknas bara till och med sista dagen med känd referensränta. Datumet då den saknas, annars null. */
+  rateMissingFrom: string | null;
   /** Kan läggas på nästa avi (aktivt eller uppsagt avtal) */
   canUseNotice: boolean;
   paidInFull: boolean;
@@ -203,6 +231,12 @@ export async function interestCandidates(client: PoolClient, companyId: string, 
       const last = reductions.map((x) => x.date).sort().at(-1);
       if (last && last < to) to = addDays(last, -1);
     }
+    // Referensräntan för halvåret saknas: räkna bara till och med sista kända dagen, aldrig 0 % + marginal.
+    let rateMissingFrom: string | null = null;
+    if (s.useReference && r.contractBp == null) {
+      rateMissingFrom = missingReferenceFrom(to, refs);
+      if (rateMissingFrom && addDays(rateMissingFrom, -1) < to) to = addDays(rateMissingFrom, -1);
+    }
     if (from > to) continue;
     const res = interestFor(r.totalOre, reductions, from, to, {
       useReference: s.useReference,
@@ -239,6 +273,7 @@ export async function interestCandidates(client: PoolClient, companyId: string, 
       canUseNotice: !!r.contractId && ['active', 'terminated'].includes(r.contractStatus),
       paidInFull: r.balanceOre <= 0,
       inPlan: r.inPlan,
+      rateMissingFrom,
     });
   }
   return out;

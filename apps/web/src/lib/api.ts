@@ -111,6 +111,7 @@ export interface Company {
   active: boolean;
   updatedAt: string;
   reminderFeeOre: number;
+  reminderFeeAgreed: boolean;
   reminderGraceDays: number;
   reminderDueDays: number;
   lateInterestBp: number;

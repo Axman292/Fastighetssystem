@@ -75,6 +75,10 @@ Miljö "Lokal" = isolerad PostgreSQL 16 och API i Claudes molnmaskin, `TZ=Europe
 | QA-SEC-06 | Drift | Start i drift utan `AUTH_SECRET`, `APP_SECRET_KEY` eller `APP_URL` | Lokal | A2 | 2026-12-10 | Auto | Start vägras med förklaring; render.yaml har alla tre | Som förväntat | PASS | samma |
 | QA-SEC-07 | Alla | Säkerhetsrubriker på sidor och API-svar | Lokal | A2 | 2026-12-10 | Auto-API, curl | CSP, X-Frame-Options, nosniff, Referrer-Policy, HSTS; ingen `X-Powered-By` | Som förväntat. Klickroboten 36 flöden och 34 menysidor utan CSP-blockering | PASS | samma, klickroboten |
 | QA-SEC-08 | Användare | Inbjudningslänk när e-posten tillfälligt misslyckas | Lokal | A2 | 2026-12-10 | Auto-API, Simulerad (lokal port) | Länken visas inte | Visas inte; visas fortfarande i testläge | PASS | samma |
+| QA-FIN-12 | Bokföring | Fördelning i samma anrop som betalningen och fördelning för hand direkt efteråt | Lokal | A3 | 2026-12-10 | Auto-API, DB | Första räknas till betalningen, andra blir förskott + egen händelse | Som förväntat | PASS | `qa-a3-bokforing.test.ts` |
+| QA-FIN-13 | Bokföring | SIE-export markerad som inläst | Lokal | A3 | 2026-12-10 | Auto-API, DB | Kan inte ångras, inte heller direkt i databasen; markeringen kan inte tas bort | Som förväntat | PASS | samma |
+| QA-FIN-14 | Ränta | Dröjsmålsränta över årsskiftet utan referensränta för nya halvåret | Lokal | A3 | 2026-12-10 | Auto-API | Räntan stannar 31 december, varning, fortsätter när räntan läggs in | Som förväntat. Att spara en ny referensränta gav 500 → BUG-019, rättat | FIXED | samma |
+| QA-FIN-15 | Påminnelser | Påminnelseavgift utan och med markering "avtalad" | Lokal | A3 | 2026-12-10 | Auto-API | 0 kr utan, 60 kr med | Som förväntat | PASS | samma |
 | QA-MAIL-10 | E-post | Regressionstest misslyckas utan rättningen | Lokal | 94ac0fa + test | 2026-12-10 | Auto-API | Testerna röda | 8 av 11 röda | PASS | körning mot gamla `delivery.ts` |
 
 ## Inte verifierat

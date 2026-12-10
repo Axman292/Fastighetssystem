@@ -6,7 +6,8 @@ import { parse } from '../common/validation';
 import { withContext } from '../db/db';
 import { Ctx, dbContext, RequestContext, requireCompany, requireGroupAdmin } from '../auth/request-context';
 import { sendQueued } from '../billing/delivery';
-import { chargeInterest, interestCandidates, interestSettings, pct, rateOn, referenceRates } from './late-interest';
+import { registerDashboardExtra } from '../dashboard/extras';
+import { chargeInterest, interestCandidates, interestSettings, missingReferenceFrom, pct, rateOn, referenceRates } from './late-interest';
 import { closePlan, createPlan, loadPlan, loadPlans } from './payment-plans';
 import { CASE_STATUS, collectionReady, createCase, exportCsv, exportXlsx, listCases, loadCase, setStatus, writeOff } from './collection';
 import { renderCasesPdf, renderPlanPdf } from './collection-pdf';
@@ -32,6 +33,25 @@ const chargeSchema = z.object({
   includeBelowMinimum: z.boolean().default(false),
 });
 
+/**
+ * Varning på startsidan när referensräntan för det pågående halvåret saknas och något
+ * bolag räknar dröjsmålsränta på referensräntan. Då räknas ingen ränta efter halvårsskiftet.
+ */
+registerDashboardExtra(async (client) => {
+  const { rows } = await client.query(`select count(*)::int n from company where active and late_interest_reference`);
+  if (!rows[0].n) return null;
+  const missing = missingReferenceFrom(today(), await referenceRates(client));
+  if (!missing) return null;
+  return {
+    key: 'reference-rate',
+    label: 'Referensränta saknas',
+    value: `${missing.slice(5, 7) === '01' ? '1:a' : '2:a'} halvåret`,
+    sub: `ränta räknas bara till ${missing}`,
+    href: '/inkasso',
+    tone: 'warn',
+  };
+});
+
 @Controller('late-interest')
 export class LateInterestController {
   /** Fakturor med ränta som kan debiteras per ett datum, och bolagets inställningar. */
@@ -43,11 +63,14 @@ export class LateInterestController {
       const s = await interestSettings(client, ctx.activeCompanyId);
       const refs = await referenceRates(client);
       const current = rateOn(d, { useReference: s.useReference, marginBp: s.marginBp, fixedBp: s.fixedBp, contractBp: null, referenceRates: refs });
+      const missing = s.useReference ? missingReferenceFrom(d, refs) : null;
       return {
         date: d,
         settings: s,
-        currentRate: pct(current),
+        currentRate: missing ? null : pct(current),
         referenceRate: refs.filter((r) => r.validFrom <= d).at(-1) ?? null,
+        // Referensräntan för halvåret är inte inlagd: räntan räknas bara fram till dagen före
+        referenceMissingFrom: missing,
         candidates: await interestCandidates(client, ctx.activeCompanyId, d),
       };
     });

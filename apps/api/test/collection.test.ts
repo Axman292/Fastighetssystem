@@ -88,8 +88,10 @@ beforeAll(async () => {
   companyA = me.body.companies.find((c: { companyName: string }) => c.companyName === 'Fastighet AB Hemporten K').companyId;
   await agent
     .patch(`/companies/${companyA}`)
-    .send({ bankgiro: '5050-1055', invoiceEmail: 'hyror@example.se', lateInterestFrom: '2026-01-01', lateInterestMin: 10 })
+    .send({ bankgiro: '5050-1055', invoiceEmail: 'hyror@example.se', lateInterestFrom: '2026-01-01', lateInterestMin: 10, reminderFeeAgreed: true })
     .expect(200);
+  // Testet räknar ränta in i 2027: referensräntan för halvåret läggs in (påhittat värde, samma som 2026)
+  await agent.put('/reference-rates').send({ validFrom: '2027-01-01', rate: 2 }).expect(200);
   await agent.post('/auth/switch-company').send({ companyId: companyA }).expect(200);
 
   const p = await agent.post('/properties').send({ name: 'Kvarnen', designation: 'Malmö Kvarnen 4', category: 'residential' }).expect(201);
