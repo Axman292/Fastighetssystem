@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { systemDb } from '../db/db';
 import {
@@ -104,12 +104,33 @@ export class AuthService {
       throw new UnauthorizedException('Inloggningen har gått ut. Börja om med e-post och lösenord.');
     }
     const { user, sec } = row;
+    // Räkna försöket i databasen INNAN koden prövas, villkorat på att färre än 5 har gjorts.
+    // Tidigare lästes antalet först och räknades upp efteråt, så många samtidiga anrop med
+    // samma biljett kom alla förbi gränsen (SECURITY_REVIEW 7).
+    const claimed = await db
+      .update(authToken)
+      .set({ attempts: sql`${authToken.attempts} + 1` })
+      .where(
+        and(
+          eq(authToken.tokenHash, row.token.tokenHash),
+          isNull(authToken.usedAt),
+          gt(authToken.expiresAt, new Date()),
+          lt(authToken.attempts, 5),
+        ),
+      )
+      .returning({ attempts: authToken.attempts });
+    if (!claimed.length) throw new UnauthorizedException('Inloggningen har gått ut. Börja om med e-post och lösenord.');
 
     let method: string | null = null;
     const step = verifyTotp(openSecret(sec.totpSecret!), code, sec.totpLastStep ?? null);
     if (step !== null) {
-      await db.update(userSecurity).set({ totpLastStep: step }).where(eq(userSecurity.userId, user.id));
-      method = 'med engångskod';
+      // Villkorad uppdatering: samma kod (tidssteg) kan bara användas en gång, även i två samtidiga inloggningar.
+      const fresh = await db
+        .update(userSecurity)
+        .set({ totpLastStep: step })
+        .where(and(eq(userSecurity.userId, user.id), or(isNull(userSecurity.totpLastStep), lt(userSecurity.totpLastStep, step))))
+        .returning({ s: userSecurity.totpLastStep });
+      if (fresh.length) method = 'med engångskod';
     } else {
       const recovery = normalizeRecoveryCode(code);
       if (recovery) {
@@ -130,14 +151,16 @@ export class AuthService {
 
     if (!method) {
       record(ipKey);
-      await db
-        .update(authToken)
-        .set({ attempts: sql`${authToken.attempts} + 1` })
-        .where(eq(authToken.tokenHash, row.token.tokenHash));
       await this.registerFailure(user.id, user.groupId, user.email, meta, 'mfa_failed');
       throw new UnauthorizedException('Fel kod. Kontrollera att klockan i telefonen stämmer och försök igen.');
     }
-    await db.update(authToken).set({ usedAt: new Date() }).where(eq(authToken.tokenHash, row.token.tokenHash));
+    // Biljetten förbrukas atomärt: bara ett av flera samtidiga lyckade anrop får en session.
+    const used = await db
+      .update(authToken)
+      .set({ usedAt: new Date() })
+      .where(and(eq(authToken.tokenHash, row.token.tokenHash), isNull(authToken.usedAt)))
+      .returning({ h: authToken.tokenHash });
+    if (!used.length) throw new UnauthorizedException('Inloggningen har gått ut. Börja om med e-post och lösenord.');
     return this.completeLogin(user.id, user.groupId, user.email, meta, method);
   }
 
@@ -199,6 +222,13 @@ export class AuthService {
     const info = await this.tokenInfo(token);
     if (!info) throw new BadRequestException('Länken är ogiltig eller har gått ut. Be om en ny.');
     const db = systemDb();
+    // Förbruka länken atomärt först, så att två samtidiga anrop med samma länk inte båda lyckas.
+    const consumed = await db
+      .update(authToken)
+      .set({ usedAt: new Date() })
+      .where(and(eq(authToken.tokenHash, hashToken(token)), isNull(authToken.usedAt), gt(authToken.expiresAt, new Date())))
+      .returning({ h: authToken.tokenHash });
+    if (!consumed.length) throw new BadRequestException('Länken är ogiltig eller har gått ut. Be om en ny.');
     await db
       .update(appUser)
       .set({ passwordHash: await hashPassword(password) })
@@ -208,7 +238,6 @@ export class AuthService {
       .update(userSecurity)
       .set({ passwordChangedAt: new Date(), failedLogins: 0, lockedUntil: null })
       .where(eq(userSecurity.userId, info.userId));
-    await db.update(authToken).set({ usedAt: new Date() }).where(eq(authToken.tokenHash, hashToken(token)));
     await db.delete(userSession).where(eq(userSession.userId, info.userId));
     await logEvent({
       event: info.purpose === 'invite' ? 'invite_accepted' : 'password_reset',

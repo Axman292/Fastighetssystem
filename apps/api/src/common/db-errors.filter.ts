@@ -50,6 +50,12 @@ export class DbErrorsFilter implements ExceptionFilter {
       });
       return;
     }
+    if (code === '40P01' || code === '40001') {
+      // Dödläge eller serialiseringsfel: databasen avbröt hela transaktionen, så inget sparades.
+      this.log.warn(`Samtidig ändring avbröts (${code})`);
+      res.status(409).json({ message: 'Någon annan ändrade samma uppgifter samtidigt. Inget sparades. Försök igen.' });
+      return;
+    }
     this.log.error(exception);
     res.status(500).json({ message: 'Något gick fel' });
   }
