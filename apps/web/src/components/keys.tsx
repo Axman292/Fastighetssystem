@@ -56,7 +56,7 @@ export function ReceiptTable({
             <Td>
               <Badge tone={s.tone}>{s.label}</Badge>
               {s.hint && <div className="mt-0.5 text-[12px] text-ink-3">{s.hint}</div>}
-              {!r.signed && r.outCount > 0 && <div className="mt-0.5 text-[12px] text-warn">Ej underskriven</div>}
+              {!r.voidedAt && !r.signed && r.outCount > 0 && <div className="mt-0.5 text-[12px] text-warn">Ej underskriven</div>}
             </Td>
             <Td className="text-right">
               <a
@@ -95,6 +95,7 @@ export interface ReceiptPreset {
 
 export function NewReceiptDialog({ preset, onClose, onSaved }: { preset: ReceiptPreset; onClose: () => void; onSaved: (r: KeyReceiptDetail) => void }) {
   const opts = { companyId: preset.companyId };
+  const [saved, setSaved] = useState<KeyReceiptDetail | null>(null);
   const [properties, setProperties] = useState<Option[]>([]);
   const [objects, setObjects] = useState<{ id: string; objectNr: string; tenantName: string | null }[]>([]);
   const [customers, setCustomers] = useState<(Option & { customerNr: number })[]>([]);
@@ -176,7 +177,8 @@ export function NewReceiptDialog({ preset, onClose, onSaved }: { preset: Receipt
         },
         ...opts,
       });
-      onSaved(r);
+      if (r.warnings?.length) setSaved(r);
+      else onSaved(r);
     } catch (e) {
       setFields(fieldErrors(e));
       setError((e as Error).message);
@@ -186,6 +188,24 @@ export function NewReceiptDialog({ preset, onClose, onSaved }: { preset: Receipt
   }
 
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
+
+  if (saved) {
+    return (
+      <Dialog open onClose={() => onSaved(saved)} title={`Kvittens ${saved.receiptNr} skapad`}>
+        <div className="space-y-4 text-[13px]">
+          <p>Kvittensen är sparad, men kontrollera detta:</p>
+          <ul className="list-disc space-y-1 pl-5 text-warn">
+            {saved.warnings!.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+          <div className="flex justify-end">
+            <Button onClick={() => onSaved(saved)}>OK</Button>
+          </div>
+        </div>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog open onClose={onClose} title="Lämna ut nycklar" wide>
@@ -343,6 +363,8 @@ export function ReceiptDialog({ id, onClose, onChange }: { id: string; onClose: 
   const [r, setR] = useState<KeyReceiptDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [returning, setReturning] = useState(false);
+  const [voiding, setVoiding] = useState(false);
+  const [voidReason, setVoidReason] = useState('');
   const [back, setBack] = useState<Record<string, { returned: number; lost: number }>>({});
   const [date, setDate] = useState(todayIso());
   const [note, setNote] = useState('');
@@ -360,7 +382,7 @@ export function ReceiptDialog({ id, onClose, onChange }: { id: string; onClose: 
       </Dialog>
     );
   }
-  const editable = can('key.manage', r.companyId);
+  const editable = can('key.manage', r.companyId) && !r.voidedAt;
   const opts = { companyId: r.companyId };
   const s = receiptState(r, todayIso());
 
@@ -539,6 +561,41 @@ export function ReceiptDialog({ id, onClose, onChange }: { id: string; onClose: 
           </div>
         )}
 
+        {r.voidedAt && (
+          <div className="rounded-md bg-subtle px-3 py-2 text-ink-2">
+            Makulerad {r.voidedAt.slice(0, 10)}
+            {r.voidedByName ? ` av ${r.voidedByName}` : ''}: {r.voidReason}. Nycklarna räknas inte som utlämnade.
+          </div>
+        )}
+        {voiding && (
+          <div className="flex flex-wrap items-end gap-2 rounded-md border border-line p-3">
+            <label className="min-w-[240px] flex-1">
+              <span className="mb-1 block text-[12px] text-ink-3">Varför makuleras kvittensen?</span>
+              <input
+                className="h-9 w-full rounded-md border border-line-strong bg-surface px-2.5 text-[13px]"
+                value={voidReason}
+                onChange={(e) => setVoidReason(e.target.value)}
+                placeholder="Till exempel: fel hyresgäst"
+              />
+            </label>
+            <Button variant="ghost" onClick={() => setVoiding(false)}>
+              Avbryt
+            </Button>
+            <Button
+              variant="danger"
+              disabled={busy || voidReason.trim().length < 3}
+              onClick={() =>
+                run(async () => {
+                  await api(`/keys/receipts/${r.id}/void`, { method: 'POST', body: { reason: voidReason.trim() }, ...opts });
+                  setVoiding(false);
+                })
+              }
+            >
+              Makulera
+            </Button>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
           <a href={`/api/keys/receipts/${r.id}/kvittens.pdf`} target="_blank" rel="noreferrer">
             <Button variant="secondary">Skriv ut kvittens</Button>
@@ -554,14 +611,20 @@ export function ReceiptDialog({ id, onClose, onChange }: { id: string; onClose: 
                 type="checkbox"
                 className="size-4 accent-[var(--color-brand)]"
                 checked={r.signed}
-                disabled={busy}
+                disabled={busy || r.signed}
+                title={r.signed ? 'En underskriven kvittens kan inte ändras tillbaka. Makulera den om den blivit fel.' : undefined}
                 onChange={(e) => run(() => api(`/keys/receipts/${r.id}`, { method: 'PATCH', body: { signed: e.target.checked }, ...opts }))}
               />
               Underskriven kvittens finns
             </label>
           )}
           <span className="flex-1" />
-          {editable && r.returns.length === 0 && (
+          {editable && r.signed && !voiding && (
+            <Button variant="ghost" className="text-bad" disabled={busy} onClick={() => setVoiding(true)}>
+              Makulera
+            </Button>
+          )}
+          {editable && !r.signed && r.returns.length === 0 && (
             <Button
               variant="ghost"
               className="text-bad"
@@ -745,6 +808,8 @@ export function KeysSection({
   propertyId?: string;
 }) {
   const { can } = useSession();
+  // Nyckelregistret visas bara för roller med key.read eller key.manage i bolaget
+  const canRead = can('key.read', companyId) || can('key.manage', companyId);
   const [rows, setRows] = useState<KeyReceipt[] | null>(null);
   const [items, setItems] = useState<KeyItem[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -753,12 +818,14 @@ export function KeysSection({
 
   const load = useCallback(() => {
     const q = customerId ? `customerId=${customerId}` : `objectId=${objectId}`;
-    api<KeyReceipt[]>(`/keys/receipts?status=all&${q}`).then(setRows);
-    if (objectId) api<KeyItem[]>(`/keys/items?objectId=${objectId}`).then(setItems);
-  }, [customerId, objectId]);
+    if (!canRead) return;
+    api<KeyReceipt[]>(`/keys/receipts?status=all&${q}`).then(setRows).catch(() => setRows([]));
+    if (objectId) api<KeyItem[]>(`/keys/items?objectId=${objectId}`).then(setItems).catch(() => setItems([]));
+  }, [customerId, objectId, canRead]);
   useEffect(load, [load]);
 
   const editable = can('key.manage', companyId);
+  if (!canRead) return null;
   const out = (rows ?? []).reduce((s, r) => s + r.outCount, 0);
   const sorted = [...(rows ?? [])].sort((a, b) => Number(b.outCount > 0) - Number(a.outCount > 0));
 

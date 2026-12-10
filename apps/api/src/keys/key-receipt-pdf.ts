@@ -18,6 +18,8 @@ export interface KeyReceiptPdfData {
     handedOutOn: string;
     dueBackOn: string | null;
     note: string | null;
+    voidedAt?: string | Date | null;
+    voidReason?: string | null;
   };
   lines: { keyNr: string; kind: keyof typeof KEY_KIND_LABEL; keySystem: string | null; description: string | null; count: number; returned: number; lost: number; outCount: number }[];
   returns: { keyNr: string; kind: 'returned' | 'lost'; count: number; occurredOn: string; note: string | null }[];
@@ -47,6 +49,9 @@ export function renderKeyReceipt(d: KeyReceiptPdfData): Promise<Buffer> {
 
   doc.font('Helvetica-Bold').fontSize(18).fillColor(ink).text(title, L, 48);
   doc.font('Helvetica').fontSize(10).fillColor(muted).text(`Nr ${r.receiptNr}`, L, 74);
+  if (r.voidedAt) {
+    doc.font('Helvetica-Bold').fontSize(10).fillColor('#b42318').text(`MAKULERAD: ${r.voidReason ?? ''}`, L + 80, 74, { width: width - 80 });
+  }
   doc
     .font('Helvetica-Bold')
     .fontSize(10)

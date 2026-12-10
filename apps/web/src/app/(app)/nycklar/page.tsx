@@ -32,8 +32,8 @@ export default function KeysPage() {
   const load = useCallback(() => {
     setError(null);
     api<KeyOverview>('/keys/overview').then(setOverview).catch((e) => setError(e.message));
-    api<KeyReceipt[]>('/keys/receipts?status=all').then(setReceipts);
-    api<KeyItem[]>('/keys/items').then(setItems);
+    api<KeyReceipt[]>('/keys/receipts?status=all').then(setReceipts).catch(() => setReceipts([]));
+    api<KeyItem[]>('/keys/items').then(setItems).catch(() => setItems([]));
     api<{ id: string; name: string }[]>('/properties').then(setProperties);
   }, []);
   useEffect(load, [load, version]);

@@ -62,11 +62,16 @@ export interface KeyReceipt {
   summary: string | null;
   lastReturnOn: string | null;
   moveOutOn: string | null;
+  voidedAt: string | null;
+  voidReason: string | null;
+  voidedByName: string | null;
 }
 
 export interface KeyReceiptDetail extends KeyReceipt {
   lines: { id: string; keyId: string; keyNr: string; kind: KeyKind; keySystem: string | null; description: string | null; objectNr: string | null; count: number; returned: number; lost: number; outCount: number }[];
   returns: { id: string; lineId: string; keyNr: string; kind: 'returned' | 'lost'; count: number; occurredOn: string; note: string | null; createdByName: string | null }[];
+  /** Bara när kvittensen just skapats: saker som kan vara fel men inte stoppar utlämningen. */
+  warnings?: string[];
 }
 
 export interface KeyOverview {
@@ -83,6 +88,7 @@ type Tone = 'neutral' | 'good' | 'warn' | 'bad' | 'accent';
 
 /** Status för en kvittens: vad som är kvar ute och om något behöver göras. */
 export function receiptState(r: KeyReceipt, today: string): { label: string; tone: Tone; hint?: string } {
+  if (r.voidedAt) return { label: 'Makulerad', tone: 'neutral', hint: r.voidReason ?? undefined };
   if (r.outCount === 0) return { label: r.lostCount ? 'Klar, med förlust' : 'Återlämnad', tone: r.lostCount ? 'warn' : 'good' };
   if (r.moveOutOn && r.moveOutOn < today) return { label: 'Utflyttad, nycklar ute', tone: 'bad', hint: `Flyttade ${r.moveOutOn}` };
   if (r.dueBackOn && r.dueBackOn < today) return { label: 'Försenad', tone: 'bad', hint: `Skulle tillbaka ${r.dueBackOn}` };

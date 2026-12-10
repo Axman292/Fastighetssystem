@@ -153,7 +153,7 @@ const CANDIDATES_SQL = `
     (select count(*) from collection_case x where x.customer_id = c.id and x.status in ('prepared', 'sent', 'enforcement'))::int as "openCollections",
     (select count(*) from payment_plan x where x.customer_id = c.id and x.status = 'active')::int as "activePlans",
     coalesce((select sum(l.count - coalesce((select sum(r.count) from key_return r where r.line_id = l.id), 0))
-              from key_receipt k join key_receipt_line l on l.receipt_id = k.id where k.customer_id = c.id), 0)::int as "keysOut",
+              from key_receipt k join key_receipt_line l on l.receipt_id = k.id where k.customer_id = c.id and k.voided_at is null), 0)::int as "keysOut",
     (select count(*) from document d where d.company_id = c.company_id
        and ((d.entity_type = 'customer' and d.entity_id = c.id)
          or (d.entity_type = 'contract' and d.entity_id in (select k.id from contract k where k.customer_id = c.id))))::int as documents

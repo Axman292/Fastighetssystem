@@ -87,6 +87,10 @@ Miljö "Lokal" = isolerad PostgreSQL 16 och API i Claudes molnmaskin, `TZ=Europe
 | QA-GDPR-A5-1 | GDPR | Anonymisera kund med medgivande, inkasso och nyckel ute; sedan efter avslut | Lokal | A5 | 2026-12-10 | Auto-API, DB | Stoppas med förklaring; efter avslut inga kontonummer, namn eller telefon kvar, inte heller i revisionsloggen | Som förväntat | PASS | `qa-a5-personuppgifter.test.ts` |
 | QA-GDPR-A5-2 | GDPR | Autogirofil äldre än bokföringens lagringstid | Lokal | A5 | 2026-12-10 | Auto-API, DB | Innehållet töms, nedladdning ger 410 | Som förväntat | PASS | samma |
 | QA-SEC-A5-3 | Behörighet | Läsbehörig mot autogiromedgivanden, autogirofil, inkassoärende och import | Lokal | A5 | 2026-12-10 | Auto-API | Maskerat respektive 403 | Som förväntat | PASS | samma |
+| QA-KEY-A9-1 | Nycklar | Underskriven kvittens: ta bort, avmarkera, makulera, återlämna efter makulering | Lokal | A9 | 2026-12-10 | Auto-API, DB | 409 respektive makulerad med orsak, nycklarna lediga igen | Som förväntat | PASS | `qa-a9-nycklar.test.ts` |
+| QA-KEY-A9-2 | Nycklar | Byt kundens namn och nyckelns märkning efter utlämning | Lokal | A9 | 2026-12-10 | Auto-API | Kvittensen visar värdena från utlämningen | Som förväntat | PASS | samma |
+| QA-KEY-A9-3 | Nycklar | Ta bort senaste kvittensen och skapa en ny | Lokal | A9 | 2026-12-10 | Auto-API | Nytt nummer, inte det borttagna | Som förväntat | PASS | samma |
+| QA-KEY-A9-4 | Behörighet | Läsbehörig mot nyckelregistret | Lokal | A9 | 2026-12-10 | Auto-API | 403 | Som förväntat | PASS | samma |
 | QA-FIN-15 | Påminnelser | Påminnelseavgift utan och med markering "avtalad" | Lokal | A3 | 2026-12-10 | Auto-API | 0 kr utan, 60 kr med | Som förväntat | PASS | samma |
 | QA-MAIL-10 | E-post | Regressionstest misslyckas utan rättningen | Lokal | 94ac0fa + test | 2026-12-10 | Auto-API | Testerna röda | 8 av 11 röda | PASS | körning mot gamla `delivery.ts` |
 

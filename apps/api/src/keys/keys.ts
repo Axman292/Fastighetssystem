@@ -117,6 +117,7 @@ export const ITEM_SELECT = `
   left join lateral (
     select sum(l.count - x.returned - x.lost) as out, sum(x.lost) as lost
     from key_receipt_line l join (${LINE_SUMS}) x on x.line_id = l.id
+    join key_receipt rr on rr.id = l.receipt_id and rr.voided_at is null
     where l.key_id = k.id
   ) s on true`;
 
@@ -128,14 +129,15 @@ export const ITEM_SELECT = `
 export const RECEIPT_SELECT = `
   select r.id, r.company_id as "companyId", co.name as "companyName", r.receipt_nr as "receiptNr",
          r.recipient_kind as "recipientKind", r.customer_id as "customerId", r.supplier_id as "supplierId",
-         coalesce(cu.name, su.name, r.recipient_name) as "recipientName",
+         coalesce(r.recipient_name, cu.name, su.name) as "recipientName",
          coalesce(r.recipient_phone, cu.phone, su.phone) as "recipientPhone",
          cu.customer_nr as "customerNr",
          r.property_id as "propertyId", p.name as "propertyName", r.object_id as "objectId", o.object_nr as "objectNr",
          r.contract_id as "contractId", ct.contract_nr as "contractNr",
          r.handed_out_on::text as "handedOutOn", r.due_back_on::text as "dueBackOn", r.signed, r.note,
          r.created_at as "createdAt",
-         t.total::int as "totalCount", t.out::int as "outCount", t.lost::int as "lostCount",
+         r.voided_at as "voidedAt", r.void_reason as "voidReason", (select name from app_user vu where vu.id = r.voided_by) as "voidedByName",
+         t.total::int as "totalCount", (case when r.voided_at is null then t.out else 0 end)::int as "outCount", t.lost::int as "lostCount",
          t.summary, t.last_return::text as "lastReturnOn",
          mv.end_date::text as "moveOutOn"
   from key_receipt r
@@ -147,7 +149,7 @@ export const RECEIPT_SELECT = `
   left join contract ct on ct.id = r.contract_id
   left join lateral (
     select sum(l.count) as total, sum(l.count - x.returned - x.lost) as out, sum(x.lost) as lost,
-           string_agg(k.key_nr || case when l.count > 1 then ' ×' || l.count else '' end, ', ' order by k.key_nr) as summary,
+           string_agg(coalesce(l.key_nr, k.key_nr) || case when l.count > 1 then ' ×' || l.count else '' end, ', ' order by coalesce(l.key_nr, k.key_nr)) as summary,
            (select max(z.occurred_on) from key_return z join key_receipt_line zl on zl.id = z.line_id where zl.receipt_id = r.id) as last_return
     from key_receipt_line l join key_item k on k.id = l.key_id join (${LINE_SUMS}) x on x.line_id = l.id
     where l.receipt_id = r.id
@@ -189,15 +191,18 @@ export async function receiptDetail(client: PoolClient, id: string) {
   const { rows } = await client.query(`${RECEIPT_SELECT} where r.id = $1`, [id]);
   if (!rows[0]) throw new NotFoundException('Kvittensen finns inte');
   const { rows: lines } = await client.query(
-    `select l.id, l.key_id as "keyId", k.key_nr as "keyNr", k.kind, k.key_system as "keySystem", k.description,
-            o.object_nr as "objectNr", l.count, x.returned, x.lost, (l.count - x.returned - x.lost)::int as "outCount"
-     from key_receipt_line l join key_item k on k.id = l.key_id left join rental_object o on o.id = k.object_id
+    `select l.id, l.key_id as "keyId", coalesce(l.key_nr, k.key_nr) as "keyNr", k.kind, k.key_system as "keySystem",
+            coalesce(l.key_description, k.description) as description,
+            o.object_nr as "objectNr", l.count, x.returned, x.lost,
+            (case when r.voided_at is null then l.count - x.returned - x.lost else 0 end)::int as "outCount"
+     from key_receipt_line l join key_receipt r on r.id = l.receipt_id join key_item k on k.id = l.key_id
+     left join rental_object o on o.id = k.object_id
      join (${LINE_SUMS}) x on x.line_id = l.id
-     where l.receipt_id = $1 order by k.key_nr`,
+     where l.receipt_id = $1 order by coalesce(l.key_nr, k.key_nr)`,
     [id],
   );
   const { rows: returns } = await client.query(
-    `select z.id, z.line_id as "lineId", k.key_nr as "keyNr", z.kind, z.count, z.occurred_on::text as "occurredOn", z.note,
+    `select z.id, z.line_id as "lineId", coalesce(l.key_nr, k.key_nr) as "keyNr", z.kind, z.count, z.occurred_on::text as "occurredOn", z.note,
             z.created_at as "createdAt", u.name as "createdByName"
      from key_return z join key_receipt_line l on l.id = z.line_id join key_item k on k.id = l.key_id
      left join app_user u on u.id = z.created_by
@@ -210,7 +215,12 @@ export async function receiptDetail(client: PoolClient, id: string) {
 type ReceiptInput = z.output<typeof receiptSchema>;
 
 /** Skapar en kvittens. Kontrollerar att nycklarna hör till fastigheten och att det finns lediga exemplar. */
-export async function createReceipt(client: PoolClient, companyId: string, d: ReceiptInput): Promise<{ id: string; receiptNr: number }> {
+export async function createReceipt(
+  client: PoolClient,
+  companyId: string,
+  d: ReceiptInput,
+): Promise<{ id: string; receiptNr: number; warnings: string[] }> {
+  const warnings: string[] = [];
   await client.query(`select pg_advisory_xact_lock(hashtext('key_receipt:' || $1))`, [companyId]);
   const prop = await client.query('select 1 from property where id = $1 and company_id = $2', [d.propertyId, companyId]);
   if (!prop.rowCount) throw new BadRequestException('Fastigheten finns inte i bolaget');
@@ -225,6 +235,10 @@ export async function createReceipt(client: PoolClient, companyId: string, d: Re
     if (contractId) {
       const k = await client.query('select 1 from contract where id = $1 and customer_id = $2', [contractId, d.customerId]);
       if (!k.rowCount) throw new BadRequestException('Avtalet hör inte till hyresgästen');
+      if (d.objectId) {
+        const x = await client.query('select 1 from contract_object where contract_id = $1 and object_id = $2', [contractId, d.objectId]);
+        if (!x.rowCount) throw new BadRequestException('Avtalet omfattar inte objektet');
+      }
     } else if (d.objectId) {
       // Koppla till hyresgästens gällande eller kommande avtal för objektet
       const k = await client.query(
@@ -243,7 +257,7 @@ export async function createReceipt(client: PoolClient, companyId: string, d: Re
 
   // Låset ovan gör att två samtidiga utlämningar inte kan ta samma lediga exemplar.
   const { rows: items } = await client.query(
-    `select id, "keyNr", "propertyId", "availableCount", active from (${ITEM_SELECT}) i where id = any ($1::uuid[])`,
+    `select id, "keyNr", description, "propertyId", "objectId", "objectNr", "availableCount", active from (${ITEM_SELECT}) i where id = any ($1::uuid[])`,
     [d.lines.map((l) => l.keyId)],
   );
   const byId = new Map(items.map((i) => [i.id as string, i]));
@@ -252,6 +266,8 @@ export async function createReceipt(client: PoolClient, companyId: string, d: Re
     if (!k) throw new BadRequestException('En vald nyckel finns inte');
     if (k.propertyId !== d.propertyId) throw new BadRequestException(`Nyckel ${k.keyNr} hör till en annan fastighet`);
     if (!k.active) throw new BadRequestException(`Nyckel ${k.keyNr} är inaktiv`);
+    // En lägenhetsnyckel på en kvittens för ett annat objekt kan vara rätt (t.ex. en hantverkare), men oftast ett misstag.
+    if (k.objectId && d.objectId && k.objectId !== d.objectId) warnings.push(`Nyckel ${k.keyNr} hör till objekt ${k.objectNr}, inte till kvittensens objekt.`);
     if (l.count > k.availableCount) {
       throw new ConflictException(
         k.availableCount > 0
@@ -261,7 +277,23 @@ export async function createReceipt(client: PoolClient, companyId: string, d: Re
     }
   }
 
-  const nr = (await client.query('select coalesce(max(receipt_nr), 0) + 1 as nr from key_receipt where company_id = $1', [companyId])).rows[0].nr as number;
+  // Nummerserien återanvänder aldrig ett nummer, inte heller när den senaste kvittensen tagits bort.
+  const nr = (
+    await client.query(
+      `insert into key_receipt_counter (company_id, last_nr)
+       values ($1, coalesce((select max(receipt_nr) from key_receipt where company_id = $1), 0) + 1)
+       on conflict (company_id) do update set last_nr = key_receipt_counter.last_nr + 1
+       returning last_nr`,
+      [companyId],
+    )
+  ).rows[0].last_nr as number;
+  // Mottagarens namn sparas på kvittensen som det var vid utlämningen
+  const recipientName =
+    d.recipientKind === 'tenant'
+      ? (await client.query('select name from customer where id = $1', [d.customerId])).rows[0].name
+      : d.recipientKind === 'contractor'
+        ? (await client.query('select name from supplier where id = $1', [d.supplierId])).rows[0].name
+        : d.recipientName;
   const { rows } = await client.query(
     `insert into key_receipt (company_id, receipt_nr, recipient_kind, customer_id, supplier_id, recipient_name, recipient_phone,
                               property_id, object_id, contract_id, handed_out_on, due_back_on, signed, note)
@@ -272,7 +304,7 @@ export async function createReceipt(client: PoolClient, companyId: string, d: Re
       d.recipientKind,
       d.recipientKind === 'tenant' ? d.customerId : null,
       d.recipientKind === 'contractor' ? d.supplierId : null,
-      d.recipientKind === 'other' ? d.recipientName : null,
+      recipientName,
       d.recipientPhone,
       d.propertyId,
       d.objectId,
@@ -284,9 +316,17 @@ export async function createReceipt(client: PoolClient, companyId: string, d: Re
     ],
   );
   for (const l of d.lines) {
-    await client.query('insert into key_receipt_line (company_id, receipt_id, key_id, count) values ($1, $2, $3, $4)', [companyId, rows[0].id, l.keyId, l.count]);
+    const k = byId.get(l.keyId)!;
+    await client.query('insert into key_receipt_line (company_id, receipt_id, key_id, count, key_nr, key_description) values ($1, $2, $3, $4, $5, $6)', [
+      companyId,
+      rows[0].id,
+      l.keyId,
+      l.count,
+      k.keyNr,
+      k.description,
+    ]);
   }
-  return { id: rows[0].id, receiptNr: nr };
+  return { id: rows[0].id, receiptNr: nr, warnings };
 }
 
 /**
@@ -295,8 +335,9 @@ export async function createReceipt(client: PoolClient, companyId: string, d: Re
  */
 export async function registerReturn(client: PoolClient, companyId: string, receiptId: string, d: z.output<typeof returnSchema>) {
   await client.query(`select pg_advisory_xact_lock(hashtext('key_receipt:' || $1))`, [companyId]);
-  const r = await client.query('select handed_out_on::text as "handedOutOn" from key_receipt where id = $1 and company_id = $2', [receiptId, companyId]);
+  const r = await client.query('select handed_out_on::text as "handedOutOn", voided_at from key_receipt where id = $1 and company_id = $2', [receiptId, companyId]);
   if (!r.rowCount) throw new NotFoundException('Kvittensen finns inte i valt bolag');
+  if (r.rows[0].voided_at) throw new ConflictException('Kvittensen är makulerad');
   if (d.date < r.rows[0].handedOutOn) throw new BadRequestException('Datumet kan inte vara före utlämningen');
   const detail = await receiptDetail(client, receiptId);
   type Line = { id: string; keyId: string; keyNr: string; outCount: number };
