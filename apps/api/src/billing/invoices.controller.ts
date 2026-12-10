@@ -29,7 +29,7 @@ import { renderInvoicePdf } from './invoice-pdf';
 import { peppolXml } from './peppol';
 import { sendQueued } from './delivery';
 import { articleCode } from '../articles/articles.controller';
-import { allocatePayment, lockInvoiceLedger } from '../payments/payment-store';
+import { allocatePayment, lockInvoiceLedger, releaseOverpayment } from '../payments/payment-store';
 
 const signedKronor = z
   .number({ invalid_type_error: 'Ange ett belopp' })
@@ -410,6 +410,7 @@ export class InvoicesController {
         ]);
       }
       await issueInvoices(client, companyId, [creditId]);
+      await releaseOverpayment(client, companyId, id, creditId);
       return loadInvoice(client, creditId);
     });
   }

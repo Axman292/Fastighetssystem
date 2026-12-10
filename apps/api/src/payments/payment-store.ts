@@ -46,6 +46,34 @@ async function allocate(client: PoolClient, companyId: string, paymentId: string
   ]);
 }
 
+/**
+ * Efter en kreditering: har fakturan fått negativt saldo (kunden hade redan betalat mer än
+ * det som nu är kvar att betala) frigörs överskottet från fakturan. Det blir ej fördelat på
+ * betalningen, alltså ett tillgodo på kunden som kan fördelas på nästa avi eller betalas
+ * tillbaka. Senaste fördelningen frigörs först. Anroparen har låst kundens reskontra.
+ */
+export async function releaseOverpayment(client: PoolClient, companyId: string, invoiceId: string, creditId: string): Promise<number> {
+  const { balance } = await invoiceBalance(client, invoiceId);
+  let excess = -balance;
+  if (excess <= 0) return 0;
+  const { rows } = await client.query(
+    `select a.payment_id as "paymentId", sum(a.amount_ore)::float as net, max(a.created_at) as last
+     from payment_allocation a where a.invoice_id = $1
+     group by a.payment_id having sum(a.amount_ore) > 0 order by last desc`,
+    [invoiceId],
+  );
+  for (const r of rows as { paymentId: string; net: number }[]) {
+    if (excess <= 0) break;
+    const take = Math.min(excess, r.net);
+    await client.query(
+      `insert into payment_allocation (company_id, payment_id, invoice_id, amount_ore, released_by_credit_id) values ($1, $2, $3, $4, $5)`,
+      [companyId, r.paymentId, invoiceId, -take, creditId],
+    );
+    excess -= take;
+  }
+  return -balance - excess;
+}
+
 /** Öppna fakturor för kunden, äldst förfallodag först. */
 async function openInvoices(client: PoolClient, customerId: string, except: string[] = []): Promise<{ id: string; balance: number }[]> {
   const { rows } = await client.query(

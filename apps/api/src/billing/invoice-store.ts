@@ -332,9 +332,10 @@ export async function loadInvoice(client: PoolClient, id: string) {
   const payments = (
     await client.query(
       `select a.id, a.payment_id as "paymentId", a.amount_ore::float as "amountOre", p.amount_ore::float as "paymentAmountOre",
-              p.payment_date::text as "paymentDate", p.method, p.reference, p.note
+              (case when a.amount_ore < 0 then greatest(p.payment_date, (a.created_at at time zone 'Europe/Stockholm')::date) else p.payment_date end)::text as "paymentDate",
+              p.method, p.reference, p.note, a.released_by_credit_id as "releasedByCreditId"
        from payment_allocation a join payment p on p.id = a.payment_id
-       where a.invoice_id = $1 order by p.payment_date, a.created_at`,
+       where a.invoice_id = $1 order by "paymentDate", a.created_at`,
       [id],
     )
   ).rows;

@@ -4,6 +4,7 @@ Alla märkbara ändringar i TerraMetry (Fastighetssystem). Nyast först. Varje r
 
 ## Ej släppt
 
+- Kreditering av en betald eller delbetald faktura: fakturan får saldo 0 och det kunden betalat blir ett tillgodo som kan fördelas på nästa avi eller betalas tillbaka. Syns på fakturan som "Flyttat till tillgodo vid kreditering" (migrering 0039).
 - Prestanda: översikten och fakturasummeringen går ungefär 10 gånger snabbare (ny saldovy och index, migrering 0038), objektlistan ungefär 10 gånger snabbare. Seed-skript för en syntetisk QA-koncern och ett lastverktyg som vägrar köra mot driftsatta miljöer utan godkännande.
 - Kvalitetssäkring, rättningar: samtidiga återbetalningar gav ibland 500 (låses nu), dödlägen ger 409 i stället för 500, tom ändring ger 400, engångskoder och länkar för nytt lösenord förbrukas atomärt, myndighetskrav återfår sitt ursprungliga datum när enda kontrollen tas bort och låses vid ny kontroll, nyckelåterlämning stoppar dubbletter och fler återlämnade än utlämnade (migrering 0037). Nya testsviter: ekonomisk facitmodell, behörighetssvep över alla endpoints och samtidighetstester.
 - E-postspärr: adresser och domäner som aldrig får e-post från systemet, kontrollerade i backend före varje utskick och före tillåtelselistan, även kopia, dold kopia, massutskick och nya försök. The More Hotels adress för digitala underlag är spärrad i koden. Namnspärr för kunder och bolag som heter något med "More Hotel". Administration → Användare → E-postspärr (migrering 0036). Testplan, testresultat och buggregister för kvalitetssäkringen.

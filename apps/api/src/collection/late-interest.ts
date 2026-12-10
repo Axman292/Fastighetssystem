@@ -177,7 +177,10 @@ export async function interestCandidates(client: PoolClient, companyId: string, 
   const ids = rows.map((r) => r.invoiceId);
   const red = (
     await client.query(
-      `select a.invoice_id as id, p.payment_date::text as date, a.amount_ore::float as amount
+      `select a.invoice_id as id,
+              -- En rad som frigjorts av en kreditering gäller från krediteringsdagen, inte från betalningsdagen
+              (case when a.amount_ore < 0 then greatest(p.payment_date, (a.created_at at time zone 'Europe/Stockholm')::date) else p.payment_date end)::text as date,
+              a.amount_ore::float as amount
        from payment_allocation a join payment p on p.id = a.payment_id where a.invoice_id = any($1)
        union all
        select c.credits_invoice_id, c.invoice_date::text, -c.total_ore::float
