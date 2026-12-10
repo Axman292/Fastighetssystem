@@ -80,3 +80,8 @@ Status per område. Detaljer per testfall står i `QA_TEST_RESULTS.md`.
 - Nästa: seed-script för testkoncernen, sedan ekonomiska kontrolltester och samtidighetstester mot den lokala miljön, sedan behörighetsmatrisen.
 - Adressen för The More Hotels digitala underlag är bekräftad och spärrad i koden (PR 67).
 - Väntar på ägaren: om Claude ska få nå testmiljön (nätverksinställning).
+
+**2026-12-10, session 2**
+- Klart: samtidighet, behörighetssvep, ekonomisk facit (PR 68), seed-skript `seed-qa.ts`, lastverktyg `apps/e2e/load/api-load.mjs`, prestandaåtgärder (BUG-010, migrering 0038). Nästa lediga migrering: 0039.
+- Kör QA-koncernen: `cd apps/api && npx tsc -p tsconfig.build.json && DATABASE_URL=… SEED_ADMIN_PASSWORD=… OUTBOX_DIR=/tmp/qa-outbox node dist/scripts/seed-qa.js` (efter migrate, seed, seed-test-company). Skriptet vägrar köra om BREVO_API_KEY eller SMTP_HOST är satt.
+- Nästa: BUG-004 enligt ägarens beslut (tillgodo på kunden), sedan flödestester A–L, bankfiler, Mina sidor, GDPR, återställning, UX.

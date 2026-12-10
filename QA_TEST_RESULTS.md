@@ -40,6 +40,10 @@ Miljö "Lokal" = isolerad PostgreSQL 16 och API i Claudes molnmaskin, `TZ=Europe
 | QA-SEC-01 | Alla | Oinloggad mot alla 441 endpoints (19 är medvetet publika) | Lokal | qa-local | 2026-12-10 | Auto-API | 401 på alla 422 skyddade | 401 på alla | PASS | `qa-behorighet.test.ts` |
 | QA-SEC-02 | Alla | Läsbehörig mot alla skrivande endpoints | Lokal | qa-local | 2026-12-10 | Auto-API | Ingen skrivning lyckas | Ingen | PASS | samma |
 | QA-SEC-03 | Alla | Felaktiga anrop (tomma, negativa belopp, ogiltiga datum, 10 000 tecken, SQL-injektionstext, fel id) mot alla endpoints som administratör | Lokal | qa-local | 2026-12-10 | Auto-API | Aldrig 500 | 4 endpoints gav 500 vid tom ändring → BUG-005, rättat | FIXED | samma |
+| QA-PERF-01 | Alla | Lasttest 1–50 samtidiga användare, 2 års data för 298 objekt | Lokal | qa-local | 2026-12-10 | Auto-API, last | Inga fel, p95 under 2 s vid 10 användare | Före: p95 2,2 s med en användare och 5,6 s med 10 → BUG-010. Efter: 0,33 s och 0,79 s, 0 fel upp till 50 | FIXED | `PERFORMANCE_BENCHMARKS.md` |
+| QA-PERF-02 | Alla | Hela API-sviten efter ny saldovy (migrering 0038) | Lokal | qa-local | 2026-12-10 | Auto-API | Alla gröna | 471 av 471 | PASS | `pnpm test` |
+| QA-DATA-01 | Testdata | Seed-skript för QA-koncernen, två gånger i rad | Lokal | qa-local | 2026-12-10 | Script, DB | Samma resultat, andra körningen hoppar över | Som förväntat | PASS | `seed-qa.ts` |
+| QA-DATA-02 | Avisering, reskontra | Integritet efter 24 månaders avisering och 5 407 betalningar: luckor i nummerserie, dubbla OCR, dubbla perioder, negativa saldon, avier efter avtalsslut, reskontraekvation | Lokal | qa-local | 2026-12-10 | DB | 0 avvikelser | 0 avvikelser | PASS | SQL-kontroller i QA_TEST_PLAN |
 | QA-MAIL-10 | E-post | Regressionstest misslyckas utan rättningen | Lokal | 94ac0fa + test | 2026-12-10 | Auto-API | Testerna röda | 8 av 11 röda | PASS | körning mot gamla `delivery.ts` |
 
 ## Inte verifierat

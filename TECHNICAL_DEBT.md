@@ -19,6 +19,7 @@ Saker som inte är fel i dag men som gör systemet svårare att underhålla elle
 | T14 | Radering i stället för makulering | `keys.controller.ts` (`remove`), `compliance.controller.ts` (`removeInspection`, `removeDocument`), `payments` (ta bort betalning) | Underskrivna eller bokförda uppgifter kan försvinna. Revisionsloggen sparar rader men inte filer | Gemensamt mönster: `voided_at`, `voided_by`, `void_reason` och spärr mot radering när något är underskrivet eller bokfört | Medel |
 | T15 | Nummerserier som `max + 1` | `keys/keys.ts:262`, `vacancies.ts` (intresseanmälan), kundnummer | Raderas den senaste återanvänds numret, och en kvittens kan byta identitet | Räknartabell per bolag (som `invoice_series`) för nummer som syns utåt | Låg |
 | T13 | Felfiltret skickar databasens `detail` vid dubbletter | `common/db-errors.filter.ts` | Kan visa t.ex. ett personnummer i felmeddelandet | Skicka bara ett vänligt meddelande | Låg |
+| T16 | Delfrågor per rad under radsäkerheten (RLS) | Frågor med `(select … where id = …)` i kolumnlistan, t.ex. tidigare `objects.controller.ts` och `invoice_balance` | Med RLS kan planeraren inte alltid använda index i en delfråga, så en delfråga per rad blir en full genomsökning per rad. Gav 2 s på översikten. | Använd join eller `LATERAL`. Mät med `explain analyze` som rollen `fastighet_app`, inte som superanvändare (då syns inte felet). Fastighetsekonomin räknar 13 gånger per år och bör göras i en fråga. | Medel |
 
 ## Principer
 
