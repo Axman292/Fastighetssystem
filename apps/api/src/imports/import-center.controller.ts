@@ -40,11 +40,11 @@ const createSchema = z.object({
 const updateSchema = z.object({
   name: z.string().trim().min(1).max(200).optional(),
   defaultPropertyId: z.string().uuid().nullable().optional(),
-  controlTotals: z.record(z.number().finite().nullable()).optional(),
+  controlTotals: z.record(z.string(), z.number().finite().nullable()).optional(),
 });
 
 const mappingSchema = z.object({
-  mapping: z.record(z.string().max(300).nullable()),
+  mapping: z.record(z.string(), z.string().max(300).nullable()),
 });
 
 const decisionSchema = z.object({

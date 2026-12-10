@@ -91,6 +91,7 @@ Miljö "Lokal" = isolerad PostgreSQL 16 och API i Claudes molnmaskin, `TZ=Europe
 | QA-KEY-A9-2 | Nycklar | Byt kundens namn och nyckelns märkning efter utlämning | Lokal | A9 | 2026-12-10 | Auto-API | Kvittensen visar värdena från utlämningen | Som förväntat | PASS | samma |
 | QA-KEY-A9-3 | Nycklar | Ta bort senaste kvittensen och skapa en ny | Lokal | A9 | 2026-12-10 | Auto-API | Nytt nummer, inte det borttagna | Som förväntat | PASS | samma |
 | QA-KEY-A9-4 | Behörighet | Läsbehörig mot nyckelregistret | Lokal | A9 | 2026-12-10 | Auto-API | 403 | Som förväntat | PASS | samma |
+| QA-DEP-A6-1 | Beroenden | zod 4: svenska meddelanden, null-fält, eget typfel, PATCH utan standardvärden | Lokal | A6 | 2026-12-10 | Auto-API | Samma beteende som med zod 3 | Som förväntat; två tester fångade att zod 4 satte standardvärden vid ändring, rättat med `withoutDefaults` | PASS | `validation.test.ts`, hela sviten 550/550 |
 | QA-FIN-15 | Påminnelser | Påminnelseavgift utan och med markering "avtalad" | Lokal | A3 | 2026-12-10 | Auto-API | 0 kr utan, 60 kr med | Som förväntat | PASS | samma |
 | QA-MAIL-10 | E-post | Regressionstest misslyckas utan rättningen | Lokal | 94ac0fa + test | 2026-12-10 | Auto-API | Testerna röda | 8 av 11 röda | PASS | körning mot gamla `delivery.ts` |
 

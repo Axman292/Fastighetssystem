@@ -18,7 +18,7 @@ import { and, desc, eq, gte, isNull, lt } from 'drizzle-orm';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { dayBefore, today } from '../common/money';
-import { parse } from '../common/validation';
+import { parse, withoutDefaults } from '../common/validation';
 import { Db, withContext } from '../db/db';
 import { rentalObject, rentalObjectPrice, rentalObjectVat } from '../db/schema';
 import { Ctx, dbContext, RequestContext, requireCompany, requirePermission } from '../auth/request-context';
@@ -331,7 +331,7 @@ export class ObjectsController {
   @Patch(':id')
   async update(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     requireCompany(ctx, 'property.write');
-    const patch = parse(objectSchema.partial().extend({ active: z.boolean().optional() }), body);
+    const patch = parse(withoutDefaults(objectSchema).partial().extend({ active: z.boolean().optional() }), body);
     return withContext(dbContext(ctx), async (db, client) => {
       if (patch.type && RESIDENTIAL_TYPES.has(patch.type)) await assertNoVat(client, id);
       const [row] = await db.update(rentalObject).set(patch).where(eq(rentalObject.id, id)).returning();

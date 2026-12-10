@@ -18,7 +18,7 @@ import type { Response } from 'express';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { isoDate, kronorToOre, today } from '../common/money';
-import { parse } from '../common/validation';
+import { parse, typeError, withoutDefaults } from '../common/validation';
 import { withContext } from '../db/db';
 import { Ctx, dbContext, RequestContext, requireCompany } from '../auth/request-context';
 import { addDays } from '../contracts/contract-rules';
@@ -32,7 +32,7 @@ import { articleCode } from '../articles/articles.controller';
 import { allocatePayment, lockInvoiceLedger, releaseOverpayment } from '../payments/payment-store';
 
 const signedKronor = z
-  .number({ invalid_type_error: 'Ange ett belopp' })
+  .number({ error: typeError('Ange ett belopp') })
   .finite()
   .refine((v) => Math.abs(v) <= 1e10, 'För stort belopp')
   .transform(kronorToOre);
@@ -231,7 +231,7 @@ export class InvoicesController {
   @Patch(':id')
   update(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     requireCompany(ctx, 'invoice.write');
-    const data = parse(headerSchema.partial(), body);
+    const data = parse(withoutDefaults(headerSchema).partial(), body);
     return withContext(dbContext(ctx), async (_db, client) => {
       const inv = await manualDraft(client, id);
       const customerId = data.customerId ?? inv.customer_id;

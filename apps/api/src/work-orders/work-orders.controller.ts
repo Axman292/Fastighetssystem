@@ -22,7 +22,7 @@ import type { PoolClient } from 'pg';
 import QRCode from 'qrcode';
 import { z } from 'zod';
 import { isoDate, kronorToOre, today } from '../common/money';
-import { parse } from '../common/validation';
+import { parse, withoutDefaults } from '../common/validation';
 import { withContext } from '../db/db';
 import { Ctx, dbContext, RequestContext, requireCompany } from '../auth/request-context';
 import { appUrl } from '../auth/security';
@@ -119,7 +119,7 @@ const baseSchema = z.object({
 });
 
 const createSchema = baseSchema;
-const updateSchema = baseSchema.omit({ source: true }).partial().extend({ propertyId: z.string().uuid().optional() });
+const updateSchema = withoutDefaults(baseSchema.omit({ source: true })).partial().extend({ propertyId: z.string().uuid().optional() });
 
 const statusSchema = z.object({
   status: z.enum(STATUS),

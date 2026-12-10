@@ -15,7 +15,7 @@ import {
 import { and, asc, desc, eq } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
-import { parse } from '../common/validation';
+import { parse, withoutDefaults } from '../common/validation';
 import { withContext } from '../db/db';
 import {
   building,
@@ -122,7 +122,7 @@ export class PropertiesController {
   @Patch(':id')
   async update(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     requireCompany(ctx, 'property.write');
-    const data = parse(propertySchema.partial(), body);
+    const data = parse(withoutDefaults(propertySchema).partial(), body);
     const [row] = await withContext(dbContext(ctx), (db) =>
       db.update(property).set(data).where(eq(property.id, id)).returning(),
     );
@@ -279,7 +279,7 @@ export class PropertiesController {
   ) {
     const { table, schema } = childOf(kind);
     requireCompany(ctx, 'property.write');
-    const data = parse((schema as any).partial(), body) as Record<string, unknown>;
+    const data = parse(withoutDefaults(schema as any).partial(), body) as Record<string, unknown>;
     const [row] = (await withContext(dbContext(ctx), (db) =>
       (db.update(table) as any).set(data).where(and(eq(table.id, rowId), eq(table.propertyId, id))).returning(),
     )) as unknown[];

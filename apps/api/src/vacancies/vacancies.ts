@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
+import { withoutDefaults } from '../common/validation';
 import { isoDate } from '../common/money';
 
 /**
@@ -200,22 +201,22 @@ export const registrationSchema = z
   })
   .refine(needContact, contactIssue);
 
-export const updateRegistrationSchema = z
-  .object({
+export const updateRegistrationSchema = withoutDefaults(
+  z.object({
     ...contactFields,
     ...wishes,
     message: optText(5000),
     notes: optText(5000),
     status: z.enum(INTEREST_STATUSES),
-  })
-  .partial();
+  }),
+).partial();
 
 export const publicRegistrationSchema = z
   .object({
     ...contactFields,
     ...wishes,
     message: optText(3000),
-    consent: z.literal(true, { errorMap: () => ({ message: 'Du behöver godkänna att uppgifterna sparas' }) }),
+    consent: z.literal(true, { error: 'Du behöver godkänna att uppgifterna sparas' }),
     /** Fält som bara robotar fyller i. */
     website: z.string().max(500).optional(),
   })

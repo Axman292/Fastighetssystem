@@ -18,7 +18,7 @@ import type { Response } from 'express';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { isoDate, today } from '../common/money';
-import { parse } from '../common/validation';
+import { parse, withoutDefaults } from '../common/validation';
 import { withContext } from '../db/db';
 import { Ctx, dbContext, RequestContext, requireCompany } from '../auth/request-context';
 import { generateRun, RunRow } from './billing-run';
@@ -61,7 +61,7 @@ const createSchema = z
     else if (runPeriodMonths(v.periodMonth, v.periodEndMonth) > MAX_RUN_MONTHS)
       c.addIssue({ code: z.ZodIssueCode.custom, path: ['periodEndMonth'], message: `Högst ${MAX_RUN_MONTHS} månader i en körning` });
   });
-const updateSchema = z.object(settings).partial();
+const updateSchema = withoutDefaults(z.object(settings)).partial();
 
 function runPeriodMonths(a: string, b: string): number {
   const [y1, m1] = a.split('-').map(Number);

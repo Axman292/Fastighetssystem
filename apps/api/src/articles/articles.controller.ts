@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
-import { parse } from '../common/validation';
+import { parse, withoutDefaults } from '../common/validation';
 import { withContext } from '../db/db';
 import { Ctx, dbContext, RequestContext, requireCompany } from '../auth/request-context';
 
@@ -147,7 +147,7 @@ export class ArticlesController {
   @Patch(':id')
   update(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const companyId = requireCompany(ctx, 'article.write');
-    const data = parse(articleSchema.partial(), body);
+    const data = parse(withoutDefaults(articleSchema).partial(), body);
     return withContext(dbContext(ctx), async (_db, client) => {
       const cur = (await client.query(`select code from article where id = $1 and company_id = $2`, [id, companyId])).rows[0];
       if (!cur) throw new NotFoundException('Artikeln finns inte i valt bolag');

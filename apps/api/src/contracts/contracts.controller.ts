@@ -20,7 +20,7 @@ import { and, asc, desc, eq } from 'drizzle-orm';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { dayBefore, today } from '../common/money';
-import { parse } from '../common/validation';
+import { parse, withoutDefaults } from '../common/validation';
 import { Db, withContext } from '../db/db';
 import {
   contract,
@@ -507,7 +507,7 @@ export class ContractsController {
     @Body() body: unknown,
   ) {
     requireCompany(ctx, 'contract.write');
-    const data = parse(lineSchema.partial(), body);
+    const data = parse(withoutDefaults(lineSchema).partial(), body);
     return withContext(dbContext(ctx), async (db) => {
       const k = await load(db, id);
       if (k.status !== 'draft') {
@@ -709,7 +709,7 @@ export class ContractsController {
     @Body() body: unknown,
   ) {
     requireCompany(ctx, 'contract.write');
-    const { amount, ...data } = parse(depositSchema.partial(), body);
+    const { amount, ...data } = parse(withoutDefaults(depositSchema).partial(), body);
     return withContext(dbContext(ctx), async (db) => {
       await load(db, id);
       const [row] = await db
