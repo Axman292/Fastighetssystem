@@ -13,6 +13,11 @@ export class DbErrorsFilter implements ExceptionFilter {
       res.status(exception.getStatus()).json(typeof body === 'string' ? { message: body } : body);
       return;
     }
+    // Drizzle kastar detta när en ändring (PATCH) saknar fält att ändra, t.ex. en tom begäran.
+    if (exception instanceof Error && exception.message === 'No values to set') {
+      res.status(400).json({ message: 'Inga ändringar att spara' });
+      return;
+    }
     const err = (exception as { cause?: unknown })?.cause ?? exception;
     const code = (err as { code?: string })?.code;
     if (code === '23505') {
@@ -48,6 +53,12 @@ export class DbErrorsFilter implements ExceptionFilter {
             ? 'Objektet ingår redan i ett annat avtal under perioden'
             : 'Perioden överlappar en befintlig period',
       });
+      return;
+    }
+    if (code === '40P01' || code === '40001') {
+      // Dödläge eller serialiseringsfel: databasen avbröt hela transaktionen, så inget sparades.
+      this.log.warn(`Samtidig ändring avbröts (${code})`);
+      res.status(409).json({ message: 'Någon annan ändrade samma uppgifter samtidigt. Inget sparades. Försök igen.' });
       return;
     }
     this.log.error(exception);

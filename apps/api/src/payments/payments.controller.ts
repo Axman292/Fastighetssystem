@@ -99,6 +99,9 @@ export class PaymentsController {
     const companyId = requireCompany(ctx, 'payment.write');
     const data = parse(refundSchema, body);
     return withContext(dbContext(ctx), async (_db, client) => {
+      // Lås betalningen innan det ej fördelade beloppet läses. Utan låset läste två samtidiga
+      // återbetalningar samma belopp och fastnade i ett dödläge i databasregeln (svar 500).
+      await client.query('select id from payment where id = $1 for update', [id]);
       const p = await unallocated(client, id);
       if (data.amount > p.unallocated) {
         throw new BadRequestException({ message: 'Ogiltiga uppgifter', fields: [{ path: 'amount', message: `Högst ${p.unallocated / 100} kr kan betalas tillbaka` }] });

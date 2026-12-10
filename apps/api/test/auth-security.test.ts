@@ -283,3 +283,41 @@ async function adminAgent(secret: string, _recovery: string) {
   }
   return agent;
 }
+
+/** QA fas 7–8: engångskoder och länkar vid samtidiga anrop (SECURITY_REVIEW 7). */
+describe('samtidiga anrop mot inloggningen', () => {
+  it('20 samtidiga fel koder på samma biljett prövas högst 5 gånger', async () => {
+    const s = await http.post('/auth/login').send({ email: ADMIN_EMAIL, password: ADMIN_PW }).expect(200);
+    expect(s.body.mfaRequired).toBe(true);
+    // En riktig lyssnande server, så att 20 anslutningar kan vara öppna samtidigt.
+    const srv = app.getHttpServer();
+    if (!srv.listening) await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
+    const live = request(srv);
+    const rs = await Promise.all(Array.from({ length: 20 }, () => live.post('/auth/login/mfa').send({ ticket: s.body.ticket, code: '000000' })));
+    expect(rs.every((r) => r.status === 401)).toBe(true);
+    const fel = rs.filter((r) => /Fel kod/.test(r.body.message)).length;
+    expect(fel).toBeLessThanOrEqual(5);
+    const t = await db.query(`select max(attempts)::int a from auth_token where purpose = 'login_mfa'`);
+    expect(t.rows[0].a).toBeLessThanOrEqual(5);
+    await db.query(`update user_security set failed_logins = 0, locked_until = null`);
+  });
+
+  it('samma kod i två samtidiga inloggningar ger bara en session', async () => {
+    await db.query(`update user_security set totp_last_step = null, failed_logins = 0, locked_until = null`);
+    const a = await http.post('/auth/login').send({ email: ADMIN_EMAIL, password: ADMIN_PW }).expect(200);
+    const b = await http.post('/auth/login').send({ email: ADMIN_EMAIL, password: ADMIN_PW }).expect(200);
+    const code = totpCode(adminSecret, currentStep());
+    const rs = await Promise.all([a, b].map((x) => http.post('/auth/login/mfa').send({ ticket: x.body.ticket, code })));
+    expect(rs.map((r) => r.status).sort()).toEqual([200, 401]);
+    await db.query(`update user_security set failed_logins = 0, locked_until = null`);
+  });
+
+  it('samma länk för nytt lösenord två gånger samtidigt lyckas bara en gång', async () => {
+    await http.post('/auth/password/forgot').send({ email: 'eva@example.se' }).expect(200);
+    const token = linkFromOutbox('losenord-');
+    const rs = await Promise.all(
+      ['Parallellt-lösen-AAAA-1', 'Parallellt-lösen-BBBB-2'].map((password) => http.post('/auth/password/set').send({ token, password })),
+    );
+    expect(rs.map((r) => r.status).sort()).toEqual([200, 400]);
+  });
+});

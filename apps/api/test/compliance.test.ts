@@ -173,6 +173,33 @@ describe('påminnelser och kontroller', () => {
     expect(r.body.inspections).toHaveLength(1);
   });
 
+  it('återställer kravets ursprungliga datum när den enda kontrollen tas bort (SECURITY_REVIEW 22)', async () => {
+    const soon = addDays(now, 5);
+    const item = (
+      await agent.post('/compliance/items').send({ propertyId: id.property, name: 'QA OVK', intervalMonths: 36, nextDue: soon }).expect(201)
+    ).body;
+    const added = await agent.post(`/compliance/items/${item.id}/inspections`).send({ performedDate: now, result: 'approved' }).expect(201);
+    expect(added.body.nextDue).toBe(addMonths(now, 36));
+    const removed = await agent.delete(`/compliance/inspections/${added.body.inspectionId}`).expect(200);
+    expect(removed.body).toMatchObject({ lastDone: null, nextDue: soon });
+    await agent.delete(`/compliance/items/${item.id}`).expect(204);
+  });
+
+  it('två samtidiga kontroller på samma krav: den senaste vinner (SECURITY_REVIEW 21)', async () => {
+    const item = (await agent.post('/compliance/items').send({ propertyId: id.property, name: 'QA Hiss', intervalMonths: 12, nextDue: now }).expect(201)).body;
+    const older = addDays(now, -30);
+    const newer = addDays(now, -1);
+    for (let i = 0; i < 5; i++) {
+      await Promise.all([
+        agent.post(`/compliance/items/${item.id}/inspections`).send({ performedDate: older, result: 'approved' }),
+        agent.post(`/compliance/items/${item.id}/inspections`).send({ performedDate: newer, result: 'approved' }),
+      ]);
+    }
+    const d = (await agent.get(`/compliance/items/${item.id}`).expect(200)).body;
+    expect(d.lastDone).toBe(newer);
+    expect(d.nextDue).toBe(addMonths(newer, 12));
+  });
+
   it('visar beräknade framtida tillfällen i kalendern', async () => {
     const cal = (await agent.get(`/compliance/calendar?from=${now}&to=${addDays(now, 800)}`).expect(200)).body;
     const tak = cal.filter((e: { itemId: string }) => e.itemId === id.tak);

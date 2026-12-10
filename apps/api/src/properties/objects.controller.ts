@@ -35,13 +35,15 @@ const LIST_SQL = `
          cur.monthly_rent_ore::float as "monthlyRentOre", cur.vat_liable as "vatLiable",
          st.status, st.current_contract_id as "currentContractId", st.current_until::text as "currentUntil",
          st.next_contract_id as "nextContractId", st.next_from::text as "nextFrom",
-         (select cu.name from contract k join customer cu on cu.id = k.customer_id
-            where k.id = coalesce(st.current_contract_id, st.next_contract_id)) as "tenantName"
+         tcu.name as "tenantName"
   from rental_object o
   join property p on p.id = o.property_id
   join company c on c.id = o.company_id
   left join rental_object_current cur on cur.object_id = o.id
   left join rental_object_status st on st.object_id = o.id
+  -- Join i stället för en delfråga per rad: delfrågan gav en full genomsökning av avtal per objekt (prestanda, QA 2026-12)
+  left join contract tk on tk.id = coalesce(st.current_contract_id, st.next_contract_id)
+  left join customer tcu on tcu.id = tk.customer_id
   where ($4::uuid is null or o.id = $4) and ($5::text is null or st.status = $5) and ($1::uuid is null or o.property_id = $1)
     and ($2::text is null or o.type = $2)
     and ($3::text is null or o.object_nr ilike '%' || $3 || '%' or o.address_line ilike '%' || $3 || '%'

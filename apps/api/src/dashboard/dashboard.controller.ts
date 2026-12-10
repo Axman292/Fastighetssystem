@@ -82,12 +82,18 @@ export class DashboardController {
         `with m as (
            select generate_series(date_trunc('month', current_date) - interval '11 months', date_trunc('month', current_date), interval '1 month')::date as month
          )
-         select to_char(m.month, 'YYYY-MM') as month,
-                coalesce((select sum(i.total_ore) from invoice i
-                          where i.status = 'issued' and not i.legacy and date_trunc('month', i.invoice_date) = m.month), 0)::float as "invoicedOre",
-                coalesce((select sum(p.amount_ore) from payment p
-                          where not p.legacy and date_trunc('month', p.payment_date) = m.month), 0)::float as "paidOre"
-         from m order by m.month`,
+         -- Ett svep per tabell, avgränsat på datum, i stället för en fråga per månad (QA fas 9: 700 ms → ~20 ms).
+         , inv as (select date_trunc('month', i.invoice_date)::date as month, sum(i.total_ore) as s from invoice i
+                   where i.status = 'issued' and not i.legacy
+                     and i.invoice_date >= (select min(month) from m) and i.invoice_date < date_trunc('month', current_date) + interval '1 month'
+                   group by 1)
+         , pay as (select date_trunc('month', p.payment_date)::date as month, sum(p.amount_ore) as s from payment p
+                   where not p.legacy
+                     and p.payment_date >= (select min(month) from m) and p.payment_date < date_trunc('month', current_date) + interval '1 month'
+                   group by 1)
+         select to_char(m.month, 'YYYY-MM') as month, coalesce(inv.s, 0)::float as "invoicedOre", coalesce(pay.s, 0)::float as "paidOre"
+         from m left join inv on inv.month = m.month left join pay on pay.month = m.month
+         order by m.month`,
       );
 
       // Inbetalningar denna och förra månaden
@@ -146,12 +152,18 @@ export class DashboardController {
                   where k.company_id = cmp.id and k.status in ('active','terminated') and k.start_date <= current_date
                     and (k.end_date is null or k.end_date >= current_date)
                     and l.valid_from <= current_date and (l.valid_to is null or l.valid_to >= current_date))::float as "monthlyRentOre",
-                (select coalesce(sum(b.balance_ore), 0) from invoice i join invoice_balance b on b.invoice_id = i.id
-                  where i.company_id = cmp.id and i.status = 'issued' and b.balance_ore > 0)::float as "openOre",
-                (select coalesce(sum(b.balance_ore), 0) from invoice i join invoice_balance b on b.invoice_id = i.id
-                  where i.company_id = cmp.id and i.status = 'issued' and b.balance_ore > 0 and i.due_date < current_date)::float as "overdueOre",
+                coalesce(ob.open_ore, 0)::float as "openOre",
+                coalesce(ob.overdue_ore, 0)::float as "overdueOre",
                 (select count(*) from bank_transaction t where t.company_id = cmp.id and t.status = 'unmatched')::int as unmatched
-         from company cmp order by cmp.name`,
+         from company cmp
+         left join (
+           select i.company_id, sum(b.balance_ore) as open_ore,
+                  sum(b.balance_ore) filter (where i.due_date < current_date) as overdue_ore
+           from invoice i join invoice_balance b on b.invoice_id = i.id
+           where i.status = 'issued' and b.balance_ore > 0
+           group by i.company_id
+         ) ob on ob.company_id = cmp.id
+         order by cmp.name`,
       );
 
       const extras: DashboardExtra[] = [];

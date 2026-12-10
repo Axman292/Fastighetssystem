@@ -1,6 +1,6 @@
 # Säkerhets- och korrekthetsgranskning
 
-Senast uppdaterad: 2026-11-29 (runda 2), mot `main` commit `ee718c0`.
+Senast uppdaterad: 2026-12-10 (kvalitetssäkringen, se `BUG_REGISTER.md`). Runda 2 gjordes mot `main` commit `ee718c0`.
 
 Underlag:
 1. Claudes granskning av commit `8a9b833`. Den kördes med migreringar och alla tester mot en riktig PostgreSQL.
@@ -21,7 +21,7 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 | 4 | Dublettskydd och matchning vid bankimport | ChatGPT | Delvis bekräftat | Medel | A4 |
 | 5 | Dubbelregistrering Autogiro och bankimport | ChatGPT | Kräver verifiering | Medel | A4 |
 | 6 | För generösa läsbehörigheter | Båda | Delvis åtgärdat (PR #38) | Medel | A5 |
-| 7 | Engångskoder, tvåsteg och klartextfallback | Båda | Delvis bekräftat | Medel | A2 |
+| 7 | Engångskoder, tvåsteg och klartextfallback | Båda | **Delvis åtgärdat (QA 2026-12-10)**: atomära koder och länkar. Kvar: klartextfallback | Medel | A2 |
 | 8 | GDPR täcker inte senare moduler | ChatGPT | Bekräftat | Medel | A5 |
 | 9 | SIE-export kan ångras efter import i Hogia | ChatGPT | Bekräftat | Medel | A3 |
 | 10 | Referensränta och rätt till påminnelseavgift | Båda | Bekräftat | Medel | A3 |
@@ -33,10 +33,10 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 | 16 | Ingen CI, rött test på main | Claude | Redan åtgärdat (PR #38) | – | – |
 | 17 | Avrundning av negativa belopp (kredit) | Claude | **Åtgärdat (A1)** | Låg | A1 |
 | 18 | Lösenordslänk visas för koncernadmin när e-post misslyckas | ChatGPT r2 | Delvis bekräftat (medvetet val) | Låg | A2 |
-| 19 | Dubblerade rader vid nyckelåterlämning | ChatGPT r2 | **Bekräftat, återskapat** | Medel | A9 |
+| 19 | Dubblerade rader vid nyckelåterlämning | ChatGPT r2 | **Åtgärdat (QA 2026-12-10)** | Medel | A9 |
 | 20 | Nyckel kontrolleras inte mot objekt och avtal | ChatGPT r2 | Delvis bekräftat | Låg | A9 |
-| 21 | Samtidiga kontroller på samma krav | ChatGPT r2 | Bekräftat i kod | Låg | A10 |
-| 22 | Fel nästa datum när enda kontrollen tas bort | ChatGPT r2 | **Bekräftat, återskapat** | Hög | A10 |
+| 21 | Samtidiga kontroller på samma krav | ChatGPT r2 | **Åtgärdat (QA 2026-12-10)**, lås på kravet | Låg | A10 |
+| 22 | Fel nästa datum när enda kontrollen tas bort | ChatGPT r2 | **Åtgärdat (QA 2026-12-10)**, migrering 0037 | Hög | A10 |
 | 23 | Tvåminutersregel i bokföringen av betalningar | ChatGPT r2 | Delvis bekräftat | Medel | A3 |
 | 24 | Nyckelkvittenser visar dagens kunduppgifter | ChatGPT r2 | Bekräftat | Låg | A9 |
 | 25 | Underskrivna nyckelkvittenser kan raderas | ChatGPT r2 | Bekräftat | Medel | A9 |

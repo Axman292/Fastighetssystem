@@ -241,14 +241,19 @@ async function checkRefs(
   }
 }
 
-async function ownItem(client: PoolClient, id: string, companyId: string) {
+async function ownItem(client: PoolClient, id: string, companyId: string, lock = false) {
+  // Med lock låses kravet till transaktionens slut, så att två samtidiga kontroller inte
+  // läser samma senaste datum och skriver över varandra (SECURITY_REVIEW 21).
   const r = (
     await client.query(
-      `select id, interval_months as "intervalMonths", last_done::text as "lastDone", next_due::text as "nextDue", checklist, name
-       from compliance_item where id = $1 and company_id = $2`,
+      `select id, interval_months as "intervalMonths", last_done::text as "lastDone", next_due::text as "nextDue",
+              initial_next_due::text as "initialNextDue", checklist, name
+       from compliance_item where id = $1 and company_id = $2${lock ? ' for update' : ''}`,
       [id, companyId],
     )
-  ).rows[0] as { id: string; intervalMonths: number | null; lastDone: string | null; nextDue: string | null; checklist: string[]; name: string } | undefined;
+  ).rows[0] as
+    | { id: string; intervalMonths: number | null; lastDone: string | null; nextDue: string | null; initialNextDue: string | null; checklist: string[]; name: string }
+    | undefined;
   if (!r) throw new NotFoundException('Kravet finns inte i valt bolag');
   return r;
 }
@@ -610,7 +615,7 @@ export class ComplianceController {
     const v = parse(inspectionSchema, body);
     if (v.performedDate > today()) throw new BadRequestException('Datumet för kontrollen kan inte vara i framtiden');
     return withContext(dbContext(ctx), async (_db, client) => {
-      const item = await ownItem(client, id, companyId);
+      const item = await ownItem(client, id, companyId, true);
       await checkRefs(client, companyId, { supplierId: v.supplierId });
       const remedyDue = v.result === 'approved' ? null : (v.remedyDue ?? addDays(v.performedDate, 30));
       if (remedyDue && remedyDue < v.performedDate) throw new BadRequestException('Åtgärdsdatumet kan inte vara före kontrollen');
@@ -667,7 +672,7 @@ export class ComplianceController {
     return withContext(dbContext(ctx), async (_db, client) => {
       const x = (await client.query('select item_id from compliance_inspection where id = $1 and company_id = $2', [id, companyId])).rows[0];
       if (!x) throw new NotFoundException('Kontrollen finns inte i valt bolag');
-      const item = await ownItem(client, x.item_id, companyId);
+      const item = await ownItem(client, x.item_id, companyId, true);
       await client.query('delete from compliance_inspection where id = $1', [id]);
       const prev = (
         await client.query(
@@ -679,7 +684,9 @@ export class ComplianceController {
       await client.query('update compliance_item set last_done = $2, next_due = $3 where id = $1', [
         x.item_id,
         prev?.performed ?? null,
-        prev ? (prev.nextDue ?? nextDueAfter(prev.performed, item.intervalMonths)) : item.nextDue,
+        // Utan kvarvarande kontroller: tillbaka till kravets ursprungliga datum. Är det okänt
+        // (kontroller registrerade före migrering 0037) blir kravet förfallet i dag, hellre än "ok".
+        prev ? (prev.nextDue ?? nextDueAfter(prev.performed, item.intervalMonths)) : (item.initialNextDue ?? today()),
       ]);
       return loadItem(client, x.item_id);
     });

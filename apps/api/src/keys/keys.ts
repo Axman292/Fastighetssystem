@@ -90,7 +90,9 @@ export const returnSchema = z.object({
   note: text(500),
   lines: z
     .array(z.object({ lineId: uuid, returned: z.number().int().min(0).max(1000).default(0), lost: z.number().int().min(0).max(1000).default(0) }))
-    .min(1),
+    .min(1)
+    // Samma kvittensrad två gånger räknades mot samma antal ute (SECURITY_REVIEW 19).
+    .refine((l) => new Set(l.map((x) => x.lineId)).size === l.length, 'Samma nyckel finns två gånger'),
 });
 
 /** Ute, återlämnat och borttappat per kvittensrad. */

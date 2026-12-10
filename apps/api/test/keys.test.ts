@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { login, startApp } from './helpers';
 
@@ -13,9 +14,12 @@ let app: INestApplication;
 let stop: () => Promise<void>;
 let agent: Awaited<ReturnType<typeof login>>;
 const id: Record<string, string> = {};
+let db: Client;
 
 beforeAll(async () => {
   ({ app, stop } = await startApp('fastighet_test_nycklar'));
+  db = new Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
   agent = await login(app);
   const me = await agent.get('/auth/me').expect(200);
   id.company = me.body.companies.find((c: { companyName: string }) => c.companyName === 'Fastighet AB Hemporten K').companyId;
@@ -39,6 +43,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await db.end();
   await stop();
 });
 
@@ -136,6 +141,15 @@ describe('kvittenser', () => {
     const tag = d.lines.find((l: { keyId: string }) => l.keyId === id.tag);
     // Fler än som är ute går inte
     await agent.post(`/keys/receipts/${id.receipt}/return`).send({ date: '2026-12-31', lines: [{ lineId: apt.id, returned: 3 }] }).expect(400);
+    // Samma rad två gånger går inte (SECURITY_REVIEW 19: gav −1 nycklar ute)
+    await agent
+      .post(`/keys/receipts/${id.receipt}/return`)
+      .send({ date: '2026-12-31', lines: [{ lineId: apt.id, lost: 2 }, { lineId: apt.id, lost: 2 }] })
+      .expect(400);
+    // Databasregeln stoppar även om koden skulle släppa igenom
+    await expect(
+      db.query(`insert into key_return (company_id, line_id, kind, count, occurred_on) select company_id, id, 'lost', count + 1, '2026-12-31' from key_receipt_line where id = $1`, [apt.id]),
+    ).rejects.toThrow(/Fler nycklar/);
     // Före utlämningen går inte
     await agent.post(`/keys/receipts/${id.receipt}/return`).send({ date: '2024-12-31', lines: [{ lineId: apt.id, returned: 1 }] }).expect(400);
 
