@@ -52,7 +52,7 @@ interface LogRow {
   userName: string | null;
 }
 
-type Tab = 'users' | 'log' | 'settings';
+type Tab = 'users' | 'log' | 'settings' | 'blocklist';
 
 export default function UsersPage() {
   const { me, active, can, version } = useSession();
@@ -74,6 +74,7 @@ export default function UsersPage() {
               { key: 'users', label: 'Användare' },
               { key: 'log', label: 'Inloggningslogg' },
               { key: 'settings', label: 'Säkerhet' },
+              { key: 'blocklist', label: 'E-postspärr' },
             ]}
           />
         </div>
@@ -81,6 +82,7 @@ export default function UsersPage() {
       {tab === 'users' && <UsersTab manage={can('user.manage')} admin={admin} myId={me.user.id} version={version} />}
       {tab === 'log' && admin && <LoginLog />}
       {tab === 'settings' && admin && <SecuritySettings myMfa={me.user.mfaEnabled} />}
+      {tab === 'blocklist' && admin && <EmailBlocklist />}
     </>
   );
 }
@@ -493,5 +495,97 @@ function SecuritySettings({ myMfa }: { myMfa: boolean }) {
         </div>
       </form>
     </Card>
+  );
+}
+
+type BlockEntry = { id: string; pattern: string; reason: string | null; createdAt: string; createdBy: string | null };
+
+/** Adresser som aldrig får ta emot e-post från systemet, oavsett tillåtelselistan i testmiljön. */
+function EmailBlocklist() {
+  const [data, setData] = useState<{ entries: BlockEntry[]; permanent: string[]; fromEnvironment: string[]; namePatterns: string[] } | null>(null);
+  const [pattern, setPattern] = useState('');
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => api<typeof data>('/users/email-blocklist').then(setData), []);
+  useEffect(() => {
+    load();
+  }, [load]);
+  if (!data) return null;
+
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api('/users/email-blocklist', { method: 'POST', body: { pattern, reason: reason || null } });
+      setPattern('');
+      setReason('');
+      await load();
+    } catch (err) {
+      setError((err as ApiError).fields[0]?.message ?? (err as ApiError).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(id: string) {
+    await api(`/users/email-blocklist/${id}`, { method: 'DELETE' });
+    await load();
+  }
+
+  return (
+    <div className="max-w-3xl space-y-4">
+      <Card className="p-5">
+        <p className="mb-4 text-[13px] text-ink-2">
+          Adresser här får aldrig e-post från TerraMetry, inte heller kopia, massutskick eller nya försök. Spärren gäller före listan över
+          tillåtna testadresser. Ange en hel adress (namn@domän.se) eller en hel domän (@domän.se).
+        </p>
+        <form onSubmit={add} className="flex flex-wrap items-end gap-3">
+          <Field label="Adress eller domän">
+            <Input value={pattern} onChange={(e) => setPattern(e.target.value)} placeholder="underlag@exempel.se" className="w-72" />
+          </Field>
+          <Field label="Anledning (valfri)">
+            <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Hotellets digitala underlag" className="w-72" />
+          </Field>
+          <Button type="submit" disabled={busy || !pattern.trim()}>
+            Spärra
+          </Button>
+        </form>
+        <ErrorNote message={error} />
+      </Card>
+      <Table head={['Spärrad adress', 'Anledning', 'Tillagd', '']} empty="Inga spärrar tillagda här.">
+        {data.entries.map((b) => (
+          <tr key={b.id}>
+            <Td className="font-medium">{b.pattern}</Td>
+            <Td>{b.reason ?? '–'}</Td>
+            <Td>
+              {formatDateTime(b.createdAt)}
+              {b.createdBy ? ` av ${b.createdBy}` : ''}
+            </Td>
+            <Td className="text-right">
+              <Button variant="ghost" onClick={() => remove(b.id)}>
+                Ta bort
+              </Button>
+            </Td>
+          </tr>
+        ))}
+      </Table>
+      <div className="rounded-md bg-subtle px-3 py-2 text-[12px] text-ink-2">
+        <span className="block">Alltid spärrat (inbyggt, kan inte tas bort): {data.permanent.join(', ')}.</span>
+        {data.fromEnvironment.length > 0 && (
+          <span className="block">Spärrat i serverns inställningar (EMAIL_BLOCKLIST): {data.fromEnvironment.join(', ')}.</span>
+        )}
+        {data.namePatterns.length > 0 ? (
+          <span className="block">
+            Namnspärr: adresser som är registrerade på en kund, kontaktperson eller ett bolag vars namn innehåller{' '}
+            {data.namePatterns.map((n) => `"${n}"`).join(', ')} spärras alltid.
+          </span>
+        ) : (
+          <span className="block">Namnspärren är avstängd.</span>
+        )}
+      </div>
+    </div>
   );
 }

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { allowlistBlock, deliverEmail, deliveryMode, OutgoingMail } from '../src/billing/delivery';
 
-const KEYS = ['BREVO_API_KEY', 'SMTP_HOST', 'MAIL_FROM', 'SMTP_FROM', 'EMAIL_ALLOWLIST', 'EMAIL_ALLOWLIST_ONLY', 'OUTBOX_DIR'];
+const KEYS = ['DATABASE_URL', 'BREVO_API_KEY', 'SMTP_HOST', 'MAIL_FROM', 'SMTP_FROM', 'EMAIL_ALLOWLIST', 'EMAIL_ALLOWLIST_ONLY', 'OUTBOX_DIR'];
 const saved: Record<string, string | undefined> = {};
 
 const mail = (to: string): OutgoingMail => ({
