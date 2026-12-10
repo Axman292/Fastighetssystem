@@ -357,7 +357,7 @@ export class PublicInterestController {
   @Post(':key')
   @HttpCode(201)
   async submit(@Param('key') key: string, @Body() body: unknown, @Req() req: Request) {
-    limitOrThrow(`interest-ip:${req.ip}`, 10, 60 * 60_000);
+    await limitOrThrow(`interest-ip:${req.ip}`, 10, 60 * 60_000);
     const target = await formTarget(key);
     const { consent: _c, website, ...data } = parse(publicRegistrationSchema, body);
     if (website) return { ok: true }; // robot

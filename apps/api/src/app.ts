@@ -124,6 +124,14 @@ export class AppModule {}
 export async function createApp(): Promise<INestApplication> {
   const app = await NestFactory.create(AppModule, { logger: ['error', 'warn', 'log'] });
   app.use(cookieParser());
+  // Säkerhetsrubriker på API-svar (SECURITY_REVIEW 11). Webbsidorna får sina i apps/web/next.config.ts.
+  app.use((_req: unknown, res: { setHeader(name: string, value: string): void }, next: () => void) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'same-origin');
+    next();
+  });
   app.getHttpAdapter().getInstance().set('trust proxy', 'loopback');
+  app.getHttpAdapter().getInstance().disable('x-powered-by');
   return app;
 }

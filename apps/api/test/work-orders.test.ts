@@ -127,7 +127,7 @@ describe('felanmälningsformuläret', () => {
   });
 
   it('tar emot en anmälan med bild, kopplar hyresgästen och skickar besked', async () => {
-    clearLimits();
+    await clearLimits();
     const r = await pub()
       .post(`/public/fault-forms/${formToken}`)
       .field('ticket', oldTicket(formToken))
@@ -173,12 +173,12 @@ describe('felanmälningsformuläret', () => {
   });
 
   it('begränsar antalet anmälningar per IP-adress', async () => {
-    clearLimits();
+    await clearLimits();
     for (let i = 0; i < 5; i++) {
       await pub().post(`/public/fault-forms/${formToken}`).send({ title: `Lampa ${i} trasig`, name: 'Bo', phone: '0701740602', ticket: oldTicket(formToken) }).expect(201);
     }
     await pub().post(`/public/fault-forms/${formToken}`).send({ title: 'Lampa igen', name: 'Bo', phone: '0701740602', ticket: oldTicket(formToken) }).expect(429);
-    clearLimits();
+    await clearLimits();
     // De extra ärendena makuleras så att listan blir lätt att läsa
     for (const w of (await agent.get('/work-orders').expect(200)).body.filter((x: { title: string }) => x.title.startsWith('Lampa'))) {
       await agent.post(`/work-orders/${w.id}/status`).send({ status: 'cancelled', notifyReporter: false }).expect(201);

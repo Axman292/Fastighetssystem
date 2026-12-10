@@ -70,6 +70,11 @@ Miljö "Lokal" = isolerad PostgreSQL 16 och API i Claudes molnmaskin, `TZ=Europe
 | QA-RACE-15 | Hyresjustering | Samma justering startad 3 gånger samtidigt | Lokal | qa-bug004 | 2026-12-10 | Auto-API, DB | Hyran höjs en gång | En ny hyresrad och ett nytt objektpris | PASS | samma |
 | QA-UI-01 | Alla | Klickroboten (Playwright, 36 flöden) mot QA-koncernen med 5 700 avier | Lokal | qa-bug004 | 2026-12-10 | Webbläsare | Alla gröna | 35 av 36. Uppgifter-flödet kräver demoanvändaren Valter som saknas i den lokala kopian (grönt i GitHub) | PASS | körlogg |
 | QA-UI-02 | Alla | Alla 34 menysidor på dator och mobil: svar, JS-fel, sidbredd, laddtid | Lokal | qa-bug004 | 2026-12-10 | Webbläsare | 200, inga fel, ingen sidledsrullning, under 2 s | 68 av 68 utan fel. Avisering 2,0 s → BUG-015, rättat till 0,76 s | FIXED | `UX_IMPROVEMENTS.md`, skärmbilder |
+| QA-SEC-04 | Inloggning | 20 samtidiga försök mot en gräns på 5 | Lokal | A2 | 2026-12-10 | Auto-API, DB | Exakt 5 släpps igenom | 5 släpps, 15 får 429 | PASS | `qa-a2-inloggning.test.ts` |
+| QA-SEC-05 | Inloggning | Spärren gäller efter omstart och sparar inga e-post- eller IP-adresser i klartext | Lokal | A2 | 2026-12-10 | Auto-API, DB | Räknare i databasen, bara hash | Som förväntat | PASS | samma |
+| QA-SEC-06 | Drift | Start i drift utan `AUTH_SECRET`, `APP_SECRET_KEY` eller `APP_URL` | Lokal | A2 | 2026-12-10 | Auto | Start vägras med förklaring; render.yaml har alla tre | Som förväntat | PASS | samma |
+| QA-SEC-07 | Alla | Säkerhetsrubriker på sidor och API-svar | Lokal | A2 | 2026-12-10 | Auto-API, curl | CSP, X-Frame-Options, nosniff, Referrer-Policy, HSTS; ingen `X-Powered-By` | Som förväntat. Klickroboten 36 flöden och 34 menysidor utan CSP-blockering | PASS | samma, klickroboten |
+| QA-SEC-08 | Användare | Inbjudningslänk när e-posten tillfälligt misslyckas | Lokal | A2 | 2026-12-10 | Auto-API, Simulerad (lokal port) | Länken visas inte | Visas inte; visas fortfarande i testläge | PASS | samma |
 | QA-MAIL-10 | E-post | Regressionstest misslyckas utan rättningen | Lokal | 94ac0fa + test | 2026-12-10 | Auto-API | Testerna röda | 8 av 11 röda | PASS | körning mot gamla `delivery.ts` |
 
 ## Inte verifierat

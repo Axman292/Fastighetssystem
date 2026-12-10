@@ -38,7 +38,7 @@ export type LoginResult =
 export class AuthService {
   async login(email: string, password: string, meta: ClientMeta): Promise<LoginResult> {
     const ipKey = `login-ip:${meta.ip ?? 'okänd'}`;
-    if (isLimited(ipKey, LIMITS.loginFailuresPerIp.limit, LIMITS.loginFailuresPerIp.windowMs)) {
+    if (await isLimited(ipKey, LIMITS.loginFailuresPerIp.limit, LIMITS.loginFailuresPerIp.windowMs)) {
       throw new UnauthorizedException('För många misslyckade försök från din anslutning. Vänta 15 minuter och försök igen.');
     }
     const db = systemDb();
@@ -52,7 +52,7 @@ export class AuthService {
     const sec = row?.sec;
 
     if (user && sec?.lockedUntil && sec.lockedUntil > new Date()) {
-      record(ipKey);
+      await record(ipKey);
       await logEvent({ event: 'login_locked', groupId: user.groupId, userId: user.id, email: normalized, meta });
       const minutes = Math.max(1, Math.ceil((sec.lockedUntil.getTime() - Date.now()) / 60_000));
       throw new UnauthorizedException(
@@ -63,7 +63,7 @@ export class AuthService {
     // Jämför alltid ett lösenord så att svarstiden inte avslöjar om kontot finns.
     const ok = await verifyPassword(password, user?.passwordHash ?? (await dummyHash()));
     if (!user || !ok) {
-      record(ipKey);
+      await record(ipKey);
       if (user) await this.registerFailure(user.id, user.groupId, normalized, meta, 'login_failed');
       else await logEvent({ event: 'login_failed', email: normalized, meta, detail: 'Okänd e-postadress' });
       throw new UnauthorizedException('Fel e-post eller lösenord');
@@ -83,7 +83,7 @@ export class AuthService {
   /** Andra steget: engångskod från appen eller en reservkod. */
   async loginMfa(ticket: string, code: string, meta: ClientMeta) {
     const ipKey = `login-ip:${meta.ip ?? 'okänd'}`;
-    if (isLimited(ipKey, LIMITS.loginFailuresPerIp.limit, LIMITS.loginFailuresPerIp.windowMs)) {
+    if (await isLimited(ipKey, LIMITS.loginFailuresPerIp.limit, LIMITS.loginFailuresPerIp.windowMs)) {
       throw new UnauthorizedException('För många misslyckade försök. Vänta 15 minuter och försök igen.');
     }
     const db = systemDb();
@@ -150,7 +150,7 @@ export class AuthService {
     }
 
     if (!method) {
-      record(ipKey);
+      await record(ipKey);
       await this.registerFailure(user.id, user.groupId, user.email, meta, 'mfa_failed');
       throw new UnauthorizedException('Fel kod. Kontrollera att klockan i telefonen stämmer och försök igen.');
     }

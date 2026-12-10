@@ -397,9 +397,11 @@ export class UsersController {
       detail: `Av ${ctx.name}. ${mail.status === 'sent' ? 'E-post skickad' : `E-post ej skickad: ${mail.note ?? 'testläge'}`}`,
     });
     // Länken går bara till mottagarens e-post. Den som skickar ser den aldrig, eftersom den annars
-    // kunde byta lösenord åt kollegan och logga in som hen. Enda undantaget: e-posten kunde inte
-    // skickas (testläge eller fel) och avsändaren är koncernadministratör, som ändå styr alla konton.
-    const showLink = mail.status !== 'sent' && ctx.isGroupAdmin;
+    // kunde byta lösenord åt kollegan och logga in som hen. Enda undantaget: systemet kör i testläge
+    // för e-post (ingen riktig e-post till adressen) och avsändaren är koncernadministratör, som ändå
+    // styr alla konton. Vid ett tillfälligt e-postfel eller en spärrad adress visas länken inte, utan
+    // inbjudan skickas om (SECURITY_REVIEW 18).
+    const showLink = mail.status === 'test' && !('blocked' in mail && mail.blocked) && ctx.isGroupAdmin;
     return {
       link: showLink ? link : null,
       emailStatus: mail.status,

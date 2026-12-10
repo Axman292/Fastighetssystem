@@ -4,6 +4,7 @@ Alla märkbara ändringar i TerraMetry (Fastighetssystem). Nyast först. Varje r
 
 ## Ej släppt
 
+- A2 Inloggning och drift: spärren mot gissningsförsök räknas i databasen och gäller efter omstart (migrering 0040). API:et vägrar starta i drift utan `AUTH_SECRET`, `APP_SECRET_KEY` och `APP_URL`. Säkerhetsrubriker på alla sidor (CSP, skydd mot inbäddning, HSTS m.m.) och på API-svar. Inbjudningslänken visas för koncernadministratören bara i testläge, inte när e-posten tillfälligt misslyckas. Klickroboten larmar om säkerhetsrubrikerna stoppar något.
 - Avisering öppnas snabbare (2 s → under 1 s med två års körningar). Översikten säger tydligt ekonomisk och fysisk uthyrningsgrad. Fakturalistan säger att summan gäller de visade när listan är begränsad.
 - Kreditering av en betald eller delbetald faktura: fakturan får saldo 0 och det kunden betalat blir ett tillgodo som kan fördelas på nästa avi eller betalas tillbaka. Syns på fakturan som "Flyttat till tillgodo vid kreditering" (migrering 0039).
 - Prestanda: översikten och fakturasummeringen går ungefär 10 gånger snabbare (ny saldovy och index, migrering 0038), objektlistan ungefär 10 gånger snabbare. Seed-skript för en syntetisk QA-koncern och ett lastverktyg som vägrar köra mot driftsatta miljöer utan godkännande.

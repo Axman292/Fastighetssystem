@@ -357,7 +357,11 @@ function InviteResult({ value, onClose }: { value: { name: string; invite: Invit
       ) : (
         <div className="rounded-md bg-warn-soft px-3 py-2 text-[13px] text-warn">
           E-posten skickades inte{invite.emailNote ? `: ${invite.emailNote}` : ' (testläge)'}.
-          {invite.link ? ' Skicka länken nedan själv, till exempel i ett sms.' : ' Be en koncernadministratör skicka länken igen.'}
+          {invite.link
+            ? ' Skicka länken nedan själv, till exempel i ett sms.'
+            : invite.emailStatus === 'failed'
+              ? ' Försök skicka igen om en stund. Länken visas inte här av säkerhetsskäl.'
+              : ' Be en koncernadministratör skicka länken igen.'}
         </div>
       )}
       {invite.link && (

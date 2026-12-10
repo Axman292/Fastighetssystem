@@ -275,7 +275,7 @@ describe('felanmälan från Mina sidor', () => {
 
   it('grannen ser inte ärendet och kan inte skriva i det', async () => {
     const bo = await (async () => {
-      clearLimits();
+      await clearLimits();
       await http().post('/portal/auth/request').send({ email: 'bo@example.se' }).expect(200);
       return tenantLogin('bo@example.se');
     })();
@@ -312,7 +312,7 @@ describe('meddelanden från utskick', () => {
   });
 
   it('grannen som valdes bort ser inget och kan inte markera Annas meddelande', async () => {
-    clearLimits();
+    await clearLimits();
     await http().post('/portal/auth/request').send({ email: 'bo@example.se' }).expect(200);
     const bo = await tenantLogin('bo@example.se');
     expect((await bo.get('/portal/messages').expect(200)).body).toEqual([]);

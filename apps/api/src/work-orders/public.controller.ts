@@ -144,7 +144,7 @@ export class PublicWorkOrdersController {
   /** Formulärets uppgifter: fastighet, objekt och bolagets text. */
   @Get('fault-forms/:token')
   async form(@Param('token') token: string, @Req() req: Request) {
-    limitOrThrow(`fault-read:${req.ip}`, LIMIT_READ.limit, LIMIT_READ.windowMs);
+    await limitOrThrow(`fault-read:${req.ip}`, LIMIT_READ.limit, LIMIT_READ.windowMs);
     const f = await lookupForm(token);
     if (!f) throw new NotFoundException('Länken till felanmälan finns inte. Kontrollera adressen eller kontakta din hyresvärd.');
     return withContext(publicCtx(f.company_id, f.group_id), async (_db, client) => {
@@ -189,8 +189,8 @@ export class PublicWorkOrdersController {
     if (v.website) return { ok: true, orderNr: null, statusUrl: null };
     const problem = ticketProblem(token, v.ticket);
     if (problem) throw new BadRequestException(problem);
-    limitOrThrow(`fault-ip:${req.ip}`, LIMIT_PER_IP.limit, LIMIT_PER_IP.windowMs);
-    limitOrThrow(`fault-form:${f.form_id}`, LIMIT_PER_FORM.limit, LIMIT_PER_FORM.windowMs);
+    await limitOrThrow(`fault-ip:${req.ip}`, LIMIT_PER_IP.limit, LIMIT_PER_IP.windowMs);
+    await limitOrThrow(`fault-form:${f.form_id}`, LIMIT_PER_FORM.limit, LIMIT_PER_FORM.windowMs);
     if (looksLikeSpam(`${v.title} ${v.description ?? ''}`)) throw new BadRequestException('Meddelandet innehåller för många länkar');
 
     return withContext(publicCtx(f.company_id, f.group_id), async (_db, client) => {
@@ -244,7 +244,7 @@ export class PublicWorkOrdersController {
   /** Anmälarens vy: status och meddelanden som är riktade till anmälaren. */
   @Get('fault-reports/:token')
   async reportStatus(@Param('token') token: string, @Req() req: Request) {
-    limitOrThrow(`fault-read:${req.ip}`, LIMIT_READ.limit, LIMIT_READ.windowMs);
+    await limitOrThrow(`fault-read:${req.ip}`, LIMIT_READ.limit, LIMIT_READ.windowMs);
     const o = await lookupOrder(token, 'reporter');
     if (!o) throw new NotFoundException('Ärendet finns inte');
     return withContext(publicCtx(o.company_id, o.group_id), async (_db, client) => reporterView(client, o.id));
@@ -258,7 +258,7 @@ export class PublicWorkOrdersController {
     if (!o) throw new NotFoundException('Ärendet finns inte');
     const v = parse(commentSchema, body);
     if (v.website) return { ok: true };
-    limitOrThrow(`fault-msg:${req.ip}`, 10, 60 * 60_000);
+    await limitOrThrow(`fault-msg:${req.ip}`, 10, 60 * 60_000);
     if (looksLikeSpam(v.body)) throw new BadRequestException('Meddelandet innehåller för många länkar');
     return withContext(publicCtx(o.company_id, o.group_id), async (_db, client) => {
       const d = (await loadDetail(client, o.id))!;
@@ -279,7 +279,7 @@ export class PublicWorkOrdersController {
   /** Hantverkarens arbetsorder. */
   @Get('work-orders/:token')
   async supplierView(@Param('token') token: string, @Req() req: Request) {
-    limitOrThrow(`fault-read:${req.ip}`, LIMIT_READ.limit, LIMIT_READ.windowMs);
+    await limitOrThrow(`fault-read:${req.ip}`, LIMIT_READ.limit, LIMIT_READ.windowMs);
     const o = await lookupOrder(token, 'supplier');
     if (!o) throw new NotFoundException('Arbetsordern finns inte');
     return withContext(publicCtx(o.company_id, o.group_id), async (_db, client) => supplierView(client, o.id));
@@ -293,7 +293,7 @@ export class PublicWorkOrdersController {
     const o = await lookupOrder(token, 'supplier');
     if (!o) throw new NotFoundException('Arbetsordern finns inte');
     const v = parse(supplierReportSchema, body);
-    limitOrThrow(`wo-supplier:${req.ip}`, 30, 60 * 60_000);
+    await limitOrThrow(`wo-supplier:${req.ip}`, 30, 60 * 60_000);
     return withContext(publicCtx(o.company_id, o.group_id), async (_db, client) => {
       const d = (await loadDetail(client, o.id))!;
       if (d.status === 'closed' || d.status === 'cancelled') throw new BadRequestException('Arbetsordern är avslutad');

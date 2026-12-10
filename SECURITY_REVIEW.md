@@ -21,18 +21,18 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 | 4 | Dublettskydd och matchning vid bankimport | ChatGPT | Delvis bekräftat | Medel | A4 |
 | 5 | Dubbelregistrering Autogiro och bankimport | ChatGPT | Kräver verifiering | Medel | A4 |
 | 6 | För generösa läsbehörigheter | Båda | Delvis åtgärdat (PR #38) | Medel | A5 |
-| 7 | Engångskoder, tvåsteg och klartextfallback | Båda | **Delvis åtgärdat (QA 2026-12-10)**: atomära koder och länkar. Kvar: klartextfallback | Medel | A2 |
+| 7 | Engångskoder, tvåsteg och klartextfallback | Båda | **Åtgärdat (A2)**: atomära koder och länkar (QA), start vägras i drift utan `AUTH_SECRET` | Medel | A2 |
 | 8 | GDPR täcker inte senare moduler | ChatGPT | Bekräftat | Medel | A5 |
 | 9 | SIE-export kan ångras efter import i Hogia | ChatGPT | Bekräftat | Medel | A3 |
 | 10 | Referensränta och rätt till påminnelseavgift | Båda | Bekräftat | Medel | A3 |
-| 11 | Säkerhetsrubriker saknas | Claude | Bekräftat | Medel | A2 |
-| 12 | Lösenordslänk byggs från Host om APP_URL saknas | Claude | Bekräftat | Medel | A2 |
-| 13 | Spärr mot gissningsförsök ligger i minnet | Claude | Bekräftat | Medel | A2 |
+| 11 | Säkerhetsrubriker saknas | Claude | **Åtgärdat (A2)** | Medel | A2 |
+| 12 | Lösenordslänk byggs från Host om APP_URL saknas | Claude | **Åtgärdat (A2)**: start vägras i drift utan `APP_URL` | Medel | A2 |
+| 13 | Spärr mot gissningsförsök ligger i minnet | Claude | **Åtgärdat (A2)**: räknare i databasen. Kvar: kontrollera IP i inloggningsloggen på Render | Medel | A2 |
 | 14 | "I dag" räknades i UTC | Claude | Redan åtgärdat (PR #38) | – | – |
 | 15 | Lösenordslänk visades för den som skickade den | Claude | Redan åtgärdat (PR #38) | – | – |
 | 16 | Ingen CI, rött test på main | Claude | Redan åtgärdat (PR #38) | – | – |
 | 17 | Avrundning av negativa belopp (kredit) | Claude | **Åtgärdat (A1)** | Låg | A1 |
-| 18 | Lösenordslänk visas för koncernadmin när e-post misslyckas | ChatGPT r2 | Delvis bekräftat (medvetet val) | Låg | A2 |
+| 18 | Lösenordslänk visas för koncernadmin när e-post misslyckas | ChatGPT r2 | **Åtgärdat (A2)**: bara i testläge | Låg | A2 |
 | 19 | Dubblerade rader vid nyckelåterlämning | ChatGPT r2 | **Åtgärdat (QA 2026-12-10)** | Medel | A9 |
 | 20 | Nyckel kontrolleras inte mot objekt och avtal | ChatGPT r2 | Delvis bekräftat | Låg | A9 |
 | 21 | Samtidiga kontroller på samma krav | ChatGPT r2 | **Åtgärdat (QA 2026-12-10)**, lås på kravet | Låg | A10 |
@@ -132,7 +132,7 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 - **Befintliga skydd:** Hashade engångslänkar med utgångstid, spärr efter 5 fel, sessioner återkallas vid nytt lösenord.
 - **Åtgärd:** Ta biljetten och länken atomärt (`update … set used_at = now() where … and used_at is null returning`, eller `attempts = attempts + 1 … returning` före kontrollen). Uppdatera `totp_last_step` villkorat (`where totp_last_step is null or totp_last_step < $step`). Vägra start i produktion utan `AUTH_SECRET` och `APP_SECRET_KEY`. Kräv tvåsteg för alla interna användare.
 - **Regressionstester:** 20 parallella fel koder ger högst 5 försök. Samma kod i två parallella inloggningar ger bara en session. Samma länk två gånger parallellt ger bara ett lyckat svar.
-- **Status:** Delvis bekräftat.
+- **Status:** Åtgärdat. Atomära biljetter, länkar och `totp_last_step` i QA (PR #68). I A2 vägrar API:et starta i drift (`NODE_ENV=production` eller `COOKIE_SECURE=true`) utan `AUTH_SECRET`, `APP_SECRET_KEY` och `APP_URL` (`config/startup-check.ts`), så klartextfallbacken kan inte inträffa där. Krav på tvåsteg för alla interna användare är en inställning ägaren slår på (Administration → Säkerhet), inte tvingat i koden.
 
 ## 8. GDPR täcker inte senare moduler
 
@@ -167,21 +167,21 @@ Allvar: **Kritisk**, **Hög**, **Medel**, **Låg**.
 - **Berörd kod:** `apps/web/next.config.ts`.
 - **Bedömning:** Det finns ingen Content-Security-Policy, `frame-ancestors`/X-Frame-Options, HSTS, `X-Content-Type-Options` eller Referrer-Policy. Utan `Referrer-Policy` kan tokenlänkar (felanmälan, arbetsorder) läcka via hänvisningsinformation.
 - **Åtgärd:** `headers()` i next.config. Börja med CSP i rapportläge.
-- **Status:** Bekräftat.
+- **Status:** Åtgärdat i A2. Webben skickar CSP (bara egen adress, `frame-ancestors 'none'`), X-Frame-Options DENY, nosniff, Referrer-Policy same-origin, HSTS, Permissions-Policy och COOP. CSP:n infördes direkt i skarpt läge eftersom klickroboten (36 flöden) och alla 34 menysidor kördes utan en enda blockering; roboten larmar nu om CSP stoppar något. API:et skickar nosniff, X-Frame-Options och Referrer-Policy och har inte längre `X-Powered-By: Express`.
 
 ## 12. Lösenordslänk byggs från Host om APP_URL saknas
 
 - **Berörd kod:** `auth/security.ts` (`appUrl`, rad 146–152).
 - **Bedömning:** Utan `APP_URL` byggs länken i e-posten från `X-Forwarded-Host`/`Host`, som en angripare styr. Mottagaren kan då få en länk till angriparens sida. `APP_URL` är satt i Render.
 - **Åtgärd:** Kräv `APP_URL` i produktion.
-- **Status:** Bekräftat.
+- **Status:** Åtgärdat i A2. API:et startar inte i drift utan `APP_URL` som börjar med https://.
 
 ## 13. Spärr mot gissningsförsök i minnet
 
 - **Berörd kod:** `auth/rate-limit.ts`, `app.ts:110` (`trust proxy 'loopback'`).
 - **Bedömning:** Räknarna nollställs vid omstart och delas inte mellan instanser. Bakom Next-proxyn och Renders lastbalanserare är det inte kontrollerat att `req.ip` blir användarens riktiga adress. Kontospärren ligger i databasen och fungerar oavsett.
 - **Åtgärd:** Kontrollera IP-adresserna i inloggningsloggen i testmiljön. Flytta räknarna till databasen. Sätt en gräns för anropsstorlek (`json` limit).
-- **Status:** Bekräftat.
+- **Status:** Åtgärdat i A2. Räknarna ligger i tabellen `rate_limit_hit` (migrering 0040) med hashad nyckel, och kontroll plus räkning sker under lås, så 20 samtidiga försök mot gränsen 5 släpper igenom exakt 5. JSON-gränsen är redan 100 kB (Nests standard). Lokalt kontrollerat: Next skickar vidare `X-Forwarded-For` och API:et tar adressen längst till höger som inte är lokal, så bakom Renders lastbalanserare blir det besökarens adress om Render lägger till den sist. **Kvar för ägaren:** jämför IP-adressen i Administration → Användare → Inloggningslogg med din egen adress.
 
 ## 14–16. Redan åtgärdat i PR #38
 
@@ -207,7 +207,7 @@ ChatGPTs kontroll av PR #38 stämmer i sak. Två punkter rättar detta dokument:
 - **Berörd kod:** `users/users.controller.ts` (`sendInvite`, rad 316–345).
 - **Bedömning:** Länken visas bara när e-posten inte kunde skickas och avsändaren är koncernadministratör. Det är ett medvetet val. Koncernadministratören kan redan nollställa tvåsteg, inaktivera och bjuda in alla, så hen får ingen ny makt. Länken loggas inte i klartext.
 - **Åtgärd:** Visa länken bara när e-post inte är konfigurerad (testläge), inte vid tillfälliga e-postfel. Kräv att koncernadministratören själv har tvåsteg påslaget.
-- **Status:** Delvis bekräftat. Allvar: låg.
+- **Status:** Åtgärdat i A2: länken visas bara i testläge för e-post, inte vid tillfälligt fel eller spärrad adress. Kravet att koncernadministratören själv har tvåsteg lämnas till inställningen i Administration → Säkerhet.
 
 ### 19. Dubblerade rader vid nyckelåterlämning
 
