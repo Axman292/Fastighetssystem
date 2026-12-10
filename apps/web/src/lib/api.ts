@@ -9,6 +9,19 @@ export class ApiError extends Error {
 }
 
 /** Anropar API:et via /api. companyId skickas som header när ett visst bolag ska användas. */
+/**
+ * Byter sida en enda gång. Flera samtidiga anrop (t.ex. sessionen och ett API-svar som båda
+ * vill skicka fastighetsskötaren till Mina uppgifter) startar annars var sin navigering,
+ * och den andra kan avbryta den första.
+ */
+let redirectingTo: string | null = null;
+export function redirectOnce(path: string, replace = false): void {
+  if (typeof window === 'undefined' || redirectingTo) return;
+  redirectingTo = path;
+  if (replace) window.location.replace(path);
+  else window.location.href = path;
+}
+
 export async function api<T>(
   path: string,
   options: { method?: string; body?: unknown; companyId?: string } = {},
@@ -27,17 +40,21 @@ export async function api<T>(
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && typeof window !== 'undefined' && !path.startsWith('/auth/')) {
-      window.location.href = '/login?utloggad=1';
+      redirectOnce('/login?utloggad=1');
     }
     if (res.status === 401 && typeof window !== 'undefined' && path === '/auth/me') {
-      window.location.href = '/login';
+      redirectOnce('/login');
     }
     if (res.status === 403 && data.code === 'mfa_setup_required' && typeof window !== 'undefined' && window.location.pathname !== '/konto') {
-      window.location.href = '/konto';
+      redirectOnce('/konto');
+      // Sidan byts ut: svara aldrig, så att sidan inte hinner visa eller kasta ett fel innan den lämnas.
+      return new Promise<T>(() => undefined);
     }
     // Fastighetsskötaren når bara Mina uppgifter
     if (res.status === 403 && data.code === 'limited_role' && typeof window !== 'undefined' && !window.location.pathname.startsWith('/mina-uppgifter')) {
-      window.location.href = '/mina-uppgifter';
+      redirectOnce('/mina-uppgifter');
+      // Sidan byts ut: svara aldrig, så att sidan inte hinner visa eller kasta ett fel innan den lämnas.
+      return new Promise<T>(() => undefined);
     }
     throw new ApiError(res.status, data.message ?? 'Något gick fel', data.fields ?? []);
   }

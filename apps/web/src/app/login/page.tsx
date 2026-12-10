@@ -3,8 +3,26 @@
 import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { Button, ErrorNote, Field, Input } from '@/components/ui';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, type Me } from '@/lib/api';
 import { AuthFrame } from '@/components/auth-frame';
+import { isLimited } from '@/lib/session';
+
+/**
+ * Startsidan efter inloggning. Fastighetsskötaren skickas direkt till Mina uppgifter,
+ * annars laddas först översikten och sedan omdirigeras hen en gång till, och två
+ * omdirigeringar samtidigt kan avbryta varandra.
+ */
+async function goHome() {
+  let target = '/';
+  try {
+    const me = await api<Me>('/auth/me');
+    if (me.mfaSetupRequired) target = '/konto';
+    else if (isLimited(me)) target = '/mina-uppgifter';
+  } catch {
+    /* sidan som laddas tar hand om felet */
+  }
+  window.location.href = target;
+}
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -37,7 +55,7 @@ export default function LoginPage() {
         setBusy(false);
         return;
       }
-      window.location.href = '/';
+      await goHome();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Kunde inte logga in');
       setBusy(false);
@@ -50,7 +68,7 @@ export default function LoginPage() {
     setError(null);
     try {
       await api('/auth/login/mfa', { method: 'POST', body: { ticket, code } });
-      window.location.href = '/';
+      await goHome();
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : 'Kunde inte logga in';
       setError(msg);
