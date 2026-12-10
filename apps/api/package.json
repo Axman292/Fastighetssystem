@@ -17,7 +17,7 @@
     "cookie-parser": "1.4.7",
     "drizzle-orm": "0.45.4",
     "exceljs": "4.4.0",
-    "fast-xml-parser": "4.5.7",
+    "fast-xml-parser": "5.12.1",
     "jszip": "3.10.1",
     "nodemailer": "10.6.1",
     "pdfkit": "0.17.2",

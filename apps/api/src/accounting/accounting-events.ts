@@ -227,7 +227,10 @@ export async function collectEvents(
       key: `allocation:${a.id}`,
       kind: 'allocation',
       date: a.date,
-      text: `Förskott fördelat på faktura ${a.nr}, kund ${a.customerNr} ${a.customerName}`,
+      text:
+        a.amount < 0
+          ? `Kreditering av faktura ${a.nr}: inbetalt flyttat till tillgodo, kund ${a.customerNr} ${a.customerName}`
+          : `Förskott fördelat på faktura ${a.nr}, kund ${a.customerNr} ${a.customerName}`,
       rows: [row(s.prepaymentAccount, a.amount), row(s.receivableAccount, -a.amount)],
       href: `/fakturor/${a.invoiceId}`,
     });

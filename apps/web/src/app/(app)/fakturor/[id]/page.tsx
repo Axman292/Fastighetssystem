@@ -53,7 +53,7 @@ interface Detail extends InvoiceRow {
   issuedAt: string | null;
   issuedByName: string | null;
   lines: Line[];
-  payments: { id: string; paymentId: string; amountOre: number; paymentAmountOre: number; paymentDate: string; method: string; reference: string | null; note: string | null }[];
+  payments: { id: string; paymentId: string; amountOre: number; paymentAmountOre: number; paymentDate: string; method: string; reference: string | null; note: string | null; releasedByCreditId: string | null }[];
   credits: InvoiceRow[];
   credited: InvoiceRow | null;
   deliveries: { id: string; channel: string; status: string; recipient: string | null; sentAt: string | null; error: string | null; createdAt: string }[];
@@ -211,7 +211,7 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
               <Stat label="Datum" value={<span className="text-[16px]">{d.invoiceDate}</span>} />
             ) : (
               <>
-                <Stat label="Betalt" value={fmtOre(d.paidOre, true)} sub={d.payments.length ? `${d.payments.length} inbetalningar` : 'ingen inbetalning'} />
+                <Stat label="Betalt" value={fmtOre(d.paidOre, true)} sub={d.payments.some((p) => !p.releasedByCreditId) ? `${d.payments.filter((p) => !p.releasedByCreditId).length} inbetalningar` : 'ingen inbetalning'} />
                 <Stat label="Krediterat" value={fmtOre(d.creditedOre, true)} sub={d.credits.length ? `${d.credits.length} kreditfakturor` : undefined} />
               </>
             )}
@@ -279,12 +279,23 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
                         <Td className="tabular">{p.paymentDate}</Td>
                         <Td className="text-ink-2">{PAYMENT_METHOD_LABEL[p.method]}</Td>
                         <Td className="text-ink-2">
-                          {p.reference}
-                          {p.paymentAmountOre !== p.amountOre && <div className="text-[12px] text-ink-3">av inbetalning {fmtOre(p.paymentAmountOre, true)}</div>}
+                          {p.releasedByCreditId ? (
+                            <>
+                              Flyttat till tillgodo vid{' '}
+                              <Link href={`/fakturor/${p.releasedByCreditId}`} className="text-accent hover:underline">
+                                kreditering
+                              </Link>
+                            </>
+                          ) : (
+                            p.reference
+                          )}
+                          {!p.releasedByCreditId && p.paymentAmountOre !== p.amountOre && (
+                            <div className="text-[12px] text-ink-3">av inbetalning {fmtOre(p.paymentAmountOre, true)}</div>
+                          )}
                         </Td>
                         <Td className="tabular">{fmtOre(p.amountOre, true)}</Td>
                         <Td className="text-right">
-                          {can('payment.write', d.companyId) && (
+                          {!p.releasedByCreditId && can('payment.write', d.companyId) && (
                             <Button
                               size="sm"
                               variant="ghost"

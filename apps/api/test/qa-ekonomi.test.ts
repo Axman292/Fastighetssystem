@@ -219,6 +219,32 @@ describe('kvartalsavisering mot facit', () => {
   });
 });
 
+describe('halvår och helår på en faktura mot facit', () => {
+  for (const [kind, month, months] of [['half_year', '2027-07', 6], ['year', '2028-01', 12]] as const) {
+    it(`${kind === 'year' ? 'helår 2028' : 'halvår jul–dec 2027'}: en faktura med en rad per månad, rätt belopp och avrundning`, async () => {
+      const r = await agent.post('/billing-runs').send({ periodKind: kind, periodMonth: month, invoiceMode: 'combined', invoiceDate: '2026-12-11' });
+      expect(r.status, JSON.stringify(r.body)).toBe(201);
+      const run = (await agent.get(`/billing-runs/${r.body.id}`).expect(200)).body;
+      await agent.post(`/billing-runs/${r.body.id}/approve`).send({ fingerprint: run.fingerprint, acknowledgeWarnings: true }).expect(201);
+      const { rows } = await db.query(
+        `select i.id, i.net_ore::bigint net, i.vat_ore::bigint vat, i.total_ore::bigint total, i.rounding_ore::bigint rnd, i.ocr,
+                (select count(*) from invoice_line l where l.invoice_id = i.id)::int lines
+         from invoice i where i.billing_run_id = $1 and i.status = 'issued'`,
+        [r.body.id],
+      );
+      // Bara bostadsavtalet löper då (lokalen slutade 2027-03-20)
+      expect(rows).toHaveLength(1);
+      const facitNet = months * (812_345 + 77_777);
+      expect(Number(rows[0].net)).toBe(facitNet);
+      expect(Number(rows[0].vat)).toBe(0);
+      expect(Number(rows[0].total)).toBe(facitKrona(facitNet));
+      expect(Number(rows[0].rnd)).toBe(facitKrona(facitNet) - facitNet);
+      expect(rows[0].lines).toBe(months * 2);
+      expect(ocrValid(rows[0].ocr)).toBe(true);
+    });
+  }
+});
+
 describe('reskontra och bokföringsunderlag går ihop', () => {
   it('delbetalning, överbetalning och kreditering ger rätt saldon', async () => {
     const inv = (await db.query(`select id, total_ore, contract_id from invoice where company_id = $1 and status = 'issued' order by invoice_nr`, [companyA])).rows;
@@ -236,15 +262,76 @@ describe('reskontra och bokföringsunderlag går ihop', () => {
 
     const bal = (await db.query(`select invoice_id, balance_ore::bigint b from invoice_balance where company_id = $1`, [companyA])).rows;
     const b = (iid: string) => Number(bal.find((x) => x.invoice_id === iid)?.b ?? 0);
-    // Delbetald och sedan helt krediterad: den inbetalda tusenlappen blir ett tillgodo på
-    // ORIGINALFAKTURAN (−1 000 kr), inte en ej fördelad betalning. Matematiskt rätt men
-    // svårt att förstå. Se BUG-004 (kräver beslut om affärsregel).
-    expect(b(lokal.id)).toBe(-100_000);
+    // Delbetald och sedan helt krediterad: fakturan får saldo 0 och den inbetalda tusenlappen
+    // blir ett tillgodo på kunden (ej fördelat på betalningen). BUG-004, ägarens beslut 2026-12-10.
+    expect(b(lokal.id)).toBe(0);
+    const tillgodo = (
+      await db.query(
+        `select pb.unallocated_ore::bigint u from payment_balance pb join payment p on p.id = pb.payment_id
+         where p.company_id = $1 and p.customer_id = (select customer_id from invoice where id = $2)`,
+        [companyA, lokal.id],
+      )
+    ).rows;
+    expect(tillgodo.map((x) => Number(x.u))).toEqual([100_000]);
+    // Fakturan visar inbetalningen och att den flyttats till tillgodo vid krediteringen
+    const det = (await agent.get(`/invoices/${lokal.id}`).expect(200)).body;
+    expect(det.paidOre).toBe(0);
+    expect(det.payments.map((x: { amountOre: number; releasedByCreditId: string | null }) => [x.amountOre, x.releasedByCreditId])).toEqual([
+      [100_000, null],
+      [-100_000, c.body.id],
+    ]);
     // Överbetalningen på 500 kr fördelas automatiskt på kundens nästa obetalda avi.
     expect(b(first.id)).toBe(0);
     expect(b(bostad[1].id)).toBe(Number(bostad[1].total_ore) - 50_000);
-    const negativa = bal.filter((x) => Number(x.b) < 0 && x.invoice_id !== lokal.id);
+    const negativa = bal.filter((x) => Number(x.b) < 0);
     expect(negativa).toEqual([]);
+  });
+
+  it('kreditering av betald avi: tillgodo frigörs från senaste betalningen först, bokförs och kan fördelas på nästa avi', async () => {
+    const bostad = (
+      await db.query(`select id, total_ore from invoice where company_id = $1 and status = 'issued' and contract_id = $2 and kind <> 'credit_note' order by invoice_nr`, [
+        companyA,
+        id.kBostad,
+      ])
+    ).rows;
+    const [, second, third] = bostad;
+    const rest = (await agent.get(`/invoices/${second.id}`).expect(200)).body.balanceOre as number;
+    expect(rest).toBe(Number(second.total_ore) - 50_000);
+    const pay = await agent.post(`/invoices/${second.id}/payments`).send({ amount: rest / 100, paymentDate: '2027-02-01' }).expect(201);
+    // Betalningarna gjordes "för en timme sedan", så krediteringen blir en egen bokföringshändelse
+    await db.query(`update payment set created_at = created_at - interval '1 hour' where company_id = $1 and customer_id = $2`, [companyA, id.anna]);
+    await db.query(`update payment_allocation set created_at = created_at - interval '1 hour' where invoice_id = any($1)`, [bostad.map((x) => x.id)]);
+
+    const c = await agent.post(`/invoices/${second.id}/credit`).send({ reason: 'QA tillgodo' });
+    expect(c.status, JSON.stringify(c.body)).toBe(201);
+    const det = (await agent.get(`/invoices/${second.id}`).expect(200)).body;
+    expect(det.balanceOre).toBe(0);
+    const released = det.payments.filter((x: { releasedByCreditId: string | null }) => x.releasedByCreditId === c.body.id);
+    // Senaste betalningen (resten) frigörs först, sedan 500 kr från överbetalningen
+    expect(released.map((x: { amountOre: number }) => x.amountOre)).toEqual([-50_000, -rest]);
+
+    const tillgodo = Number(
+      (await db.query(`select coalesce(sum(unallocated_ore),0)::bigint s from payment_balance where company_id = $1 and customer_id = $2`, [companyA, id.anna])).rows[0].s,
+    );
+    expect(tillgodo).toBe(Number(second.total_ore));
+
+    // Tillgodot fördelas på nästa avi
+    void pay;
+    const payments = (await db.query(`select payment_id from payment_balance where customer_id = $1 and unallocated_ore > 0`, [id.anna])).rows;
+    for (const p of payments) await agent.post(`/payments/${p.payment_id}/allocate`).send({ invoiceId: third.id }).expect(201);
+    const after = (await agent.get(`/invoices/${third.id}`).expect(200)).body.balanceOre as number;
+    expect(after).toBe(Math.max(0, Number(third.total_ore) - Number(second.total_ore)));
+    const negativa = (await db.query(`select invoice_id from invoice_balance where company_id = $1 and balance_ore < 0`, [companyA])).rows;
+    expect(negativa).toEqual([]);
+
+    // En frigörande rad kan inte göras större än det som fördelats
+    await expect(
+      db.query(
+        `insert into payment_allocation (company_id, payment_id, invoice_id, amount_ore, released_by_credit_id)
+         select company_id, payment_id, invoice_id, -100000000, $2 from payment_allocation where invoice_id = $1 and amount_ore > 0 limit 1`,
+        [second.id, c.body.id],
+      ),
+    ).rejects.toThrow(/frigjort/);
   });
 
   it('kundreskontrans summa = fakturor − krediteringar − fördelade betalningar', async () => {
@@ -273,5 +360,11 @@ describe('reskontra och bokföringsunderlag går ihop', () => {
     const k1510 = items.flatMap((i) => i.rows).filter((r) => r.account.startsWith('151')).reduce((s, r) => s + Number(r.amountOre), 0);
     const saldo = Number((await db.query(`select coalesce(sum(balance_ore),0)::bigint s from invoice_balance where company_id = $1`, [companyA])).rows[0].s);
     expect(k1510).toBe(saldo);
+    // Förskott från kunder (2420) i bokföringen = ej fördelade inbetalningar, tillgodot från krediteringen inräknat
+    const k2420 = items.flatMap((i) => i.rows).filter((r) => r.account === '2420').reduce((s, r) => s + Number(r.amountOre), 0);
+    const ej = Number((await db.query(`select coalesce(sum(unallocated_ore),0)::bigint s from payment_balance where company_id = $1`, [companyA])).rows[0].s);
+    expect(-k2420).toBe(ej);
+    const frig = (await db.query(`select rows from sie_export_item where company_id = $1 and text like 'Kreditering av faktura%tillgodo%'`, [companyA])).rows;
+    expect(frig.length).toBeGreaterThan(0);
   });
 });

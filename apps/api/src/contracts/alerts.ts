@@ -455,7 +455,12 @@ export async function activeAlerts(client: PoolClient, o: ActiveOptions = {}): P
     ? withAck
     : withAck.filter((e) => !e.ack || (e.ack.action === 'snooze' && e.ack.snoozeUntil! <= now));
   return visible.sort((a, b) =>
-    a.severity === b.severity ? a.date.localeCompare(b.date) || a.contractNr - b.contractNr : a.severity === 'high' ? -1 : 1,
+    a.severity === b.severity
+      ? // Fast ordning även när bolag har samma avtalsnummer, så att listan inte byter plats mellan laddningar
+        a.date.localeCompare(b.date) || a.contractNr - b.contractNr || a.companyName.localeCompare(b.companyName) || a.key.localeCompare(b.key)
+      : a.severity === 'high'
+        ? -1
+        : 1,
   );
 }
 

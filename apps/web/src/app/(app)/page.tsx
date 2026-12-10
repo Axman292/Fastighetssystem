@@ -42,12 +42,12 @@ export default function OverviewPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
           href="/rapporter/hyreslista"
-          label="Uthyrningsgrad"
+          label="Ekonomisk uthyrningsgrad"
           icon="M3 17h14M5 17V8l5-3 5 3v9M8.5 17v-4h3v4"
           value={o ? fmtPct(o.byValue) : undefined}
-          sub={o ? `${o.let} av ${o.objects} objekt uthyrda (${fmtPct(o.byCount)})` : undefined}
+          sub={o ? `Fysisk: ${o.let} av ${o.objects} objekt uthyrda (${fmtPct(o.byCount)})` : undefined}
           meter={o?.byValue ?? undefined}
-          hint="Räknat på hyresvärde"
+          hint="Andel av hyresvärdet som är uthyrt"
         />
         <Kpi
           href="/avtal?tab=all"
