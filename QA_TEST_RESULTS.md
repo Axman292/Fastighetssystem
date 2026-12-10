@@ -45,9 +45,14 @@ Miljö "Lokal" = isolerad PostgreSQL 16 och API i Claudes molnmaskin, `TZ=Europe
 | QA-PERF-02 | Alla | Hela API-sviten efter ny saldovy (migrering 0038) | Lokal | qa-local | 2026-12-10 | Auto-API | Alla gröna | 471 av 471 | PASS | `pnpm test` |
 | QA-DATA-01 | Testdata | Seed-skript för QA-koncernen, två gånger i rad | Lokal | qa-local | 2026-12-10 | Script, DB | Samma resultat, andra körningen hoppar över | Som förväntat | PASS | `seed-qa.ts` |
 | QA-DATA-02 | Avisering, reskontra | Integritet efter 24 månaders avisering och 5 407 betalningar: luckor i nummerserie, dubbla OCR, dubbla perioder, negativa saldon, avier efter avtalsslut, reskontraekvation | Lokal | qa-local | 2026-12-10 | DB | 0 avvikelser | 0 avvikelser | PASS | SQL-kontroller i QA_TEST_PLAN |
+| QA-REC-01 | Drift | Säkerhetskopia av hela databasen med `pg_dump -Fc` (171 MB databas, 2 års data för QA-koncernen) | Lokal | qa-bug004 | 2026-12-10 | Script | Lyckas | 1,8 s, fil 13 MB | PASS | `pg_dump` |
+| QA-REC-02 | Drift | Återläsning till tom databas med `pg_restore` och jämförelse | Lokal | qa-bug004 | 2026-12-10 | Script, DB | Samma data, regler och migreringar | 3,0 s. Radantal lika i alla 128 tabeller, kontrollsumma över fakturor lika, 116 RLS-regler och 217 triggrar lika, 37 migreringar registrerade | PASS | SQL-jämförelse |
+| QA-REC-03 | Drift | API mot den återlästa databasen: inloggning, översikt, fakturasummering, kundfordran | Lokal | qa-bug004 | 2026-12-10 | Auto-API | Samma svar som originalet | Samma innehåll. Ordningen i "Att hantera" skilde sig → BUG-011, rättat | PASS | jämförelse av JSON |
 | QA-MAIL-10 | E-post | Regressionstest misslyckas utan rättningen | Lokal | 94ac0fa + test | 2026-12-10 | Auto-API | Testerna röda | 8 av 11 röda | PASS | körning mot gamla `delivery.ts` |
 
 ## Inte verifierat
+
+- **Återläsning hos Neon eller UpCloud.** Provat bara lokalt. Dokument och bilagor ligger i databasen och följer med en databaskopia; utskickade .eml i testläge ligger på disk och följer inte med (de är bara kopior).
 
 - **Riktig leverans av e-post.** Claude har inte skickat något riktigt e-postmeddelande. Claude saknar åtkomst till testmiljön (där Brevo-nyckeln finns) och till mottagarnas inkorgar.
 - **Spärren i den driftsatta testmiljön.** Den aktiveras där när PR 1 är sammanslagen och Render har driftsatt (migrering 0036 körs vid start).

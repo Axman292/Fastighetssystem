@@ -33,7 +33,7 @@ Varje rad är en egen, liten PR. A1 kommer först (pengarnas korrekthet), sedan 
 - [ ] Biträdesavtal med e-post- och SMS-leverantören (Brevo, eventuellt 46elks).
 - [ ] Tvåstegsverifiering krävs för alla användare (Administration → Säkerhet).
 - [ ] `seed.ts` körs inte i produktion, eller admin-kontot byts mot ett personligt konto med tvåsteg.
-- [ ] Backup med punktåterställning är påslagen, och en återläsning har provats en gång.
+- [ ] Backup med punktåterställning är påslagen, och en återläsning har provats en gång. (Lokalt provat 2026-12-10: 171 MB databas, kopia 1,8 s, återläsning 3,0 s, all data lika. Se QA-REC i `QA_TEST_RESULTS.md`.)
 
 ## Grind 2: innan parallellkörning med riktiga betalningar
 
