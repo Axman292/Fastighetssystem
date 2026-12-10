@@ -18,7 +18,8 @@ import type { Request } from 'express';
 import { and, asc, desc, eq, gt, inArray, isNull, lt } from 'drizzle-orm';
 import { z } from 'zod';
 import { parse } from '../common/validation';
-import { systemDb, withContext } from '../db/db';
+import { getPool, systemDb, withContext } from '../db/db';
+import { namePatterns } from '../billing/email-guard';
 import { appUser, authToken, company, companyGroup, loginEvent, membership, role, userSecurity } from '../db/schema';
 import { hashPassword } from '../auth/password';
 import { clearMfa } from '../auth/account.controller';
@@ -51,6 +52,16 @@ const grantSchema = z.object({ roleKey: z.enum(ROLE_KEYS) });
 const settingsSchema = z.object({
   requireMfa: z.boolean(),
   sessionIdleMinutes: z.number().int().min(5, 'Minst 5 minuter').max(720, 'Högst 12 timmar'),
+});
+
+const blockSchema = z.object({
+  pattern: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[^@\s]*@[^@\s]+\.[^@\s]+$/, 'Ange en e-postadress (namn@domän.se) eller en domän (@domän.se)')
+    .max(200),
+  reason: z.string().trim().max(300).optional().nullable(),
 });
 
 @Controller('users')
@@ -311,6 +322,57 @@ export class UsersController {
       detail: `Tvåstegsverifiering ${data.requireMfa ? 'krävs' : 'frivillig'}, utloggning efter ${data.sessionIdleMinutes} min inaktivitet`,
     });
     return data;
+  }
+
+  /** Spärrlistan för e-post: adresser som aldrig får ta emot e-post från systemet. */
+  @Get('email-blocklist')
+  async blocklist(@Ctx() ctx: RequestContext) {
+    requireGroupAdmin(ctx);
+    const { rows } = await getPool().query(
+      `select b.id, b.pattern, b.reason, b.created_at as "createdAt", u.name as "createdBy"
+       from email_blocklist b left join app_user u on u.id = b.created_by order by b.pattern`,
+    );
+    return {
+      entries: rows,
+      fromEnvironment: (process.env.EMAIL_BLOCKLIST ?? '').split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean),
+      namePatterns: namePatterns(),
+    };
+  }
+
+  @Post('email-blocklist')
+  async addBlock(@Ctx() ctx: RequestContext, @Body() body: unknown, @Req() req: Request) {
+    requireGroupAdmin(ctx);
+    const data = parse(blockSchema, body);
+    const { rows } = await getPool().query(
+      `insert into email_blocklist (pattern, reason, created_by) values ($1, $2, $3)
+       on conflict (pattern) do update set reason = coalesce(excluded.reason, email_blocklist.reason) returning id, pattern, reason`,
+      [data.pattern, data.reason ?? null, ctx.userId],
+    );
+    await logEvent({
+      event: 'email_blocklist_changed',
+      groupId: ctx.groupId,
+      userId: ctx.userId,
+      email: ctx.email,
+      meta: clientMeta(req),
+      detail: `Lade till ${data.pattern} på spärrlistan för e-post`,
+    });
+    return rows[0];
+  }
+
+  @Delete('email-blocklist/:id')
+  @HttpCode(204)
+  async removeBlock(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
+    requireGroupAdmin(ctx);
+    const { rows } = await getPool().query(`delete from email_blocklist where id = $1 returning pattern`, [id]);
+    if (!rows[0]) throw new NotFoundException('Spärren finns inte');
+    await logEvent({
+      event: 'email_blocklist_changed',
+      groupId: ctx.groupId,
+      userId: ctx.userId,
+      email: ctx.email,
+      meta: clientMeta(req),
+      detail: `Tog bort ${rows[0].pattern} från spärrlistan för e-post`,
+    });
   }
 
   private async sendInvite(ctx: RequestContext, userId: string, req: Request) {

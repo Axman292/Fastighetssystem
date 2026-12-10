@@ -2,6 +2,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { allowlistBlock, deliverEmail, deliveryMode } from '../billing/delivery';
+import { blockedAmong, reasonFor } from '../billing/email-guard';
 import { CONTRACT_TYPES } from '../contracts/contract.schemas';
 import { OBJECT_TYPES } from '../properties/property.schemas';
 import { deliverSms, normalizePhone, smsAllowlistBlock, smsMode, smsParts, smsSender } from './sms';
@@ -304,16 +305,23 @@ export async function preview(client: PoolClient, companyId: string, input: z.ou
   const co = await company(client, companyId);
   const tenants = await selectTenants(client, companyId, input.criteria);
   const { content } = input;
+  // Spärrlistan (aldrig e-post) kontrolleras för alla mottagare på en gång.
+  const emails = tenants.flatMap((t) =>
+    deliveriesFor(t, input.criteria, content)
+      .filter((d) => d.channel === 'email' && d.recipient)
+      .map((d) => d.recipient as string),
+  );
+  const hardBlocked = await blockedAmong(emails);
   const recipients = tenants.map((t) => {
     const v = valuesFor(t, co.name);
     const deliveries = deliveriesFor(t, input.criteria, content).map((d) => ({
       ...d,
-      // Spärren i testmiljön visas redan i förhandsgranskningen.
+      // Spärrlistan och spärren i testmiljön visas redan i förhandsgranskningen.
       blocked:
         d.skip || !d.recipient
           ? null
           : d.channel === 'email'
-            ? deliveryMode().email === 'test' ? null : allowlistBlock(d.recipient)
+            ? reasonFor(hardBlocked, d.recipient) ?? (deliveryMode().email === 'test' ? null : allowlistBlock(d.recipient))
             : smsMode() === 'test' ? null : smsAllowlistBlock(d.recipient),
     }));
     return {

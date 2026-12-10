@@ -75,6 +75,7 @@ export const EVENT_LABELS: Record<string, string> = {
   user_activated: 'Användaren aktiverades',
   sessions_revoked: 'Utloggad från alla enheter',
   security_settings_changed: 'Ändrade säkerhetsinställningar',
+  email_blocklist_changed: 'Ändrade spärrlistan för e-post',
 };
 
 export async function logEvent(e: {

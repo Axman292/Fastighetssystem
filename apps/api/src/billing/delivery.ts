@@ -4,6 +4,7 @@ import nodemailer, { type SendMailOptions, type Transporter } from 'nodemailer';
 import type { PoolClient } from 'pg';
 import { autogiroState, renderInvoicePdf } from './invoice-pdf';
 import { InvoiceDetail, loadInvoice } from './invoice-store';
+import { blockReason } from './email-guard';
 import { peppolXml } from './peppol';
 
 const TITLE: Record<string, string> = { rent_notice: 'Hyresavi', invoice: 'Faktura', credit_note: 'Kreditfaktura' };
@@ -18,6 +19,9 @@ const TITLE: Record<string, string> = { rent_notice: 'Hyresavi', invoice: 'Faktu
  * Avsändaradressen tas från MAIL_FROM (eller SMTP_FROM). Bolagets fakturamejl blir svarsadress.
  * Utan Brevo eller SMTP körs testläge: meddelandet sparas som .eml-fil i OUTBOX_DIR och
  * leveransen markeras "test", så att inget når kunden.
+ *
+ * Spärrlista (email-guard.ts): kontrolleras först, före allt annat och i alla lägen. En spärrad
+ * mottagare får aldrig e-post, oavsett tillåtelselistan.
  *
  * Spärr för testmiljöer: när EMAIL_ALLOWLIST_ONLY=true skickas e-post bara till adresser i
  * EMAIL_ALLOWLIST (kommaseparerad, "@domän.se" tillåter en hel domän). Andra mottagare
@@ -55,6 +59,9 @@ export interface OutgoingMail {
   /** Visningsnamn för avsändaren, normalt bolagets namn. */
   fromName: string;
   to: string;
+  /** Kopia och dold kopia. Spärrlistan kontrollerar även dessa. */
+  cc?: string[];
+  bcc?: string[];
   replyTo?: string | null;
   subject: string;
   text: string;
@@ -83,6 +90,8 @@ function toNodemailer(m: OutgoingMail, from: string): SendMailOptions {
     from: `"${m.fromName.replace(/"/g, '')}" <${from}>`,
     replyTo: m.replyTo ?? undefined,
     to: m.to,
+    cc: m.cc?.length ? m.cc : undefined,
+    bcc: m.bcc?.length ? m.bcc : undefined,
     subject: m.subject,
     text: m.text,
     attachments: m.attachments.map((a) => ({ filename: a.filename, content: a.content, contentType: a.contentType ?? 'application/pdf' })),
@@ -97,6 +106,8 @@ async function sendBrevo(m: OutgoingMail, from: string): Promise<void> {
     body: JSON.stringify({
       sender: { name: m.fromName.slice(0, 70), email: from },
       to: [{ email: m.to }],
+      ...(m.cc?.length ? { cc: m.cc.map((email) => ({ email })) } : {}),
+      ...(m.bcc?.length ? { bcc: m.bcc.map((email) => ({ email })) } : {}),
       ...(m.replyTo ? { replyTo: { email: m.replyTo } } : {}),
       subject: m.subject,
       textContent: m.text,
@@ -123,10 +134,21 @@ async function sendBrevo(m: OutgoingMail, from: string): Promise<void> {
  * Skickar ett e-postmeddelande, eller sparar det som .eml i OUTBOX_DIR i testläge
  * och när mottagaren spärras av EMAIL_ALLOWLIST. note förklarar en spärr.
  */
-export async function deliverEmail(m: OutgoingMail, fileBase: string): Promise<{ status: 'sent' | 'test'; note: string | null }> {
+export async function deliverEmail(
+  m: OutgoingMail,
+  fileBase: string,
+): Promise<{ status: 'sent' | 'test'; note: string | null; blocked?: true }> {
+  // Spärrlistan först, i alla lägen och före tillåtelselistan. Ett spärrat meddelande skickas inte
+  // och sparas inte heller som fil. Det markeras som test med förklaringen "Spärrad: …".
+  const blocked = await blockReason({ to: m.to, cc: m.cc, bcc: m.bcc });
+  if (blocked) {
+    console.warn(`[e-postspärr] ${fileBase}: ${blocked}`);
+    return { status: 'test', note: blocked, blocked: true };
+  }
   const mode = deliveryMode();
   const from = senderAddress(m.replyTo);
-  const block = mode.email === 'test' ? null : allowlistBlock(m.to);
+  const block =
+    mode.email === 'test' ? null : [m.to, ...(m.cc ?? []), ...(m.bcc ?? [])].map(allowlistBlock).find((x) => x) ?? null;
   if (mode.email === 'test' || block) {
     const raw = await nodemailer.createTransport({ streamTransport: true, buffer: true }).sendMail(toNodemailer(m, from));
     save(mode.outbox, `${fileBase}.eml`, raw.message as Buffer);
