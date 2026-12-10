@@ -19,4 +19,4 @@ Kvalitetssäkringen 2026-12-10. Scenarierna kommer från ägarens uppdrag (avsni
 
 ## Iakttagelser
 
-- Halvårs- och årsavisering, retroaktiv hyreshöjning, samtidiga hyresjusteringar och samtidig attest av samma leverantörsfaktura har inga egna tester än. De står kvar som nästa steg i `QA_TEST_PLAN.md`.
+- Samtidiga hyresjusteringar och samtidig attest och betalning av samma leverantörsfaktura är testade i `qa-samtidighet-2.test.ts` (inga fel). Halvårs- och årsavisering mot facit och retroaktiv hyreshöjning har inga egna tester än. De står kvar som nästa steg i `QA_TEST_PLAN.md`.

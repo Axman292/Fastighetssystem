@@ -62,6 +62,11 @@ Miljö "Lokal" = isolerad PostgreSQL 16 och API i Claudes molnmaskin, `TZ=Europe
 | QA-PORTAL-01 | Mina sidor | Hyresgäst ser bara sitt eget (avier, PDF, avtal, nycklar, ärenden, meddelanden), personal och hyresgäst åtskilda, spärr och avstängning | Lokal | qa-bug004 | 2026-12-10 | Auto-API | Ingen åtkomst till annans data | 29 av 29 befintliga tester gröna | PASS | `mina-sidor.test.ts` |
 | QA-E2E-A | Flöde | Scenario A ny hyresgäst, 9 steg från bolag till fastighetsekonomi | Lokal | qa-bug004 | 2026-12-10 | Auto-API, DB | Allt hänger ihop | Som förväntat | PASS | `qa-flode-hyresgast.test.ts` |
 | QA-E2E-E | Flöde | Scenario E uppsägning, sista avi, nycklar, deposition, ny uthyrning | Lokal | qa-bug004 | 2026-12-10 | Auto-API, DB | Rätt slutdatum, inga avier efter, ingen dubbeluthyrning, historik kvar | Som förväntat | PASS | samma |
+| QA-RACE-11 | Leverantörsfakturor | Samma fakturanummer registrerat 5 gånger samtidigt | Lokal | qa-bug004 | 2026-12-10 | Auto-API, DB | 1 faktura | 1 faktura, inga 500 (4 körningar) | PASS | `qa-samtidighet-2.test.ts` |
+| QA-RACE-12 | Leverantörsfakturor | 5 samtidiga attester | Lokal | qa-bug004 | 2026-12-10 | Auto-API, DB | 1 attesthändelse | 1 | PASS | samma |
+| QA-RACE-13 | Leverantörsfakturor | 5 samtidiga slutbetalningar | Lokal | qa-bug004 | 2026-12-10 | Auto-API, DB | Betald exakt en gång | 1 betalning | PASS | samma |
+| QA-RACE-14 | Fakturor | Kreditering och två betalningar samtidigt, 3 omgångar | Lokal | qa-bug004 | 2026-12-10 | Auto-API, DB | Inga negativa saldon, inte överkrediterad, inbetalt = fördelat + ej fördelat | Som förväntat | PASS | samma |
+| QA-RACE-15 | Hyresjustering | Samma justering startad 3 gånger samtidigt | Lokal | qa-bug004 | 2026-12-10 | Auto-API, DB | Hyran höjs en gång | En ny hyresrad och ett nytt objektpris | PASS | samma |
 | QA-MAIL-10 | E-post | Regressionstest misslyckas utan rättningen | Lokal | 94ac0fa + test | 2026-12-10 | Auto-API | Testerna röda | 8 av 11 röda | PASS | körning mot gamla `delivery.ts` |
 
 ## Inte verifierat
