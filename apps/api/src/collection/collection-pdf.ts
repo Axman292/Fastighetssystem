@@ -116,7 +116,7 @@ export function renderCasesPdf(list: CaseDetail[]): Promise<Buffer> {
       let y = header(doc, c.company, 'Kravsammanställning', billTo, [
         ['Ärende', String(c.caseNr)],
         ['Kundnummer', String(c.customerNr)],
-        [c.customerKind === 'company' ? 'Org.nr' : 'Personnummer', c.nationalId],
+        [c.customerKind === 'organization' ? 'Org.nr' : 'Personnummer', c.nationalId],
         ['Inkassobolag', c.agency],
         ['Deras ärende', c.agencyReference],
       ]);

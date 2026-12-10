@@ -22,7 +22,7 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { parse } from '../common/validation';
 import { withContext } from '../db/db';
-import { Ctx, dbContext, RequestContext, requireCompany } from '../auth/request-context';
+import { Ctx, dbContext, RequestContext, requireCompany, requirePermission } from '../auth/request-context';
 import { ADAPTERS, adapterFor, genericAdapter } from './adapters';
 import { applyBatch, ApplyResult, rollbackBatch } from './apply';
 import { ENTITIES } from './entities';
@@ -91,6 +91,9 @@ const MIME: Record<string, string> = {
  * Importcentralen: datamigrering från DinHyresvärd och andra system.
  * Flöde: skapa import → ladda upp filer → mappa → kontrollera → testimport → skarp import → avstämning (→ ångra).
  */
+/** Importens rader och händelser innehåller rådata (personnummer, kontonummer). Bara den som får importera ser dem. */
+const IMPORT_READ = 'import.manage';
+
 @Controller('imports')
 export class ImportCenterController {
   @Get('meta')
@@ -139,6 +142,7 @@ export class ImportCenterController {
   get(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
     return withContext(dbContext(ctx), async (_db, client) => {
       const b = await loadBatch(client, id);
+      requirePermission(ctx, b.companyId, IMPORT_READ);
       const files = (
         await client.query(
           `select id, file_name as "fileName", format, size_bytes::float as "sizeBytes", note, created_at as "createdAt" from import_file where batch_id = $1 order by created_at`,
@@ -378,7 +382,7 @@ export class ImportCenterController {
     @Query('offset') offset?: string,
   ) {
     return withContext(dbContext(ctx), async (_db, client) => {
-      await loadBatch(client, id);
+      requirePermission(ctx, (await loadBatch(client, id)).companyId, IMPORT_READ);
       const params = [id, entity || null, status || null, q?.trim() || null, issues === 'warning' ? 'warning' : null, Math.max(0, Number(offset) || 0)];
       const where = `r.batch_id = $1 and ($2::text is null or r.entity = $2) and ($3::text is null or r.status = $3)
           and ($4::text is null or r.label ilike '%' || $4 || '%' or r.record_key ilike '%' || $4 || '%')
@@ -613,21 +617,23 @@ export class ImportCenterController {
   reconciliation(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
     return withContext(dbContext(ctx), async (_db, client) => {
       const b = await loadBatch(client, id);
+      requirePermission(ctx, b.companyId, IMPORT_READ);
       return b.status === 'committed' ? reconcile(client, id) : (b.reconciliation ?? null);
     });
   }
 
   @Get(':id/events')
   events(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
-    return withContext(dbContext(ctx), async (_db, client) =>
-      (
+    return withContext(dbContext(ctx), async (_db, client) => {
+      requirePermission(ctx, (await loadBatch(client, id)).companyId, IMPORT_READ);
+      return (
         await client.query(
           `select e.id, e.kind, e.message, e.details, e.created_at as "createdAt", u.name as "userName"
            from import_event e left join app_user u on u.id = e.user_id where e.batch_id = $1 order by e.id desc`,
           [id],
         )
-      ).rows,
-    );
+      ).rows;
+    });
   }
 }
 

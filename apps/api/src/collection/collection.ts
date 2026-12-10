@@ -375,7 +375,7 @@ export function exportRows(cases: CaseDetail[]): ExportRow[] {
         customerNr: c.customerNr,
         name: c.customerName,
         nationalId: c.nationalId,
-        debtorType: c.customerKind === 'company' ? 'Företag' : 'Privatperson',
+        debtorType: c.customerKind === 'organization' ? 'Företag' : 'Privatperson',
         careOf: c.careOf,
         address: c.addressLine,
         postalCode: c.postalCode,

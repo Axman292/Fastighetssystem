@@ -27,6 +27,7 @@ interface Preview {
   interests: { id: string; registrationNr: number; name: string; status: string; lastActivity: string }[];
   interestRetentionMonths: number;
   unmatchedBankTransactions: number;
+  autogiroFiles?: number;
   workOrders?: number;
 }
 
@@ -90,7 +91,7 @@ export default function GdprPage() {
   if (error) return <ErrorNote message={error} />;
   if (!preview) return null;
 
-  const total = preview.anonymize.length + preview.accounting.length + preview.imports.length + preview.interests.length + (preview.unmatchedBankTransactions ? 1 : 0) + (preview.workOrders ? 1 : 0);
+  const total = preview.anonymize.length + preview.accounting.length + preview.imports.length + preview.interests.length + (preview.unmatchedBankTransactions ? 1 : 0) + (preview.autogiroFiles ? 1 : 0) + (preview.workOrders ? 1 : 0);
 
   return (
     <>
@@ -257,6 +258,11 @@ function NowTab({ p }: { p: Preview }) {
         {p.unmatchedBankTransactions > 0 && (
           <p className="mt-2 text-[13px] text-ink-2">
             Dessutom rensas betalaruppgifter på {p.unmatchedBankTransactions} gamla inbetalningar som aldrig kopplades till någon kund.
+          </p>
+        )}
+        {(p.autogiroFiles ?? 0) > 0 && (
+          <p className="mt-2 text-[13px] text-ink-2">
+            Innehållet i {p.autogiroFiles} autogirofiler äldre än bokföringens lagringstid töms (personnummer och kontonummer).
           </p>
         )}
         {(p.workOrders ?? 0) > 0 && (
@@ -448,6 +454,7 @@ function describe(i: LogItem): string {
   if (i.kind === 'import') return `import ${d.batchNr}: ${d.action === 'deleted' ? 'borttagen' : `${d.files} filer och ${d.rows} rader rensade`}`;
   if (i.kind === 'anonymize' && !i.customerNr && d.workOrdersWithoutCustomer) return `anmälaruppgifter på ${d.workOrdersWithoutCustomer} felanmälningar utan kund`;
   if (i.kind === 'interest') return `anmälan ${d.registrationNr}`;
+  if (i.kind === 'accounting' && !i.customerNr && d.autogiroFiles) return `innehållet i ${d.autogiroFiles} autogirofiler`;
   if (i.kind === 'accounting' && !i.customerNr) return `betalaruppgifter på ${d.unmatchedBankTransactions} inbetalningar utan kund`;
   const parts = Object.entries(d)
     .filter(([k, v]) => k !== 'mode' && typeof v === 'number' && v > 0)
@@ -466,4 +473,7 @@ const PART: Record<string, string> = {
   invoices: 'fakturor',
   bankTransactions: 'bankbetalningar',
   payments: 'betalningsnoteringar',
+  autogiroMandates: 'autogiromedgivanden',
+  collectionNotes: 'inkassoanteckningar',
+  keyReceipts: 'nyckelkvittenser',
 };
