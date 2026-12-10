@@ -100,7 +100,10 @@ async function sendBrevo(m: OutgoingMail, from: string): Promise<void> {
       ...(m.replyTo ? { replyTo: { email: m.replyTo } } : {}),
       subject: m.subject,
       textContent: m.text,
-      attachment: m.attachments.map((a) => ({ name: a.filename, content: a.content.toString('base64') })),
+      // Brevo avvisar en tom lista ("attachment is missing"), så fältet utelämnas helt utan bilagor.
+      ...(m.attachments.length
+        ? { attachment: m.attachments.map((a) => ({ name: a.filename, content: a.content.toString('base64') })) }
+        : {}),
     }),
   });
   if (!res.ok) {

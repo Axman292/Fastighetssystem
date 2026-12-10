@@ -79,6 +79,19 @@ describe('e-postutskick', () => {
     expect(readdirSync(process.env.OUTBOX_DIR!)).toContain('b.eml');
   });
 
+  it('skickar inget attachment-fält till Brevo när meddelandet saknar bilagor', async () => {
+    process.env.BREVO_API_KEY = 'nyckel';
+    process.env.MAIL_FROM = 'avier@exempel.se';
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ messageId: '<y>' }), { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await deliverEmail({ ...mail('test@gmail.com'), attachments: [] }, 'd')).toEqual({ status: 'sent', note: null });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const body = JSON.parse(init.body as string);
+    expect(body).not.toHaveProperty('attachment');
+    expect(body.textContent).toBe('Hej');
+  });
+
   it('ger ett begripligt fel när Brevo nekar', async () => {
     process.env.BREVO_API_KEY = 'fel';
     process.env.MAIL_FROM = 'avier@exempel.se';
