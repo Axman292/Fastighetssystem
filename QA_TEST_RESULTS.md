@@ -59,7 +59,7 @@ Miljö "Lokal" = isolerad PostgreSQL 16 och API i Claudes molnmaskin, `TZ=Europe
 | QA-BANK-09 | Reskontra | Efter alla filer: inbetalt = fördelat + ej fördelat + återbetalt, en betalning per bokförd transaktion | Lokal | qa-bug004 | 2026-12-10 | DB | Lika | Lika | PASS | samma |
 | QA-MAIL-12 | E-post | All e-post går genom `deliverEmail` och spärren kontrolleras före varje sändväg | Lokal | qa-bug004 | 2026-12-10 | Statisk kontroll i test | Ingen annan fil skickar e-post | 0 andra vägar (12 moduler anropar `deliverEmail`) | PASS | `qa-epostvagar.test.ts` |
 | QA-GDPR-01 | GDPR | Alla tabeller med personuppgifter om hyresgäster finns i gallring och registerutdrag | Lokal | qa-bug004 | 2026-12-10 | Auto, DB-schema | Inga luckor | Medgivanden för autogiro och nyckelkvittenser saknas fortfarande (SECURITY_REVIEW 8, plan A5). Testet larmar om fler tillkommer. | PARTIAL | `qa-gdpr-tackning.test.ts` |
-| QA-PORTAL-01 | Mina sidor | Hyresgäst ser bara sitt eget (avier, PDF, avtal, nycklar, ärenden, meddelanden), personal och hyresgäst åtskilda, spärr och avstängning | Lokal | qa-bug004 | 2026-12-10 | Auto-API | Ingen åtkomst till annans data | 24 av 24 befintliga tester gröna | PASS | `mina-sidor.test.ts` |
+| QA-PORTAL-01 | Mina sidor | Hyresgäst ser bara sitt eget (avier, PDF, avtal, nycklar, ärenden, meddelanden), personal och hyresgäst åtskilda, spärr och avstängning | Lokal | qa-bug004 | 2026-12-10 | Auto-API | Ingen åtkomst till annans data | 29 av 29 befintliga tester gröna | PASS | `mina-sidor.test.ts` |
 | QA-MAIL-10 | E-post | Regressionstest misslyckas utan rättningen | Lokal | 94ac0fa + test | 2026-12-10 | Auto-API | Testerna röda | 8 av 11 röda | PASS | körning mot gamla `delivery.ts` |
 
 ## Inte verifierat
