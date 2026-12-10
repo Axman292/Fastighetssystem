@@ -48,6 +48,15 @@ Miljö "Lokal" = isolerad PostgreSQL 16 och API i Claudes molnmaskin, `TZ=Europe
 | QA-REC-01 | Drift | Säkerhetskopia av hela databasen med `pg_dump -Fc` (171 MB databas, 2 års data för QA-koncernen) | Lokal | qa-bug004 | 2026-12-10 | Script | Lyckas | 1,8 s, fil 13 MB | PASS | `pg_dump` |
 | QA-REC-02 | Drift | Återläsning till tom databas med `pg_restore` och jämförelse | Lokal | qa-bug004 | 2026-12-10 | Script, DB | Samma data, regler och migreringar | 3,0 s. Radantal lika i alla 128 tabeller, kontrollsumma över fakturor lika, 116 RLS-regler och 217 triggrar lika, 37 migreringar registrerade | PASS | SQL-jämförelse |
 | QA-REC-03 | Drift | API mot den återlästa databasen: inloggning, översikt, fakturasummering, kundfordran | Lokal | qa-bug004 | 2026-12-10 | Auto-API | Samma svar som originalet | Samma innehåll. Ordningen i "Att hantera" skilde sig → BUG-011, rättat | PASS | jämförelse av JSON |
+| QA-BANK-01 | Bankfiler | Fil till bolag A med ett OCR som också finns i bolag B | Lokal | qa-bug004 | 2026-12-10 | Auto-API, DB | Bara bolag A:s fakturor kan matchas, B orörd | Som förväntat. Samma OCR finns i flera bolag → BUG-013 | PASS | `qa-bankfiler.test.ts` |
+| QA-BANK-02 | Bankfiler | camt.054 med uttag (DBIT), samma transaktion två gånger i samma fil | Lokal | qa-bug004 | 2026-12-10 | Auto-API, DB | Uttag bokas inte, dubbletten upptäcks | 1 bokförd, 1 uttag kvar att hantera, 1 dubblett | PASS | samma |
+| QA-BANK-03 | Bankfiler | Ny betalning med OCR för en redan betald faktura | Lokal | qa-bug004 | 2026-12-10 | Auto-API, DB | Ingen överbetalning, pengarna blir tillgodo | Saldo 0, hela beloppet ej fördelat | PASS | samma |
+| QA-BANK-04 | Bankfiler | Betalning med OCR för en krediterad faktura | Lokal | qa-bug004 | 2026-12-10 | Auto-API, DB | Tillgodo, inga negativa saldon | Som förväntat | PASS | samma |
+| QA-BANK-05 | Bankfiler | Fakturan betalas manuellt (Swish) mellan inläsning och bokföring | Lokal | qa-bug004 | 2026-12-10 | Auto-API, DB | Inte överbetald, överskottet blir tillgodo | Som förväntat | PASS | samma |
+| QA-BANK-06 | Bankfiler | Tom fil, skräptext, binärfil, avbruten XML, XML med entitetsexpansion, negativt belopp, euro, BgMax utan slutpost | Lokal | qa-bug004 | 2026-12-10 | Auto-API | 400 med förklaring, under 5 s, aldrig 500 | 8 av 8 | PASS | samma |
+| QA-BANK-07 | Bankfiler | camt-post med status PDNG (ej bokförd hos banken) | Lokal | qa-bug004 | 2026-12-10 | Auto | Läses inte in som betalning | Hoppas över | PASS | engångskontroll |
+| QA-BANK-08 | Bankfiler | Testfil från Bankgirot | Lokal | qa-bug004 | 2026-12-10 | Auto-API | Märks och kan inte bokas som riktig | Märks men kan bokas → BUG-012 | PARTIAL | `qa-bankfiler.test.ts` |
+| QA-BANK-09 | Reskontra | Efter alla filer: inbetalt = fördelat + ej fördelat + återbetalt, en betalning per bokförd transaktion | Lokal | qa-bug004 | 2026-12-10 | DB | Lika | Lika | PASS | samma |
 | QA-MAIL-10 | E-post | Regressionstest misslyckas utan rättningen | Lokal | 94ac0fa + test | 2026-12-10 | Auto-API | Testerna röda | 8 av 11 röda | PASS | körning mot gamla `delivery.ts` |
 
 ## Inte verifierat
