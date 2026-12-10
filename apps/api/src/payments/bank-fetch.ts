@@ -433,7 +433,7 @@ async function notify(c: ConnectionRow, s: RunSummary, imported: (ImportResult &
   ];
   await deliverEmail(
     {
-      fromName: 'Fastighetssystemet',
+      fromName: 'TerraMetry',
       to: c.notify_email!,
       subject: s.status === 'error' ? 'Problem vid hämtning av inbetalningar' : `${s.unmatched} inbetalningar att hantera`,
       text: lines.join('\n'),

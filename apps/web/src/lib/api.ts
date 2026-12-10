@@ -105,6 +105,7 @@ export interface Company {
   fiscalYearStart: number;
   hogiaClientId: string | null;
   invoiceEmail: string | null;
+  emailSenderName: string | null;
   fTax: boolean;
   invoiceFooter: string | null;
   roundToKrona: boolean;

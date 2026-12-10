@@ -68,9 +68,30 @@ export interface OutgoingMail {
   attachments: { filename: string; content: Buffer; contentType?: string }[];
 }
 
-/** Avsändaradress: MAIL_FROM, SMTP_FROM, bolagets fakturamejl eller en platshållare. */
+/**
+ * Avsändaradress: MAIL_FROM, SMTP_FROM, bolagets fakturamejl eller en platshållare.
+ * Skrivs MAIL_FROM som "Namn <adress>" används bara adressen; namnet är alltid bolagets.
+ */
 export function senderAddress(companyEmail?: string | null): string {
-  return process.env.MAIL_FROM?.trim() || process.env.SMTP_FROM?.trim() || companyEmail || 'no-reply@example.se';
+  const raw = process.env.MAIL_FROM?.trim() || process.env.SMTP_FROM?.trim() || companyEmail || 'no-reply@example.se';
+  return raw.match(/<([^<>\s]+@[^<>\s]+)>/)?.[1] ?? raw;
+}
+
+/** Namnet som syns som avsändare i inkorgen: bolagets avsändarnamn, annars bolagets namn. */
+export function senderName(c: { name: string; emailSenderName?: string | null }): string {
+  return c.emailSenderName?.trim() || c.name;
+}
+
+/**
+ * Sista stycket i mejl som skickas för ett bolags räkning. Avsändaradressen är gemensam
+ * (till exempel avier@terrametry.se), så texten säger tydligt vilket bolag som skickar
+ * och att ett svar går till bolaget.
+ */
+export function senderNote(c: { name: string; orgNr?: string | null; invoiceEmail?: string | null }): string {
+  return (
+    `\n\n--\nDetta mejl skickas av ${c.name}${c.orgNr ? ` (org.nr ${c.orgNr})` : ''}.` +
+    (c.invoiceEmail ? ` Har du frågor kan du svara på mejlet, så kommer svaret till ${c.name} (${c.invoiceEmail}).` : '')
+  );
 }
 
 /** Null om adressen får ta emot e-post, annars en förklaring till varför den spärras. */
@@ -178,11 +199,11 @@ function mailFor(d: InvoiceDetail, pdf: Buffer, to: string): OutgoingMail {
       `OCR-nummer: ${d.ocr}\n\nVänliga hälsningar\n${d.company.name}` +
       (d.company.invoiceEmail ? `\n${d.company.invoiceEmail}` : '');
   return {
-    fromName: d.company.name,
+    fromName: senderName(d.company),
     replyTo: d.company.invoiceEmail,
     to,
     subject: `${title} ${d.invoiceNr} från ${d.company.name}`,
-    text,
+    text: text + senderNote(d.company),
     attachments: [{ filename: `${title.toLowerCase()}-${d.invoiceNr}.pdf`, content: pdf, contentType: 'application/pdf' }],
   };
 }

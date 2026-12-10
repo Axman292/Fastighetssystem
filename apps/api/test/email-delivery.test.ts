@@ -99,3 +99,28 @@ describe('e-postutskick', () => {
     await expect(deliverEmail(mail('test@gmail.com'), 'c')).rejects.toThrow(/BREVO_API_KEY/);
   });
 });
+
+describe('avsändare för bolagets räkning', () => {
+  it('använder bara adressen om MAIL_FROM skrivs som "Namn <adress>"', async () => {
+    const { senderAddress } = await import('../src/billing/delivery');
+    process.env.MAIL_FROM = 'TerraMetry <avier@terrametry.se>';
+    expect(senderAddress('hyror@example.se')).toBe('avier@terrametry.se');
+    process.env.MAIL_FROM = 'avier@terrametry.se';
+    expect(senderAddress('hyror@example.se')).toBe('avier@terrametry.se');
+  });
+
+  it('avsändarnamnet är bolagets eget namn om inget annat angetts', async () => {
+    const { senderName } = await import('../src/billing/delivery');
+    expect(senderName({ name: 'P Dahlqvist Förvaltning AB' })).toBe('P Dahlqvist Förvaltning AB');
+    expect(senderName({ name: 'P Dahlqvist Förvaltning AB', emailSenderName: '  ' })).toBe('P Dahlqvist Förvaltning AB');
+    expect(senderName({ name: 'P Dahlqvist Förvaltning AB', emailSenderName: 'PDF Hyresavier' })).toBe('PDF Hyresavier');
+  });
+
+  it('brödtexten säger vilket bolag som skickar och vart svaret går', async () => {
+    const { senderNote } = await import('../src/billing/delivery');
+    const note = senderNote({ name: 'Fastighets Hemporten K AB', orgNr: '556000-0000', invoiceEmail: 'hyror@example.se' });
+    expect(note).toContain('Detta mejl skickas av Fastighets Hemporten K AB (org.nr 556000-0000).');
+    expect(note).toContain('svaret till Fastighets Hemporten K AB (hyror@example.se)');
+    expect(senderNote({ name: 'Bolaget AB' })).not.toContain('svara');
+  });
+});

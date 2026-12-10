@@ -378,7 +378,7 @@ export async function companyInfo(client: PoolClient, companyId: string): Promis
   const info: CompanyInfo = (
     await client.query(
       `select name, org_nr as "orgNr", vat_nr as "vatNr", address_line as "addressLine", postal_code as "postalCode", city,
-              bankgiro, plusgiro, invoice_email as "invoiceEmail", f_tax as "fTax", invoice_footer as "invoiceFooter",
+              bankgiro, plusgiro, invoice_email as "invoiceEmail", email_sender_name as "emailSenderName", f_tax as "fTax", invoice_footer as "invoiceFooter",
               round_to_krona as "roundToKrona", color, invoice_accent as "invoiceAccent", invoice_logo_size as "invoiceLogoSize",
               invoice_show_name as "invoiceShowName", invoice_phone as "invoicePhone", invoice_website as "invoiceWebsite",
               invoice_message as "invoiceMessage",
@@ -402,6 +402,8 @@ export interface CompanyInfo {
   bankgiro: string | null;
   plusgiro: string | null;
   invoiceEmail: string | null;
+  /** Avsändarnamn i e-post (tomt = bolagets namn) */
+  emailSenderName?: string | null;
   fTax: boolean;
   invoiceFooter: string | null;
   roundToKrona: boolean;

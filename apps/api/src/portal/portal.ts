@@ -36,7 +36,7 @@ export async function portalSettings(client: PoolClient, companyId: string): Pro
 export async function portalCompany(client: PoolClient, companyId: string) {
   const c = (
     await client.query(
-      `select c.name, c.short_name as "shortName", c.color, c.invoice_accent as "invoiceAccent", c.invoice_email as "email",
+      `select c.name, coalesce(c.email_sender_name, c.name) as "senderName", c.short_name as "shortName", c.color, c.invoice_accent as "invoiceAccent", c.invoice_email as "email",
               c.invoice_phone as "phone", c.invoice_website as "website", c.bankgiro, c.plusgiro,
               c.address_line as "addressLine", c.postal_code as "postalCode", c.city,
               exists (select 1 from company_logo l where l.company_id = c.id) as "hasLogo",
@@ -112,7 +112,7 @@ export async function inviteCustomer(
   let mail: InviteResult['mail'];
   try {
     mail = await deliverEmail(
-      { fromName: co.name, to: email, replyTo: co.email, subject: `Välkommen till Mina sidor hos ${co.name}`, text, attachments: [] },
+      { fromName: co.senderName, to: email, replyTo: co.email, subject: `Välkommen till Mina sidor hos ${co.name}`, text, attachments: [] },
       `mina-sidor-inbjudan-${account.id}-${Date.now()}`,
     );
   } catch (err) {
