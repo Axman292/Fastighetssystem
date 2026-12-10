@@ -359,7 +359,7 @@ export async function sendDigest(client: PoolClient, companyIds: string[], onlyT
     const late = items.filter((i) => i.overdue).length;
     const { status } = await deliverEmail(
       {
-        fromName: 'Fastighetssystemet',
+        fromName: 'TerraMetry',
         to: r.email,
         subject: `Myndighetskrav: ${items.length} att hantera${late ? `, ${late} försenade` : ''}`,
         text: digestText(items, now.date, baseUrl, new Set(items.map((i) => i.companyId)).size > 1),

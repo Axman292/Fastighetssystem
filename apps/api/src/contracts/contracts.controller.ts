@@ -267,14 +267,17 @@ export class ContractsController {
     if (k.status === 'cancelled') throw new ConflictException('Avtalet är makulerat och kan inte skickas');
     const { data, buf } = await this.renderPdf(ctx, id);
     const company = await withContext(dbContext(ctx), async (_db, client) => {
-      const { rows } = await client.query('select name, invoice_email as "invoiceEmail" from company where id = $1', [k.companyId]);
-      return rows[0] as { name: string; invoiceEmail: string | null };
+      const { rows } = await client.query(
+        'select name, coalesce(email_sender_name, name) as "senderName", invoice_email as "invoiceEmail" from company where id = $1',
+        [k.companyId],
+      );
+      return rows[0] as { name: string; senderName: string; invoiceEmail: string | null };
     });
     let out: { status: 'sent' | 'test'; note: string | null };
     try {
       out = await deliverEmail(
         {
-          fromName: company.name,
+          fromName: company.senderName,
           to,
           replyTo: company.invoiceEmail,
           subject,

@@ -154,7 +154,7 @@ export function appUrl(req?: Request): string {
 
 export async function sendAuthMail(to: string, subject: string, text: string, fileBase: string) {
   try {
-    return await deliverEmail({ fromName: 'Fastighetssystem', to, subject, text, attachments: [] }, fileBase);
+    return await deliverEmail({ fromName: 'TerraMetry', to, subject, text, attachments: [] }, fileBase);
   } catch (err) {
     return { status: 'failed' as const, note: (err as Error).message };
   }

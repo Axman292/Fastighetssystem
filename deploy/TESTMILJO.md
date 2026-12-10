@@ -60,7 +60,7 @@ Renders gratisnivå spärrar SMTP-portarna, så e-post skickas via Brevos HTTP-A
 | Nyckel | Värde |
 | --- | --- |
 | `BREVO_API_KEY` | API-nyckeln från Brevo (*SMTP & API → API keys*). Klistra aldrig in den i chatten. |
-| `MAIL_FROM` | Avsändaradressen. Måste vara verifierad som avsändare i Brevo (*Senders, domains & dedicated IPs*). |
+| `MAIL_FROM` | Avsändaradressen, till exempel `avier@terrametry.se`. Domänen ska vara verifierad i Brevo (*Senders, domains & dedicated IPs → Domains*, med SPF och DKIM i DNS), annars skriver Brevo om en Gmail-adress till `...@brevosend.com`. Namnet i inkorgen är alltid bolagets (eller *Avsändarnamn i e-post* under Bolag), och svar går till bolagets fakturamejl. |
 | `EMAIL_ALLOWLIST` | De adresser som får ta emot e-post, kommaseparerade. `@domän.se` tillåter en hel domän. |
 | `EMAIL_BLOCKLIST` | Valfri. Adresser som **aldrig** får e-post, kommaseparerade, `@domän.se` spärrar en hel domän. Går före `EMAIL_ALLOWLIST`. Samma sak kan läggas in i appen under Administration → Användare → E-postspärr. |
 | `EMAIL_BLOCK_NAMES` | Valfri. Namnspärr: adresser på kunder, kontakter och bolag vars namn innehåller texten spärras. Standard `more hotel`. `off` stänger av. |

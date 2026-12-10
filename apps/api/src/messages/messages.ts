@@ -283,9 +283,12 @@ function firstName(name: string): string {
 }
 
 async function company(client: PoolClient, companyId: string) {
-  const { rows } = await client.query('select name, invoice_email as "invoiceEmail" from company where id = $1', [companyId]);
+  const { rows } = await client.query(
+    'select name, coalesce(email_sender_name, name) as "senderName", invoice_email as "invoiceEmail" from company where id = $1',
+    [companyId],
+  );
   if (!rows[0]) throw new NotFoundException('Bolaget finns inte');
-  return rows[0] as { name: string; invoiceEmail: string | null };
+  return rows[0] as { name: string; senderName: string; invoiceEmail: string | null };
 }
 
 export function deliveryConfig() {
@@ -431,7 +434,7 @@ export async function queuedCount(client: PoolClient, campaignId: string): Promi
  */
 export async function sendBatch(client: PoolClient, campaignId: string, limit = 25): Promise<number> {
   const { rows: c } = await client.query(
-    `select m.id, m.company_id as "companyId", co.name as "companyName", co.invoice_email as "replyTo"
+    `select m.id, m.company_id as "companyId", co.name as "companyName", coalesce(co.email_sender_name, co.name) as "senderName", co.invoice_email as "replyTo"
      from message_campaign m join company co on co.id = m.company_id where m.id = $1`,
     [campaignId],
   );
@@ -447,7 +450,7 @@ export async function sendBatch(client: PoolClient, campaignId: string, limit = 
       const out =
         r.channel === 'email'
           ? await deliverEmail(
-              { fromName: camp.companyName, to: r.recipient, replyTo: camp.replyTo, subject: r.subject, text: r.body, attachments: [] },
+              { fromName: camp.senderName, to: r.recipient, replyTo: camp.replyTo, subject: r.subject, text: r.body, attachments: [] },
               `utskick-${campaignId}-${r.id}`,
             )
           : await deliverSms({ from: smsSender(camp.companyName), to: r.recipient, text: r.body }, `utskick-${campaignId}-${r.id}`);
@@ -481,7 +484,7 @@ export async function sendTest(client: PoolClient, companyId: string, input: z.o
   if (content.sendEmail) {
     const to = input.email || fallbackEmail;
     const out = await deliverEmail(
-      { fromName: co.name, to, replyTo: co.invoiceEmail, subject: `[Prov] ${merge(content.subject, v)}`, text: merge(content.body, v), attachments: [] },
+      { fromName: co.senderName, to, replyTo: co.invoiceEmail, subject: `[Prov] ${merge(content.subject, v)}`, text: merge(content.body, v), attachments: [] },
       `utskick-prov-${Date.now()}`,
     );
     result.push({ channel: 'email', to, ...out });

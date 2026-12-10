@@ -111,7 +111,7 @@ export async function sendDigest(client: PoolClient, companyIds: string[], onlyT
     const urgent = items.filter((i) => i.severity === 'high').length;
     const { status } = await deliverEmail(
       {
-        fromName: 'Fastighetssystemet',
+        fromName: 'TerraMetry',
         to: r.email,
         subject: `Avtalsbevakning: ${items.length} ${items.length === 1 ? 'påminnelse' : 'påminnelser'}${urgent ? `, ${urgent} brådskande` : ''}`,
         text: digestText(items, now.date, baseUrl, new Set(items.map((i) => i.companyId)).size > 1),

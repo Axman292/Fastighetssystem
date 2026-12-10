@@ -309,8 +309,11 @@ export type Detail = NonNullable<Awaited<ReturnType<typeof loadDetail>>>;
 // ---------------------------------------------------------------------
 
 async function companyMail(client: PoolClient, companyId: string) {
-  return (await client.query('select name, invoice_email as "invoiceEmail" from company where id = $1', [companyId])).rows[0] as {
+  return (
+    await client.query('select name, coalesce(email_sender_name, name) as "senderName", invoice_email as "invoiceEmail" from company where id = $1', [companyId])
+  ).rows[0] as {
     name: string;
+    senderName: string;
     invoiceEmail: string | null;
   };
 }
@@ -353,7 +356,7 @@ export async function mailAndLog(
   let note: string | null = null;
   try {
     const r = await deliverEmail(
-      { fromName: c.name, replyTo: c.invoiceEmail, to, subject, text, attachments },
+      { fromName: c.senderName, replyTo: c.invoiceEmail, to, subject, text, attachments },
       `arende-${w.orderNr}-${what.replace(/\W+/g, '-')}-${Date.now()}`,
     );
     status = r.status;

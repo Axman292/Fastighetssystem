@@ -122,7 +122,7 @@ export class PortalAuthController {
     await limitOrThrow(`portal-request-email:${normalized}`, LIMIT_REQUEST_EMAIL.limit, LIMIT_REQUEST_EMAIL.windowMs);
     const accounts = (
       await getPool().query(
-        `select a.id, cu.name, c.name as company_name, c.invoice_email
+        `select a.id, cu.name, c.name as company_name, coalesce(c.email_sender_name, c.name) as sender_name, c.invoice_email
          from portal_account a
          join company c on c.id = a.company_id
          join customer cu on cu.id = a.customer_id
@@ -130,13 +130,13 @@ export class PortalAuthController {
          where a.email = $1 and a.status <> 'disabled' and c.active and s.enabled and cu.anonymized_at is null`,
         [normalized],
       )
-    ).rows as { id: string; name: string; company_name: string; invoice_email: string | null }[];
+    ).rows as { id: string; name: string; company_name: string; sender_name: string; invoice_email: string | null }[];
     for (const a of accounts) {
       const token = await issuePortalToken(a.id, 'login');
       const link = `${appUrl(req)}/mina-sidor/inloggning?token=${token}`;
       try {
         await deliverEmail(
-          { fromName: a.company_name, to: normalized, replyTo: a.invoice_email, subject: `Logga in på Mina sidor hos ${a.company_name}`, text: loginMailText(a.name, a.company_name, link), attachments: [] },
+          { fromName: a.sender_name, to: normalized, replyTo: a.invoice_email, subject: `Logga in på Mina sidor hos ${a.company_name}`, text: loginMailText(a.name, a.company_name, link), attachments: [] },
           `mina-sidor-inloggning-${a.id}-${Date.now()}`,
         );
       } catch {

@@ -11,7 +11,8 @@ import { CompanyMark } from '@/components/company-mark';
 import { COMPANY_COLORS, companyColor } from '@/lib/company-color';
 
 const invoiceSettingsFields: FormFieldDef[] = [
-  { key: 'invoiceEmail', label: 'E-post för fakturor', half: true, hint: 'Avsändare och svarsadress för avier' },
+  { key: 'invoiceEmail', label: 'E-post för fakturor', half: true, hint: 'Svarsadress för avier: svarar hyresgästen på mejlet hamnar svaret här' },
+  { key: 'emailSenderName', label: 'Avsändarnamn i e-post', half: true, hint: 'Namnet som syns i hyresgästens inkorg. Lämna tomt för bolagets namn.' },
   { key: 'fTax', label: 'Godkänd för F-skatt', type: 'checkbox' },
   { key: 'roundToKrona', label: 'Avrunda fakturor till hela kronor', type: 'checkbox' },
 ];

@@ -48,6 +48,8 @@ const companyFields = {
   fiscalYearStart: z.number().int().min(1).max(12).optional(),
   hogiaClientId: text.optional,
   invoiceEmail: z.string().trim().email('Ogiltig e-postadress').nullable().optional().or(z.literal('').transform(() => null)),
+  // Namnet som syns som avsändare i mottagarens inkorg. Tomt = bolagets namn.
+  emailSenderName: z.string().trim().max(70, 'Högst 70 tecken').nullable().optional().transform((v) => (v === '' ? null : v)),
   fTax: z.boolean().optional(),
   roundToKrona: z.boolean().optional(),
   // Påminnelseavgift i kronor, högst 60 kr enligt förordningen om ersättning för inkassokostnader

@@ -43,6 +43,7 @@ export const company = pgTable('company', {
   fiscalYearStart: smallint('fiscal_year_start').notNull().default(1),
   hogiaClientId: text('hogia_client_id'),
   invoiceEmail: text('invoice_email'),
+  emailSenderName: text('email_sender_name'),
   fTax: boolean('f_tax').notNull().default(true),
   invoiceFooter: text('invoice_footer'),
   roundToKrona: boolean('round_to_krona').notNull().default(true),

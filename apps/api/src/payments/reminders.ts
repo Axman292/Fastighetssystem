@@ -2,7 +2,7 @@ import type { PoolClient } from 'pg';
 import { addDays } from '../contracts/contract-rules';
 import { bankDayOnOrAfter } from '../billing/billing-rules';
 import { BillTo, billToFor, companyInfo, CompanyInfo, insertLines, issueInvoices, recalcInvoice } from '../billing/invoice-store';
-import { deliverEmail } from '../billing/delivery';
+import { deliverEmail, senderName, senderNote } from '../billing/delivery';
 import { kr } from '../billing/invoice-pdf';
 import { renderRemindersPdf } from './letters-pdf';
 
@@ -285,11 +285,11 @@ export async function sendReminders(client: PoolClient, ids: string[]): Promise<
         (c.invoiceEmail ? `\n${c.invoiceEmail}` : '');
       const { status, note } = await deliverEmail(
         {
-          fromName: c.name,
+          fromName: senderName(c),
           replyTo: c.invoiceEmail,
           to: r.recipient,
           subject: `${title}: faktura ${r.invoiceNr} från ${c.name}`,
-          text,
+          text: text + senderNote(c),
           attachments: [{ filename: `paminnelse-${r.invoiceNr}-${r.level}.pdf`, content: pdf, contentType: 'application/pdf' }],
         },
         `${r.companyId}-paminnelse-${r.invoiceNr}-${r.level}`,
