@@ -31,6 +31,12 @@ Gemensam grund för AI och regelbaserad automation i hela TerraMetry. Property a
 | AI-lager | `ai/` | Leverantörsoberoende (`AI_PROVIDER=none|fake|bedrock`), maskering, kostnadsreservation, schema-kontroll av svaret |
 | Morgonrunda | `morning-round.ts` | Regelbaserad daglig sammanställning |
 
+## Funktioner
+
+**AI-matchning av inbetalningar** (`ai_payment_match`, apps/api/src/intelligence/features/payment-match.ts). Tar bara inbetalningar som bankfilens vanliga regler lämnat utan kund. Kandidater (högst 8) tas fram med regler: exakt belopp, namn, avinummer/OCR i meddelandet och kundens totala skuld. En enda kandidat på exakt beloppet ger ett regelförslag utan AI. Annars väljer AI bland kandidaterna (alias K1–K8) och ett svar som inte är en kandidat kastas. Vid godkännande låses inbetalningen och avin och förslaget blir inaktuellt om inbetalningen hanterats, beloppet ändrats eller avins saldo ändrats. Godkännande kräver `payment.write`. Avvisade förslag föreslås inte igen på 30 dagar.
+
+**AI-tolkning av leverantörsfakturor** (`ai_supplier_invoice`, apps/api/src/intelligence/features/supplier-invoice.ts, nivå högst Rekommendationer). Endpoint `POST /intelligence/supplier-invoice/interpret` (PDF, kräver `supplier_invoice.write`) returnerar uppgifter för formuläret och registrerar inget. Skydd: leverantör bara på nummer i texten; fakturanummer, OCR, datum och belopp bara om de finns ordagrant i texten; netto + moms = att betala (±1 kr); momssats 25/12/6/0 % annars varning; konto bara ur kontoplanen och bara när leverantören saknar historik; inskannade PDF:er, bilder och text som liknar instruktioner till AI skickas aldrig. Tolkningen sparas som ett förslag som inte visas i inkorgen; `POST /intelligence/suggestions/:id/record` jämför med den registrerade fakturan och sätter godkänt eller ändrat (med fälten).
+
 ## Kostnadsskydd
 
 `app.reserve_ai_budget()` låser koncernens rad i `intelligence_control`, räknar månadens kostnad (faktisk kostnad, annars reservationen för anrop som inte är avräknade) och nekar om taket skulle passeras. Reservationen görs i en egen transaktion före anropet, så taket håller även vid samtidiga anrop och återförsök. Ett anrop som misslyckas utan känd kostnad behåller reservationen som kostnad. Standardtak 500 kr per månad, ändras av koncernadministratören.

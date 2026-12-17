@@ -4,6 +4,7 @@ import { BgMaxError, BgMaxPayment, parseBgMax, sameBankgiro } from './bgmax';
 import { CamtError, isCamt, parseCamt } from './camt';
 import { ConflictException } from '@nestjs/common';
 import { bookTransaction, matchPayment, TEST_FILE_MESSAGE } from './payment-store';
+import { publishEvent } from '../intelligence/events';
 
 /**
  * Gemensam inläsning av bankens inbetalningsfiler, oavsett om de laddas upp för hand
@@ -187,6 +188,8 @@ export async function importSections(
        m.status, m.rule, m.customerId, m.invoiceId, m.note],
     );
   }
+  // Automation Center: omatchade inbetalningar kan få matchningsförslag (bara om automationen är påslagen)
+  if (counts.unmatched && !parsed.test) await publishEvent(client, companyId, 'bank_file.imported', { type: 'bank_file', id: fileId }, { unmatched: counts.unmatched });
   let booked = 0;
   if (opts.autoBook && !parsed.test) booked = (await bookFile(client, companyId, fileId)).booked;
   return { id: fileId, companyId, payments: credits.length, totalOre: total, ...counts, booked };

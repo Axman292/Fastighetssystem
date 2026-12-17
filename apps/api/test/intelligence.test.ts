@@ -193,7 +193,7 @@ describe('allt är avstängt som standard', () => {
   });
 
   it('planerade mallar kan inte slås på och nivån kan inte överstiga mallens tak', async () => {
-    await admin.put('/intelligence/settings/ai_payment_match').send({ autonomy: 2 }).expect(400);
+    await admin.put('/intelligence/settings/cost_anomalies').send({ autonomy: 2 }).expect(400);
     await admin.put('/intelligence/settings/morning_round').send({ autonomy: 3 }).expect(400);
   });
 

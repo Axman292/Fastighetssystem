@@ -1,3 +1,4 @@
+import { formOnlyFeatures } from './suggestions';
 import type { PoolClient } from 'pg';
 import { activeAlerts } from '../contracts/alerts';
 import { today } from '../common/money';
@@ -154,9 +155,9 @@ export async function compileMorningRound(client: PoolClient, companyId: string,
   });
 
   const approvals = await q(
-    `select (select count(*)::int from ai_suggestion s where s.company_id = $1 and s.status = 'proposed') as suggestions,
+    `select (select count(*)::int from ai_suggestion s where s.company_id = $1 and s.status = 'proposed' and s.feature <> all($2::text[])) as suggestions,
             (select count(*)::int from supplier_invoice i where i.company_id = $1 and i.status = 'registered') as attest`,
-    [companyId],
+    [companyId, formOnlyFeatures()],
   );
   const pending = approvals[0].suggestions + approvals[0].attest;
   sections.push({
@@ -227,8 +228,6 @@ const planned: [string, string, string][] = [
   ['rent_adjustments_due', 'Kommande hyresjusteringar', 'Hittar avtal med index eller trappa som ska justeras och förbereder underlag.'],
   ['cost_anomalies', 'Avvikande kostnader', 'Jämför leverantörskostnader mot tidigare perioder och budget och flaggar avvikelser.'],
   ['open_work_orders', 'Uppföljning av öppna arbetsorder', 'Påminner om arbetsorder som legat för länge utan åtgärd.'],
-  ['ai_payment_match', 'AI-matchning av inbetalningar', 'Föreslår vilken avi en omatchad inbetalning hör till, med konkret underlag. Du godkänner.'],
-  ['ai_supplier_invoice', 'AI-tolkning av leverantörsfakturor', 'Läser bifogad faktura och föreslår leverantör, belopp, konto, fastighet, kostnadsställe och attestant.'],
 ];
 for (const [key, name, description] of planned) {
   registerTemplate({
