@@ -49,12 +49,22 @@ export interface SuggestionHandler {
   verify: (client: PoolClient, s: SuggestionRow, changes: Record<string, unknown> | null) => Promise<string | null>;
   /** Genomför förslaget med befintlig affärslogik. Kastar för att avbryta allt. */
   apply: (client: PoolClient, s: SuggestionRow, changes: Record<string, unknown> | null, ctx: RequestContext) => Promise<unknown>;
+  /**
+   * false för förslag som används direkt i ett formulär (till exempel en tolkad faktura).
+   * De visas inte i inkorgen "Att godkänna" medan de är öppna; utfallet sparas när formuläret sparas.
+   */
+  inbox?: boolean;
 }
 
 const HANDLERS = new Map<string, SuggestionHandler>();
 
 export function registerSuggestionHandler(h: SuggestionHandler): void {
   HANDLERS.set(h.feature, h);
+}
+
+/** Funktioner vars öppna förslag hör till ett formulär och inte till inkorgen. */
+export function formOnlyFeatures(): string[] {
+  return [...HANDLERS.values()].filter((h) => h.inbox === false).map((h) => h.feature);
 }
 
 export interface NewSuggestion {
@@ -118,6 +128,8 @@ export async function decide(
   decision: Decision,
   note: string | null,
   changes: Record<string, unknown> | null,
+  /** Anger om förslaget ändrades innan det användes; annars avgörs det av changes. */
+  modified?: boolean,
 ): Promise<{ status: string; outcome: unknown }> {
   const { rows } = await client.query(`select ${SUGGESTION_COLUMNS} from ai_suggestion s where s.id = $1 for update`, [id]);
   const s = rows[0] as SuggestionRow | undefined;
@@ -147,5 +159,6 @@ export async function decide(
     return { status: 'stale', outcome: { reason: stale } };
   }
   const outcome = await handler.apply(client, s, changes, ctx);
-  return mark(changes && Object.keys(changes).length ? 'modified' : 'approved', outcome);
+  const wasModified = modified ?? Boolean(changes && Object.keys(changes).length);
+  return mark(wasModified ? 'modified' : 'approved', outcome);
 }

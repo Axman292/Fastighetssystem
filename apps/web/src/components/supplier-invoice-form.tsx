@@ -5,6 +5,7 @@ import { Button, Card, ErrorNote, Field, Input, Select, cx } from './ui';
 import { api, ApiError } from '@/lib/api';
 import { fmtOre, todayIso } from '@/lib/format';
 import type { Account, Supplier, SupplierInvoiceDetail } from '@/lib/suppliers';
+import { InvoiceReader, type Interpretation } from './invoice-reader';
 
 interface DraftLine {
   accountNumber: string;
@@ -97,6 +98,8 @@ export function SupplierInvoiceForm({
   const [suggestedFrom, setSuggestedFrom] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
+  // Inläst PDF: bifogas och tolkningens utfall sparas när fakturan registreras
+  const [readFile, setReadFile] = useState<{ file: File; suggestionId: string | null } | null>(null);
 
   useEffect(() => {
     api<Supplier[]>('/suppliers').then((r) => setSuppliers(r.filter((s) => s.active || s.id === supplierId)));
@@ -144,6 +147,39 @@ export function SupplierInvoiceForm({
       setSuggestedFrom(s.fromInvoiceDate);
     } else if (s.defaultAccount) {
       setLines([emptyLine(s.defaultAccount)]);
+    }
+  }
+
+  /** Fyller i formuläret från en inläst PDF. Bara uppgifter som finns i tolkningen ändras. */
+  async function applyInterpretation(r: Interpretation, file: File) {
+    setReadFile({ file, suggestionId: r.suggestionId });
+    const f = r.fields;
+    const kr = (o?: number) => (o === undefined ? undefined : String(o / 100).replace('.', ','));
+    if (r.supplier && r.supplier.id !== supplierId) await pickSupplier(r.supplier.id);
+    if (f.kind) setKind(f.kind);
+    if (f.invoiceNr) setInvoiceNr(f.invoiceNr);
+    if (f.invoiceDate) setInvoiceDate(f.invoiceDate);
+    if (f.dueDate) setDueDate(f.dueDate);
+    if (f.ocr) setOcr(f.ocr);
+    if (f.description && !description) setDescription(f.description);
+    if (f.totalOre !== undefined) {
+      setNet(kr(f.netOre) ?? '');
+      setVat(kr(f.vatOre) ?? '');
+      setTotal(kr(f.totalOre) ?? '');
+    }
+    if (f.accountNumber || f.propertyId) {
+      const p = properties.find((x) => x.id === f.propertyId);
+      setLines((cur) =>
+        cur.map((l, i) =>
+          i === 0
+            ? {
+                ...l,
+                accountNumber: l.accountNumber || f.accountNumber || '',
+                ...(f.propertyId && !l.propertyId ? { propertyId: f.propertyId, objectId: '', vatDeductible: deductibleFor(p) } : {}),
+              }
+            : l,
+        ),
+      );
     }
   }
 
@@ -214,6 +250,7 @@ export function SupplierInvoiceForm({
         onSaved(initial.id);
       } else {
         const r = await api<{ id: string }>('/supplier-invoices', { method: 'POST', body });
+        if (readFile) await afterSave(r.id, readFile);
         onSaved(r.id);
       }
     } catch (err) {
@@ -223,10 +260,23 @@ export function SupplierInvoiceForm({
     }
   }
 
+  /** Bifogar den inlästa PDF:en och sparar hur väl tolkningen stämde. Fel här stoppar inte registreringen. */
+  async function afterSave(invoiceId: string, read: { file: File; suggestionId: string | null }) {
+    try {
+      const fd = new FormData();
+      fd.append('file', read.file);
+      await fetch(`/api/supplier-invoices/${invoiceId}/document`, { method: 'POST', body: fd, credentials: 'same-origin' });
+      if (read.suggestionId) await api(`/intelligence/suggestions/${read.suggestionId}/record`, { method: 'POST', body: { invoiceId } });
+    } catch {
+      // Fakturan är registrerad; PDF:en kan bifogas på fakturasidan
+    }
+  }
+
   const accountLabel = (a: Account) => `${a.number} ${a.name}`;
 
   return (
     <form onSubmit={submit} className="space-y-6">
+      {!initial && <InvoiceReader onResult={applyInterpretation} />}
       <Card className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-3.5 p-5">
         <div className="col-span-2">
           <Field label="Leverantör" error={fe('supplierId')}>

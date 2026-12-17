@@ -1,25 +1,28 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { parse } from '../common/validation';
 import { withContext } from '../db/db';
 import { Ctx, dbContext, readableCompanyIds, RequestContext, requireCompany, requireGroupAdmin } from '../auth/request-context';
 import { registerDashboardExtra } from '../dashboard/extras';
-import { ACTIONS, AUTONOMY_LABELS } from './autonomy';
-import { loadControl, SETTING_COLUMNS } from './control';
+import { ACTIONS, AUTONOMY, AUTONOMY_LABELS } from './autonomy';
+import { isPaused, loadControl, loadSetting, SETTING_COLUMNS } from './control';
 import { currentProvider } from './ai/provider';
 import { compileMorningRound } from './morning-round';
 import './features/payment-match';
+import { compareWithInvoice, FEATURE as SUPPLIER_INVOICE_FEATURE, interpretSupplierInvoice, invoiceForComparison } from './features/supplier-invoice';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { contentMatchesType } from '../common/file-check';
 import { allTemplates, getTemplate } from './registry';
 import { enqueue, RUN_COLUMNS, runNow } from './runner';
-import { decide, SUGGESTION_COLUMNS } from './suggestions';
+import { decide, formOnlyFeatures, SUGGESTION_COLUMNS } from './suggestions';
 
 export const READ = 'automation.read';
 export const MANAGE = 'automation.manage';
 
 // Kortet "Att godkänna" på startsidan när det finns öppna förslag
 registerDashboardExtra(async (client) => {
-  const { rows } = await client.query(`select count(*)::int as n from ai_suggestion where status = 'proposed'`);
+  const { rows } = await client.query(`select count(*)::int as n from ai_suggestion where status = 'proposed' and feature <> all($1::text[])`, [formOnlyFeatures()]);
   if (!rows[0].n) return null;
   return { key: 'ai_suggestions', label: 'Att godkänna', value: String(rows[0].n), sub: 'förslag från automation och AI', href: '/automation?tab=forslag', tone: 'warn' };
 });
@@ -241,9 +244,9 @@ export class IntelligenceController {
            from ai_suggestion s join company co on co.id = s.company_id
            left join app_user u on u.id = s.decided_by
            left join ai_call c on c.id = s.ai_call_id
-           where ($1::text is null or s.status = $1)
+           where ($1::text is null or s.status = $1) and not (s.status = 'proposed' and s.feature = any($2::text[]))
            order by s.created_at desc limit 200`,
-          [status ?? null],
+          [status ?? null, formOnlyFeatures()],
         )
       ).rows,
     );
@@ -253,7 +256,50 @@ export class IntelligenceController {
   @HttpCode(200)
   decide(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const data = parse(decideSchema, body);
-    return withContext(dbContext(ctx), (_db, client) => decide(client, ctx, id, data.decision, data.note ?? null, data.changes ?? null));
+    return withContext(dbContext(ctx), async (_db, client) => {
+      const f = (await client.query(`select feature from ai_suggestion where id = $1`, [id])).rows[0];
+      if (f && data.decision === 'approve' && formOnlyFeatures().includes(f.feature)) throw new ConflictException('Förslaget används i formuläret och godkänns när fakturan sparas');
+      return decide(client, ctx, id, data.decision, data.note ?? null, data.changes ?? null);
+    });
+  }
+
+  /** Om AI-tolkning av leverantörsfakturor är påslagen i valt bolag (styr knappen i formuläret). */
+  @Get('supplier-invoice/enabled')
+  interpretEnabled(@Ctx() ctx: RequestContext) {
+    const companyId = requireCompany(ctx, 'supplier_invoice.write');
+    return withContext(dbContext(ctx), async (_db, client) => {
+      const setting = await loadSetting(client, companyId, SUPPLIER_INVOICE_FEATURE);
+      return { enabled: setting.autonomy >= AUTONOMY.RECOMMEND && !(await isPaused(client, ctx.groupId)) };
+    });
+  }
+
+  /** Läser en leverantörsfaktura (PDF) och returnerar uppgifter för formuläret. Inget registreras. */
+  @Post('supplier-invoice/interpret')
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 15 * 1024 * 1024 } }))
+  interpret(@Ctx() ctx: RequestContext, @UploadedFile() file?: Express.Multer.File) {
+    const companyId = requireCompany(ctx, 'supplier_invoice.write');
+    if (!file?.buffer?.length) throw new BadRequestException('Välj en fil');
+    const mime = file.mimetype || 'application/octet-stream';
+    if (!/^(application\/pdf|image\/(png|jpeg|webp|tiff))$/.test(mime)) throw new BadRequestException('Läs in fakturan som PDF');
+    if (!contentMatchesType(mime, file.buffer)) throw new BadRequestException('Filens innehåll stämmer inte med filtypen');
+    return interpretSupplierInvoice(dbContext(ctx), companyId, { buffer: file.buffer, mimetype: mime, sha256: createHash('sha256').update(file.buffer).digest('hex') });
+  }
+
+  /** Sparar utfallet av en tolkad faktura när den har registrerats: oförändrad eller ändrad, och vilka fält. */
+  @Post('suggestions/:id/record')
+  @HttpCode(200)
+  record(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const data = parse(z.object({ invoiceId: z.string().uuid() }), body);
+    return withContext(dbContext(ctx), async (_db, client) => {
+      const s = (await client.query(`select ${SUGGESTION_COLUMNS} from ai_suggestion s where s.id = $1`, [id])).rows[0];
+      if (!s) throw new NotFoundException('Förslaget finns inte');
+      if (s.feature !== SUPPLIER_INVOICE_FEATURE) throw new BadRequestException('Bara tolkade fakturor sparas så här');
+      const inv = await invoiceForComparison(client, data.invoiceId);
+      if (!inv) throw new NotFoundException('Fakturan finns inte i bolaget');
+      const changed = compareWithInvoice(s, inv);
+      return decide(client, ctx, id, 'approve', null, { invoiceId: data.invoiceId, changed }, changed.length > 0);
+    });
   }
 
   /** Morgonrundan: senaste sparade körning per bolag och en färsk sammanställning. */
