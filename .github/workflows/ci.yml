@@ -113,3 +113,20 @@ jobs:
             api.log
             web.log
           retention-days: 14
+
+  container:
+    name: Produktionscontainer
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      # Bygger samma container som produktionen (deploy/produktion) så att Dockerfile inte slutar fungera,
+      # och kontrollerar att den vägrar starta utan hemligheter.
+      - name: Bygg containern
+        run: docker build -t terrametry:ci .
+      - name: Vägrar starta utan hemligheter
+        run: |
+          set +e
+          out=$(timeout 60 docker run --rm -e NODE_ENV=production -e DATABASE_URL=postgres://x@127.0.0.1:1/x terrametry:ci node apps/api/dist/main.js 2>&1)
+          echo "$out" | tail -5
+          echo "$out" | grep -q "API:et startar inte"

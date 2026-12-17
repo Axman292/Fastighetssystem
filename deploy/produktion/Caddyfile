@@ -1,0 +1,22 @@
+# Caddy hämtar och förnyar https-certifikatet (Let's Encrypt) själv för domänen i DOMAIN.
+{$DOMAIN} {
+	encode zstd gzip
+	# Klientens IP skickas vidare i X-Forwarded-For, så att inloggningsspärren räknar rätt adress
+	reverse_proxy app:3000 {
+		header_up X-Forwarded-For {remote_host}
+	}
+	# Uppladdningar får vara högst 80 MB (importer); API:et har egna, lägre gränser för övrigt
+	request_body {
+		max_size 80MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	log {
+		output file /data/access.log {
+			roll_size 20MiB
+			roll_keep 10
+		}
+	}
+}
