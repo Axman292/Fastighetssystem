@@ -44,6 +44,7 @@ const PAGES = [
   '/import',
   '/anvandare',
   '/dataskydd',
+  '/automation',
   '/logg',
   '/konto',
 ];

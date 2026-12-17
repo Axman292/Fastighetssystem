@@ -20,7 +20,7 @@ export const MANAGE = 'automation.manage';
 registerDashboardExtra(async (client) => {
   const { rows } = await client.query(`select count(*)::int as n from ai_suggestion where status = 'proposed'`);
   if (!rows[0].n) return null;
-  return { key: 'ai_suggestions', label: 'Att godkänna', value: String(rows[0].n), sub: 'förslag från automation och AI', href: '/automation#forslag', tone: 'warn' };
+  return { key: 'ai_suggestions', label: 'Att godkänna', value: String(rows[0].n), sub: 'förslag från automation och AI', href: '/automation?tab=forslag', tone: 'warn' };
 });
 
 /** Bolag där användaren har rättigheten, bland de bolag som anropet läser. */
@@ -131,6 +131,21 @@ export class IntelligenceController {
       );
       return (await client.query(`select ${SETTING_COLUMNS} from automation_setting s where s.id = $1`, [rows[0].id])).rows[0];
     });
+  }
+
+  /** Användare i valt bolag som kan vara ansvariga för en automation. */
+  @Get('people')
+  people(@Ctx() ctx: RequestContext) {
+    const companyId = requireCompany(ctx, MANAGE);
+    return withContext(dbContext(ctx, [companyId]), async (_db, client) =>
+      (
+        await client.query(
+          `select u.id, u.name from membership m join app_user u on u.id = m.user_id
+           where m.company_id = $1 and (m.valid_until is null or m.valid_until >= current_date) order by u.name`,
+          [companyId],
+        )
+      ).rows,
+    );
   }
 
   /** Nödstopp: pausar all automation och alla AI-anrop i hela koncernen. */
