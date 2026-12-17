@@ -227,7 +227,6 @@ const planned: [string, string, string][] = [
   ['rent_adjustments_due', 'Kommande hyresjusteringar', 'Hittar avtal med index eller trappa som ska justeras och förbereder underlag.'],
   ['cost_anomalies', 'Avvikande kostnader', 'Jämför leverantörskostnader mot tidigare perioder och budget och flaggar avvikelser.'],
   ['open_work_orders', 'Uppföljning av öppna arbetsorder', 'Påminner om arbetsorder som legat för länge utan åtgärd.'],
-  ['ai_payment_match', 'AI-matchning av inbetalningar', 'Föreslår vilken avi en omatchad inbetalning hör till, med konkret underlag. Du godkänner.'],
   ['ai_supplier_invoice', 'AI-tolkning av leverantörsfakturor', 'Läser bifogad faktura och föreslår leverantör, belopp, konto, fastighet, kostnadsställe och attestant.'],
 ];
 for (const [key, name, description] of planned) {

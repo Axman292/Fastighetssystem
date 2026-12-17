@@ -9,6 +9,7 @@ import { ACTIONS, AUTONOMY_LABELS } from './autonomy';
 import { loadControl, SETTING_COLUMNS } from './control';
 import { currentProvider } from './ai/provider';
 import { compileMorningRound } from './morning-round';
+import './features/payment-match';
 import { allTemplates, getTemplate } from './registry';
 import { enqueue, RUN_COLUMNS, runNow } from './runner';
 import { decide, SUGGESTION_COLUMNS } from './suggestions';

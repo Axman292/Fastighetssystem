@@ -31,6 +31,10 @@ Gemensam grund för AI och regelbaserad automation i hela TerraMetry. Property a
 | AI-lager | `ai/` | Leverantörsoberoende (`AI_PROVIDER=none|fake|bedrock`), maskering, kostnadsreservation, schema-kontroll av svaret |
 | Morgonrunda | `morning-round.ts` | Regelbaserad daglig sammanställning |
 
+## Funktioner
+
+**AI-matchning av inbetalningar** (`ai_payment_match`, apps/api/src/intelligence/features/payment-match.ts). Tar bara inbetalningar som bankfilens vanliga regler lämnat utan kund. Kandidater (högst 8) tas fram med regler: exakt belopp, namn, avinummer/OCR i meddelandet och kundens totala skuld. En enda kandidat på exakt beloppet ger ett regelförslag utan AI. Annars väljer AI bland kandidaterna (alias K1–K8) och ett svar som inte är en kandidat kastas. Vid godkännande låses inbetalningen och avin och förslaget blir inaktuellt om inbetalningen hanterats, beloppet ändrats eller avins saldo ändrats. Godkännande kräver `payment.write`. Avvisade förslag föreslås inte igen på 30 dagar.
+
 ## Kostnadsskydd
 
 `app.reserve_ai_budget()` låser koncernens rad i `intelligence_control`, räknar månadens kostnad (faktisk kostnad, annars reservationen för anrop som inte är avräknade) och nekar om taket skulle passeras. Reservationen görs i en egen transaktion före anropet, så taket håller även vid samtidiga anrop och återförsök. Ett anrop som misslyckas utan känd kostnad behåller reservationen som kostnad. Standardtak 500 kr per månad, ändras av koncernadministratören.
