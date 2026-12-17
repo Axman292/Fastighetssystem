@@ -1,0 +1,16 @@
+# Byggs om i containern: aldrig lokala beroenden, byggen eller hemligheter
+**/node_modules
+**/dist
+**/.next
+**/outbox
+**/*.log
+**/*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.git
+.github
+docs/skarmbilder
+apps/e2e/test-results
+apps/e2e/playwright-report
+deploy/produktion/backup

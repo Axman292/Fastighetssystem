@@ -94,6 +94,14 @@ Miljö "Lokal" = isolerad PostgreSQL 16 och API i Claudes molnmaskin, `TZ=Europe
 | QA-DEP-A6-1 | Beroenden | zod 4: svenska meddelanden, null-fält, eget typfel, PATCH utan standardvärden | Lokal | A6 | 2026-12-10 | Auto-API | Samma beteende som med zod 3 | Som förväntat; två tester fångade att zod 4 satte standardvärden vid ändring, rättat med `withoutDefaults` | PASS | `validation.test.ts`, hela sviten 550/550 |
 | QA-FIN-15 | Påminnelser | Påminnelseavgift utan och med markering "avtalad" | Lokal | A3 | 2026-12-10 | Auto-API | 0 kr utan, 60 kr med | Som förväntat | PASS | samma |
 | QA-MAIL-10 | E-post | Regressionstest misslyckas utan rättningen | Lokal | 94ac0fa + test | 2026-12-10 | Auto-API | Testerna röda | 8 av 11 röda | PASS | körning mot gamla `delivery.ts` |
+| QA-A8-1 | Testmånad | Avisering januari 2027: bostad, parkering, lokal med moms, öresavrundning upp och ned | Lokal | A8 | 2026-12-17 | Auto-API, DB | Varje avi lika med egen facit på öret, giltig OCR, förfallodag bankdag, obruten nummerserie | Som förväntat | PASS | `qa-a8-testmanad.test.ts` |
+| QA-A8-2 | Testmånad | Autogiro från medgivande till bokförd dragning, camt.054 med överbetalning och delbetalning, restbetalning | Lokal | A8 | 2026-12-17 | Auto-API, Simulerad (Bankgirots och bankens filer) | Betalt, delbetalt, 100 kr tillgodo | Som förväntat | PASS | samma |
+| QA-A8-3 | Testmånad | Kreditering, påminnelse med avgift, dröjsmålsränta på obetald och på för sent betald avi | Lokal | A8 | 2026-12-17 | Auto-API | Ränta = 10 % per dag på 365 dagar från dagen efter förfallodagen, ingen ränta på avgift eller krediterad avi | Som förväntat | PASS | samma |
+| QA-A8-4 | Testmånad | SIE-filer december och januari mot facit, och kundreskontra kund för kund | Lokal | A8 | 2026-12-17 | Auto-API | Varje verifikation balanserar, alla åtta konton lika med facit, 1510 = reskontran | Som förväntat. Filerna och facit lämnade till ägaren för inläsning i en testklient i Hogia (ännu inte inläst) | PARTIAL | samma |
+| QA-A7-1 | Drift | Produktionscontainer med PostgreSQL 17 och Caddy (https) | Lokal Docker | A7 | 2026-12-17 | Manuell, curl | Migrerar, `/api/health` ok, inloggning, säkerhetsrubriker, svensk tid, kör som icke-root | Som förväntat | PASS | `deploy/produktion` |
+| QA-A7-2 | Drift | Förfalskad `X-Forwarded-For` genom Caddy | Lokal Docker | A7 | 2026-12-17 | Manuell, DB | Inloggningsloggen visar verklig avsändare | Som förväntat | PASS | samma |
+| QA-A7-3 | Drift | Container utan hemligheter | Lokal Docker, CI | A7 | 2026-12-17 | Auto | Vägrar starta med förklaring | Som förväntat | PASS | CI-jobbet "Produktionscontainer" |
+| QA-A7-4 | Drift | `backup.sh` (krypterad och okrypterad) och `aterstall-prov.sh` | Lokal + lokal Docker | A7 | 2026-12-17 | Manuell | Kopian läses tillbaka i tom provdatabas, reskontran går ihop, provdatabasen tas bort | Som förväntat | PASS | samma |
 
 ## Inte verifierat
 
