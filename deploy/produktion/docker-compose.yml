@@ -1,0 +1,75 @@
+# Produktion på en egen server (t.ex. UpCloud Stockholm): TerraMetry, PostgreSQL och Caddy (https).
+# Hemligheterna ligger i filen .env bredvid denna fil på servern, aldrig i git. Mall: env.exempel.
+# Starta:   docker compose up -d --build
+# Se:       PRODUKTION.md
+
+services:
+  app:
+    build:
+      context: ../..
+    restart: unless-stopped
+    # Liten init-process som tar hand om signaler, så att API och webb stängs snyggt vid omstart
+    init: true
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://terrametry:${POSTGRES_PASSWORD}@db:5432/terrametry
+      COOKIE_SECURE: "true"
+      NODE_ENV: production
+      # Servern har mer minne än Renders gratisnivå
+      NODE_OPTIONS: --max-old-space-size=768
+      # Aldrig påhittade data i produktion
+      DEMO_DATA: "false"
+      TEST_COMPANY_DATA: "false"
+    volumes:
+      - outbox:/data/outbox
+    depends_on:
+      db:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "10" }
+
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: terrametry
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD saknas i .env}
+      POSTGRES_DB: terrametry
+      TZ: Europe/Stockholm
+      PGTZ: Europe/Stockholm
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Databasen nås bara inifrån servern, aldrig från internet
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U terrametry -d terrametry"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN saknas i .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
+volumes:
+  pgdata:
+  outbox:
+  caddy_data:
+  caddy_config:

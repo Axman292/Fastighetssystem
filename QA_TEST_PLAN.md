@@ -91,3 +91,8 @@ Status per område. Detaljer per testfall står i `QA_TEST_RESULTS.md`.
 - Slutrapport på svenska med betyg per område: Claude Doc "TerraMetry – slutrapport kvalitetssäkring".
 - Kvar: BUG-002, 007, 012, 013, 018; A2 (säkerhetshuvuden, väntar på ägarens klartecken); A4, A5 (GDPR för autogiro och nycklar); retroaktiv hyresjustering mot facit; riktiga utskick i testmiljön; Hogia-jämförelse.
 - E-postspärren respekterades hela tiden: inga riktiga e-post eller sms skickades under kvalitetssäkringen.
+
+**2026-12-17, A7 och A8**
+- A8: `qa-a8-testmanad.test.ts` kör en hel månad (avisering, Autogiro, camt.054, kreditering, påminnelse, ränta, SIE för december och januari) mot egen facit. Med `A8_UT=<mapp>` sparas SIE-filerna och `A8_facit.md` för inläsning i en testklient i Hogia.
+- A7: `Dockerfile`, `deploy/produktion/` (compose med PostgreSQL och Caddy, `backup.sh`, `aterstall-prov.sh`, guiden `PRODUKTION.md`) och CI-jobbet "Produktionscontainer". Prövat lokalt i Docker, inte på en riktig server. Ingen server är köpt.
+- Kvar för ägaren: välja och köpa server, läsa in SIE-filerna i en testklient i Hogia och jämföra med facit.
