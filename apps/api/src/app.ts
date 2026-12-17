@@ -54,6 +54,8 @@ import { PortalAuthController, PortalController } from './portal/portal.controll
 import { PortalAdminController } from './portal/portal-admin.controller';
 import { TasksController } from './tasks/tasks.controller';
 import { MyWorkController } from './tasks/my-work.controller';
+import { IntelligenceController } from './intelligence/intelligence.controller';
+import { AutomationScheduler } from './intelligence/runner';
 
 @Module({
   controllers: [
@@ -110,12 +112,14 @@ import { MyWorkController } from './tasks/my-work.controller';
     PortalAdminController,
     TasksController,
     MyWorkController,
+    IntelligenceController,
   ],
   providers: [
     AuthService,
     GdprScheduler,
     ContractAlertScheduler,
     ComplianceAlertScheduler,
+    AutomationScheduler,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: DbErrorsFilter },
   ],
