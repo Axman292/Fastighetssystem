@@ -175,11 +175,11 @@ function MorningRoundView({ overview }: { overview: Overview }) {
         return (
           <section key={r.companyId}>
             {data.live.length > 1 && <h2 className="mb-3 text-[15px] font-semibold">{nameOf(r.companyId)}</h2>}
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {r.sections.map((s) => (
-                <Card key={s.key} className="flex flex-col px-4 py-3.5">
+                <Card key={s.key} className="flex min-w-0 flex-col px-4 py-3.5">
                   <div className="flex items-start justify-between gap-2">
-                    <Link href={s.href} className="text-[13px] font-medium text-ink hover:text-accent">
+                    <Link href={s.href} className="min-w-0 text-[13px] font-medium text-ink hover:text-accent">
                       {s.label}
                     </Link>
                     {s.count > 0 ? <Badge tone={TONE[s.tone]}>{s.count}</Badge> : <Badge>0</Badge>}
