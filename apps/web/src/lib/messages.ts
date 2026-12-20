@@ -149,3 +149,99 @@ export function channelsLabel(c: { sendEmail: boolean; sendSms: boolean; publish
   const list = [c.sendEmail && 'E-post', c.sendSms && 'SMS', c.publishPortal && 'Mina sidor'].filter(Boolean) as string[];
   return list.length > 1 ? `${list.slice(0, -1).join(', ')} och ${list[list.length - 1]}` : (list[0] ?? '');
 }
+
+// -------------------------------------------------------------------- brev
+
+export interface LetterAddress {
+  careOf?: string | null;
+  addressLine?: string | null;
+  postalCode?: string | null;
+  city?: string | null;
+  country?: string;
+}
+
+export interface Letter {
+  id: string;
+  companyId: string;
+  companyName: string;
+  letterNr: number;
+  name: string;
+  subject: string;
+  recipientCount: number;
+  missingAddress: number;
+  printedAt: string | null;
+  createdAt: string;
+  createdByName: string | null;
+}
+
+export interface LetterRecipient {
+  id: string;
+  customerId: string | null;
+  customerNr: number | null;
+  customerName: string;
+  address: LetterAddress;
+  missingAddress: boolean;
+  subject: string;
+  body: string;
+}
+
+export interface LetterDetail extends Omit<Letter, 'missingAddress'> {
+  body: string;
+  templateName: string | null;
+  recipients: LetterRecipient[];
+}
+
+export interface LetterPreviewRecipient {
+  customerId: string;
+  customerNr: number;
+  name: string;
+  properties: string[];
+  objects: string[];
+  address: LetterAddress | null;
+  addressSource: 'customer' | 'object' | null;
+  subject: string;
+  body: string;
+}
+
+export interface LetterPreview {
+  recipients: LetterPreviewRecipient[];
+  summary: { tenants: number; missingAddress: number };
+  issues: string[];
+  fields: { key: string; label: string; example: string }[];
+  company: { name: string; addressLine: string | null; postalCode: string | null; city: string | null };
+}
+
+export function addressLines(a: LetterAddress | null | undefined): string[] {
+  if (!a) return [];
+  return [a.careOf ? `c/o ${a.careOf}` : null, a.addressLine, [a.postalCode, a.city].filter(Boolean).join(' ') || null, a.country && a.country !== 'SE' ? a.country : null].filter(
+    (x): x is string => !!x,
+  );
+}
+
+// -------------------------------------------------------------------- anslagstavla
+
+export type NoticeState = 'active' | 'upcoming' | 'expired';
+
+export interface Notice {
+  id: string;
+  companyId: string;
+  companyName: string;
+  propertyId: string | null;
+  propertyName: string | null;
+  title: string;
+  body: string;
+  pinned: boolean;
+  publishFrom: string;
+  publishUntil: string | null;
+  state: NoticeState;
+  portalEnabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+  createdByName: string | null;
+}
+
+export const NOTICE_STATE: Record<NoticeState, { label: string; tone: 'good' | 'accent' | 'neutral' }> = {
+  active: { label: 'Visas nu', tone: 'good' },
+  upcoming: { label: 'Kommande', tone: 'accent' },
+  expired: { label: 'Avslutat', tone: 'neutral' },
+};

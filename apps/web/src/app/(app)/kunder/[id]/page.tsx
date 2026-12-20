@@ -13,7 +13,7 @@ import { useSession } from '@/lib/session';
 import { InvoiceRow, InvoiceTable } from '@/components/invoice-table';
 import { CustomerLedger } from '@/components/customer-ledger';
 import { CustomerGdprActions } from '@/components/customer-gdpr';
-import { CustomerMessages } from '@/components/customer-messages';
+import { CustomerLetters, CustomerMessages } from '@/components/customer-messages';
 import { KeysSection } from '@/components/keys';
 
 interface Contact {
@@ -167,6 +167,8 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
       <CustomerLedger customerId={id} companyId={c.companyId} onChange={loadInvoices} />
 
       <CustomerMessages customerId={id} />
+
+      <CustomerLetters customerId={id} customerName={c.name} canWrite={can('message.send', c.companyId)} />
 
       <KeysSection companyId={c.companyId} customerId={id} />
 
