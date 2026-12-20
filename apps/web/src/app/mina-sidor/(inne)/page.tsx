@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { LinkButton, PortalTitle, usePortal } from '@/components/portal-frame';
 import { Empty, InvoiceCard, Section } from '@/components/portal-parts';
+import { PortalNotices } from '@/components/portal-notices';
 import { Badge, Card, ErrorNote } from '@/components/ui';
 import { fmtOre, OBJECT_TYPE_LABEL } from '@/lib/format';
 import { CASE_TONE, fmtDay, portalApi, PortalOverview } from '@/lib/portal';
@@ -37,6 +38,12 @@ export default function PortalHome() {
               <div className="mt-0.5 text-[12px] text-ink-3">{me.unreadMessages ? `${me.unreadMessages} olästa meddelanden` : 'Inga olästa meddelanden'}</div>
             </Card>
           </div>
+
+          {o.notices.length > 0 && (
+            <Section title="Anslagstavlan" action={<Link href="/mina-sidor/meddelanden" className="text-[13px] text-accent hover:underline">Alla anslag och meddelanden</Link>}>
+              <PortalNotices notices={o.notices.slice(0, 3)} compact />
+            </Section>
+          )}
 
           <Section title="Nästa avi" action={<Link href="/mina-sidor/avier" className="text-[13px] text-accent hover:underline">Alla avier</Link>}>
             {o.nextInvoice ? <InvoiceCard inv={o.nextInvoice} company={me.company} highlight /> : <Empty>Du har inget att betala just nu.</Empty>}

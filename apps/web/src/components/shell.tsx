@@ -50,8 +50,16 @@ const groups: NavGroup[] = [
       { href: '/avtal/bevakning', label: 'Avtalsbevakning', icon: <Icon d="M4 5h12v11H4zM4 8.5h12M7.5 3v3.5M12.5 3v3.5M7 12l2 1.5 3.5-3" /> },
       { href: '/avtal/gransdragning', label: 'Gränsdragning', icon: <Icon d="M4 4h12v12H4zM10 4v12M6 8h2M6 11h2M12 8h2M12 11h2" /> },
       { href: '/intresse', label: 'Intresselista', icon: <Icon d="M4 5h12M4 10h12M4 15h7M14.5 13.5l1.5 1.5 3-3" /> },
-      { href: '/utskick', label: 'Utskick', icon: <Icon d="M3 9.5 16.5 4 13 17l-3.5-5.5zM9.5 11.5 16.5 4" /> },
       { href: '/hyresgastportal', label: 'Mina sidor', icon: <Icon d="M10 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4.5 17c.5-2.7 2.8-4.5 5.5-4.5M13 15.5l1.5 1.5 3-3.5" /> },
+    ],
+  },
+  {
+    key: 'meddelanden',
+    label: 'Meddelanden',
+    items: [
+      { href: '/utskick', label: 'E-post och SMS', icon: <Icon d="M3 9.5 16.5 4 13 17l-3.5-5.5zM9.5 11.5 16.5 4" /> },
+      { href: '/brev', label: 'Brev', icon: <Icon d="M5 3h7l3 3v11H5zM12 3v3h3M7.5 9.5h5M7.5 12.5h5" /> },
+      { href: '/anslagstavla', label: 'Anslagstavla', icon: <Icon d="M3.5 4.5h13v9h-13zM10 13.5V17M7 17h6M6.5 8h4M6.5 10.5h7" /> },
     ],
   },
   {

@@ -34,6 +34,7 @@ import { renderContractPdf } from '../contracts/contract-pdf';
 import { getPool } from '../db/db';
 import { renderKeyReceipt } from '../keys/key-receipt-pdf';
 import { receiptDetail } from '../keys/keys';
+import { tenantNotices } from '../messages/notices';
 import { responsibilityPdfData } from '../responsibility/responsibility.controller';
 import { renderResponsibilityPdf } from '../responsibility/responsibility-pdf';
 import { caseLink } from '../work-orders/work-orders.controller';
@@ -214,6 +215,7 @@ export class PortalController {
         contracts: (await contractList(client, p)).filter((k) => k.state !== 'ended'),
         openCases: (await caseList(client, p)).filter((c) => !['done', 'closed', 'cancelled'].includes(c.status)),
         messages: (await messageList(client, p)).slice(0, 3),
+        notices: await tenantNotices(client, p.companyId, p.customerId, today()),
       };
     });
   }
@@ -379,6 +381,12 @@ export class PortalController {
   @Get('messages')
   messages(@Portal() p: PortalContext) {
     return withPortal(p, (client) => messageList(client, p));
+  }
+
+  /** Anslagstavlan: bolagets anslag och anslag för fastigheter där hyresgästen hyr. */
+  @Get('notices')
+  notices(@Portal() p: PortalContext) {
+    return withPortal(p, (client) => tenantNotices(client, p.companyId, p.customerId, today()));
   }
 
   @Post('messages/:id/read')

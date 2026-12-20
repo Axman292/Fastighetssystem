@@ -128,6 +128,16 @@ export interface PortalMessage {
   readAt: string | null;
 }
 
+export interface PortalNotice {
+  id: string;
+  title: string;
+  body: string;
+  pinned: boolean;
+  publishFrom: string;
+  publishUntil: string | null;
+  propertyName: string | null;
+}
+
 export interface PortalOverview {
   toPayOre: number;
   overdueCount: number;
@@ -135,6 +145,7 @@ export interface PortalOverview {
   contracts: PortalContract[];
   openCases: PortalCase[];
   messages: PortalMessage[];
+  notices: PortalNotice[];
 }
 
 export interface PortalProfile {

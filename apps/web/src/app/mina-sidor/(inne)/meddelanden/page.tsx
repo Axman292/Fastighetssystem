@@ -2,17 +2,20 @@
 
 import { useEffect, useState } from 'react';
 import { PortalTitle, usePortal } from '@/components/portal-frame';
-import { Empty } from '@/components/portal-parts';
+import { Empty, Section } from '@/components/portal-parts';
+import { PortalNotices } from '@/components/portal-notices';
 import { Card, cx, ErrorNote } from '@/components/ui';
-import { fmtDay, portalApi, PortalMessage } from '@/lib/portal';
+import { fmtDay, portalApi, PortalMessage, PortalNotice } from '@/lib/portal';
 
 export default function PortalMessages() {
   const { refresh } = usePortal();
   const [list, setList] = useState<PortalMessage[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notices, setNotices] = useState<PortalNotice[]>([]);
 
   useEffect(() => {
+    portalApi<PortalNotice[]>('/portal/notices').then(setNotices, () => setNotices([]));
     portalApi<PortalMessage[]>('/portal/messages').then((l) => {
       setList(l);
       const hash = window.location.hash.slice(1);
@@ -35,6 +38,14 @@ export default function PortalMessages() {
     <>
       <PortalTitle title="Meddelanden" description="Information från din hyresvärd, till exempel om avstängt vatten eller arbeten i huset." />
       <ErrorNote message={error} />
+      {notices.length > 0 && (
+        <div className="mb-6">
+          <Section title="Anslagstavlan">
+            <PortalNotices notices={notices} />
+          </Section>
+        </div>
+      )}
+      {notices.length > 0 && <h2 className="mb-2.5 text-[14px] font-semibold">Dina meddelanden</h2>}
       {list &&
         (list.length ? (
           <Card className="divide-y divide-line">

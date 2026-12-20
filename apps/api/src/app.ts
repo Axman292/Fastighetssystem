@@ -44,6 +44,8 @@ import { ContractAlertsController } from './contracts/alerts.controller';
 import { ContractAlertScheduler } from './contracts/alert-digest';
 import { InterestsController, PublicInterestController, VacanciesController } from './vacancies/vacancies.controller';
 import { MessagesController } from './messages/messages.controller';
+import { LettersController } from './messages/letters.controller';
+import { NoticesController } from './messages/notices.controller';
 import { DashboardController } from './dashboard/dashboard.controller';
 import { AutogiroController } from './autogiro/autogiro.controller';
 import { ComplianceController } from './compliance/compliance.controller';
@@ -102,6 +104,8 @@ import { AutomationScheduler } from './intelligence/runner';
     InterestsController,
     PublicInterestController,
     MessagesController,
+    LettersController,
+    NoticesController,
     DashboardController,
     AutogiroController,
     ComplianceController,
