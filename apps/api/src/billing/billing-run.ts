@@ -87,6 +87,8 @@ interface ObjRow {
   active: boolean;
   propertyId: string;
   costCenterId: string | null;
+  propertyName: string;
+  soldDate: string | null;
   validFrom: string;
   validTo: string | null;
 }
@@ -181,7 +183,7 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
   const objects: ObjRow[] = (
     await client.query(
       `select x.contract_id as "contractId", x.object_id as "objectId", o.object_nr as "objectNr", o.type, o.active,
-              o.property_id as "propertyId", p.cost_center_id as "costCenterId",
+              o.property_id as "propertyId", p.cost_center_id as "costCenterId", p.name as "propertyName", p.sold_date::text as "soldDate",
               x.valid_from::text as "validFrom", x.valid_to::text as "validTo"
        from contract_object x join rental_object o on o.id = x.object_id join property p on p.id = o.property_id
        where x.contract_id = any($1) order by o.object_nr`,
@@ -254,8 +256,14 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
   const chargesBy = byContract(charges);
   const prevBy = new Map(previous.map((p) => [p.contractId, p]));
 
+  const vatBy = new Map<string, typeof vatRows>();
+  for (const r of vatRows) {
+    const list = vatBy.get(r.objectId);
+    if (list) list.push(r);
+    else vatBy.set(r.objectId, [r]);
+  }
   const vatLiable = (objectId: string, p: Period): boolean | null => {
-    const v = vatRows.find((r) => r.objectId === objectId && r.validFrom <= p.to && (!r.validTo || r.validTo >= p.from));
+    const v = vatBy.get(objectId)?.find((r) => r.validFrom <= p.to && (!r.validTo || r.validTo >= p.from));
     return v ? v.vatLiable : null;
   };
 
@@ -264,6 +272,7 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
   const fp: string[] = [];
 
   for (const k of contracts) {
+    const firstIssue = issues.length;
     // Perioderna som ska aviseras för avtalet. Vanlig månadskörning: avtalets egen period
     // (månad eller kvartal). Vald period (kvartal, halvår, år, egen): varje kalendermånad i perioden.
     const periods: Period[] = explicit ? monthsIn(explicit) : [billingPeriod(monthFrom, k.billingInterval, k.billingInAdvance)];
@@ -376,6 +385,12 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
         }
       }
       if (reg.length) regular.push({ P, lines: reg });
+    }
+    // Såld fastighet: hyran efter försäljningsdagen tillhör köparen
+    const lastDay = regular.flatMap((g) => g.lines.map((l) => l.periodTo ?? '')).sort().at(-1);
+    const sold = kObjects.find((o) => o.soldDate && lastDay && o.soldDate <= lastDay);
+    if (sold) {
+      issues.push({ ...base, objectId: sold.objectId, kind: 'sold_property', severity: 'warning', message: `${label}: ${sold.propertyName} är såld ${sold.soldDate} men avtalet aviseras till ${lastDay}. Avsluta avtalet per försäljningsdagen om hyran ska gå till köparen.` });
     }
     // Samma kontroll nämns en gång per avtal, med alla berörda perioder
     const listed = (ps: Period[]) => ps.map((p) => periodLabel(p)).join(', ');
@@ -580,7 +595,7 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
       fp.push(`${k.id}:${creditsId ?? group.P?.from ?? ''}:${out.map((l) => `${l.contractLineId ?? l.contractChargeId}/${l.periodFrom}/${l.netOre}/${l.vatOre}`).join(',')}:${due}`);
 
       // Kontroller på hela avin
-      for (const i of issues) if (i.contractId === k.id && !i.invoiceKey) i.invoiceKey = inv.id;
+      for (let n = firstIssue; n < issues.length; n++) issues[n].invoiceKey ??= inv.id;
       if (sums.totalOre < 0 && kind !== 'credit_note') {
         issues.push({ ...base, invoiceKey: inv.id, kind: 'negative_total', severity: 'blocking', message: `${label}: avin blir negativ (${(sums.totalOre / 100).toLocaleString('sv-SE')} kr). Gör en kreditfaktura i stället, eller ta bort avtalet ur körningen.` });
       }
@@ -634,11 +649,12 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
     });
   }
 
-  for (const i of issues) {
+  if (issues.length) {
     await client.query(
       `insert into billing_run_issue (company_id, billing_run_id, kind, severity, contract_id, object_id, customer_id, invoice_id, message)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      [run.companyId, run.id, i.kind, i.severity, i.contractId ?? null, i.objectId ?? null, i.customerId ?? null, i.invoiceKey ?? null, i.message],
+       select $1, $2, x.kind, x.severity, x."contractId", x."objectId", x."customerId", x."invoiceKey", x.message
+       from jsonb_to_recordset($3::jsonb) as x(kind text, severity text, "contractId" uuid, "objectId" uuid, "customerId" uuid, "invoiceKey" uuid, message text)`,
+      [run.companyId, run.id, JSON.stringify(issues)],
     );
   }
 

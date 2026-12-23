@@ -329,7 +329,7 @@ function InterestTab({ canManage, version, setCount }: TabProps) {
         {list.map((c) => (
           <tr key={c.invoiceId}>
             <Td>
-              <input type="checkbox" className="size-4 accent-[var(--color-brand)]" checked={selected.has(c.invoiceId)} disabled={!canManage} onChange={(e) => toggle(selected, setSelected, c.invoiceId, e.target.checked)} />
+              <input type="checkbox" aria-label="Välj fakturan" className="size-4 accent-[var(--color-brand)]" checked={selected.has(c.invoiceId)} disabled={!canManage} onChange={(e) => toggle(selected, setSelected, c.invoiceId, e.target.checked)} />
             </Td>
             <Td>
               <Link href={`/kunder/${c.customerId}`} className="hover:underline">{c.customerName}</Link>

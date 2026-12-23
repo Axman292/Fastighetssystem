@@ -230,6 +230,49 @@ describe('ränta och bokföring', () => {
   });
 });
 
+describe('såld fastighet', () => {
+  it('körningen varnar när hyra aviseras efter försäljningsdagen', async () => {
+    const k = await contract(6000, '2027-01-01');
+    const suggest = async (periodMonth: string) => {
+      const r = await agent.post('/billing-runs').send({ invoiceDate: '2026-12-23', customerIds: [k.customerId], periodMonth }).expect(201);
+      const run = (await agent.get(`/billing-runs/${r.body.id}`).expect(200)).body;
+      await agent.delete(`/billing-runs/${r.body.id}`).expect(204);
+      return (run.issues as { kind: string; severity: string }[]).filter((i) => i.kind === 'sold_property');
+    };
+    await db.query(`update property set sold_date = '2027-03-15' where id = $1`, [propertyId]);
+    try {
+      expect(await suggest('2027-02')).toHaveLength(0);
+      expect(await suggest('2027-03')).toMatchObject([{ severity: 'warning' }]);
+      expect(await suggest('2027-04')).toMatchObject([{ severity: 'warning' }]);
+    } finally {
+      await db.query('update property set sold_date = null where id = $1', [propertyId]);
+    }
+  });
+});
+
+describe('fakturalistan', () => {
+  it('statusfiltret söker i alla fakturor, inte bara de senaste', async () => {
+    const k = await contract(7000, '2027-01-01');
+    for (const m of ['2027-01', '2027-02', '2027-03']) await approved([k.customerId], m);
+    const ids = (await db.query('select id from invoice where contract_id = $1 order by period_from', [k.id])).rows.map((r) => r.id as string);
+    await agent.post(`/invoices/${ids[0]}/payments`).send({ amount: 7000, paymentDate: '2026-12-20' }).expect(201);
+    await agent.post(`/invoices/${ids[1]}/payments`).send({ amount: 100, paymentDate: '2026-12-20' }).expect(201);
+    const all = (await agent.get('/invoices?limit=5000').expect(200)).body as { id: string; state: string }[];
+    expect(new Set(all.map((r) => r.state)).size).toBeGreaterThan(2);
+    const groups: Record<string, string[]> = { open: ['unpaid', 'partially_paid', 'overdue'], paid: ['paid', 'overpaid'] };
+    for (const state of ['open', 'paid', 'overdue', 'draft', 'unpaid', 'partially_paid', 'credited', 'credit_note']) {
+      const expected = all.filter((r) => (groups[state] ?? [state]).includes(r.state)).map((r) => r.id);
+      const got = ((await agent.get(`/invoices?limit=5000&state=${state}`).expect(200)).body as { id: string }[]).map((r) => r.id);
+      expect(got, state).toEqual(expected);
+      if (expected.length) {
+        // Listan kapas efter filtret: den äldsta träffen finns kvar även när gränsen är låg
+        const few = ((await agent.get(`/invoices?limit=${expected.length}&state=${state}`).expect(200)).body as { id: string }[]).map((r) => r.id);
+        expect(few, state).toEqual(expected);
+      }
+    }
+  });
+});
+
 describe('dubbelklick på betalning', () => {
   it('en delbetalning som skickas tre gånger registreras en gång', async () => {
     const k = await contract(9000, '2027-01-01');

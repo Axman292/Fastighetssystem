@@ -81,7 +81,7 @@ export default function WorkOrdersPage() {
       />
       <div className="mb-4 flex gap-2">
         <Input className="max-w-xs" placeholder="Sök på fel, anmälare, objekt eller nummer" value={q} onChange={(e) => setQ(e.target.value)} />
-        <Select className="max-w-[240px]" value={propertyId} onChange={(e) => setPropertyId(e.target.value)}>
+        <Select aria-label="Fastighet" className="max-w-[240px]" value={propertyId} onChange={(e) => setPropertyId(e.target.value)}>
           <option value="">Alla fastigheter</option>
           {opts?.properties.map((p) => (
             <option key={p.id} value={p.id}>

@@ -44,3 +44,19 @@ AI-lagret läst: behörighet, nivåer, nödstopp, budget och radlås ligger i ba
 Isoleringssvep: 7 671 anrop vardera som administratör i annat bolag och i annan koncern med bolag A:s id:n: inget läckage, ingen ändrad rad, inga 500. Kontroll: 45 läsande endpoints visar markeringen för bolag A själv.
 Simulering: 12 frön à 30 avtal och 25 kunder (360 avtal, 2 400 betalningshändelser): avierna lika med eget facit, kundfordran, förskott och bank i bokföringen lika med reskontran.
 Hela sviten efter detta: 665 tester, 663 gröna. De två röda registrerade medvetet likadana betalningar samma sekund (nu spärrat), testen fick olika referens och är gröna.
+
+| ID | Prio | Vad | Test | Status |
+|---|---|---|---|---|
+| G-26 | P1 | Kreditering från en körning kunde bli större än det som var kvar på avin, när avin redan hade avdrag för andra månader. Hittades av simuleringen (frö 7 och 99) | granskning-simulering | rättat, 12 frön gröna |
+| G-27 | P2 | Filtret Förfallna, Obetalda och Betalda lades på efter att listan kapats (5 000 i webben, 500 i API:et). Äldre obetalda avier saknades utan varning. Uppmätt: 109 av 5 300 förfallna visades | granskning-robusthet | rättat, omtestat |
+| G-28 | P2 | 17 främmande nycklar saknade index. Godkännande av 8 900 avier tog över 4 minuter | lasttest | rättat (migrering 0049), nu 28 till 32 s |
+| G-29 | P3 | Onödigt tunga frågor: JIT, kvadratiska loopar, kontofunktion per avirad, coalesce som stoppar index under radsäkerhet | lasttest | rättat |
+| G-30 | P2 | Ingen kontroll av att fastigheten är såld: avtalen fortsatte att aviseras utan varning | granskning-robusthet | rättat (varning i körningen), omtestat |
+| G-31 | P3 | Svag kontrast och fält utan etikett på alla sidor (drygt 800 träffar i axe på 22 sidor) | axe-core | rättat, 0 kvar efter sista rättningen |
+| G-32 | P3 | Engelska texter vid okänd adress ("Validation failed", "This page could not be found") | skärmbild | rättat |
+| G-33 | P3 | Inbetalningar, banktransaktioner och leverantörsfakturor visar högst 500 rader utan att säga det | kodläst | ej rättat |
+| G-34 | P2 vid över 10 000 objekt | Hela listor skickas till webbläsaren utan sidindelning på servern, och saldon räknas om från all historik | lasttest | ej rättat, behövs inte för egen drift |
+
+Avbrottsprov (kill -9 på riktig API-process, lokal mejlsänka): 6 avbrott under godkännande gav 0 halva körningar. Avbrott mitt i utskick av 13 avier: 13 mejl mottagna efter omstart, inga dubbletter, 1 avi kvar som "skickas" för manuell kontroll.
+Backup: krypterad kopia tagen och återläst med de skript som ligger i deploy/produktion. Reskontran går ihop i kopian.
+Klickrobot (Playwright, Chromium): 42 tester, 39 gröna, 3 överhoppade (lediga, inkasso, autogiro: tomt formulär saknas).

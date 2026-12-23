@@ -24,7 +24,7 @@ import { Ctx, dbContext, RequestContext, requireCompany } from '../auth/request-
 import { addDays } from '../contracts/contract-rules';
 import { bankDayOnOrAfter, vatFor } from './billing-rules';
 import { guardPersonalId } from '../common/personal-id';
-import { AUTOGIRO_SQL, billToFor, INVOICE_LIST_SQL, insertLines, issueInvoices, loadInvoice, NewLine, paymentState, recalcCreditNote, recalcInvoice, resolveChannel } from './invoice-store';
+import { AUTOGIRO_SQL, billToFor, INVOICE_LIST_SQL, insertLines, issueInvoices, loadInvoice, NewLine, paymentState, recalcCreditNote, recalcInvoice, resolveChannel, stateFilterSql } from './invoice-store';
 import { renderInvoicePdf } from './invoice-pdf';
 import { peppolXml } from './peppol';
 import { sendQueued } from './delivery';
@@ -149,24 +149,30 @@ export class InvoicesController {
       );
     if (f.autogiro) where.push(`${f.autogiro === 'no' ? 'not ' : ''}${AUTOGIRO_SQL}`);
     if (f.vat) where.push(f.vat === 'yes' ? 'i.vat_ore <> 0' : 'i.vat_ore = 0');
+    const t = today();
+    if (f.state) add((n) => stateFilterSql(f.state as string, n), t);
+    const order = `i.status = 'draft' desc, i.invoice_nr desc nulls first, i.created_at desc`;
+    // Först vilka fakturor som ska visas, sedan saldon och övriga uppgifter bara för dem.
     const rows = await withContext(dbContext(ctx), async (_db, client) =>
       (
         await client.query(
-          `${INVOICE_LIST_SQL}
-           where ${where.join('\n             and ')}
-           order by i.status = 'draft' desc, i.invoice_nr desc nulls first, i.created_at desc
-           limit ${f.limit}`,
+          `with chosen as materialized (
+             select i.id from invoice i
+             join customer cu on cu.id = i.customer_id
+             left join contract k on k.id = i.contract_id
+             ${f.state ? 'join invoice_balance b on b.invoice_id = i.id' : ''}
+             where ${where.join('\n             and ')}
+             order by ${order}
+             limit ${f.limit}
+           )
+           ${INVOICE_LIST_SQL}
+           where i.id in (select id from chosen)
+           order by ${order}`,
           params,
         )
       ).rows,
     );
-    const t = today();
-    const withState = rows.map((r) => ({ ...r, state: paymentState(r, t) }));
-    const state = f.state;
-    if (!state) return withState;
-    if (state === 'open') return withState.filter((r) => ['unpaid', 'partially_paid', 'overdue'].includes(r.state));
-    if (state === 'paid') return withState.filter((r) => ['paid', 'overpaid'].includes(r.state));
-    return withState.filter((r) => r.state === state);
+    return rows.map((r) => ({ ...r, state: paymentState(r, t) }));
   }
 
   /** Nyckeltal för kundreskontran: obetalt, förfallet och aviserat denna månad. */

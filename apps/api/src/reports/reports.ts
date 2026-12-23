@@ -38,7 +38,12 @@ const firstObject = (c: string) =>
      where co3.contract_id = ${c}.id order by o3.object_nr limit 1)`;
 
 /** Hyreskonton enligt kontots rapportgrupp. Saknas artikeln i registret används den gamla artikelkoden. */
-const IS_RENT = `(app.is_rent_account(a.company_id, a.account_number) or (a.id is null and l.article in ('rent','index','discount','parking','storage')))`;
+const isRent = (account: string) => `(${account} or (a.id is null and l.article in ('rent','index','discount','parking','storage')))`;
+/** För frågor som slår upp några få rader per objekt. */
+const IS_RENT = isRent('app.is_rent_account(a.company_id, a.account_number)');
+/** För summor över många rader: kontot prövas en gång per artikel (offset 0), inte en gång per avirad. */
+const ARTICLE_RENT = '(select id, company_id, code, app.is_rent_account(company_id, account_number) as rent from article offset 0)';
+const IS_RENT_ARTICLE = isRent('a.rent');
 
 /** Summa av avtalsrader för ett objekt i ett avtal en viss dag. */
 function lineSum(c: string, o: string, day: string, what: 'rent' | 'other' | 'vat'): string {
@@ -295,12 +300,12 @@ async function monthlyAnalysis({ client, f }: BuildCtx): Promise<ReportBody> {
   const billed = (
     await client.query(
       `select to_char(i.invoice_date, 'YYYY-MM') as ym,
-              coalesce(sum(l.net_ore) filter (where i.kind <> 'credit_note' and ${IS_RENT}), 0)::float as rent,
-              coalesce(sum(l.net_ore) filter (where i.kind <> 'credit_note' and not ${IS_RENT}), 0)::float as other,
+              coalesce(sum(l.net_ore) filter (where i.kind <> 'credit_note' and ${IS_RENT_ARTICLE}), 0)::float as rent,
+              coalesce(sum(l.net_ore) filter (where i.kind <> 'credit_note' and not ${IS_RENT_ARTICLE}), 0)::float as other,
               coalesce(sum(l.net_ore) filter (where i.kind = 'credit_note'), 0)::float as credited,
               coalesce(sum(l.vat_ore), 0)::float as vat
        from invoice_line l join invoice i on i.id = l.invoice_id
-       left join article a on a.company_id = l.company_id and a.code = l.article
+       left join ${ARTICLE_RENT} a on a.company_id = l.company_id and a.code = l.article
        where i.status = 'issued' and not i.legacy and i.invoice_date between $1::date and $2::date and ($3::uuid is null or l.property_id = $3::uuid)
        group by 1`,
       [f.from, f.to, f.propertyId],

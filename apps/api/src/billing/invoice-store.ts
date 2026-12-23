@@ -213,6 +213,7 @@ export async function issueInvoices(client: PoolClient, companyId: string, invoi
 /** Sant för en faktura som dras eller har dragits via Autogiro. */
 export const AUTOGIRO_SQL = `exists (select 1 from autogiro_payment ap where ap.invoice_id = i.id and ap.status not in ('failed','cancelled'))`;
 
+// Fastigheten slås upp med case i stället för coalesce: radsäkerheten räknar coalesce som osäker och hoppar då över indexet.
 export const INVOICE_LIST_SQL = `
   select i.id, i.company_id as "companyId", co.name as "companyName", i.kind, i.status,
          i.invoice_nr::float as "invoiceNr", i.ocr, i.invoice_date::text as "invoiceDate", i.due_date::text as "dueDate",
@@ -225,8 +226,8 @@ export const INVOICE_LIST_SQL = `
          (select d.status from invoice_delivery d where d.invoice_id = i.id order by d.created_at desc limit 1) as "deliveryStatus",
          coalesce((select string_agg(distinct o.object_nr, ', ') from invoice_line l join rental_object o on o.id = l.object_id
                    where l.invoice_id = i.id), '') as objects,
-         coalesce((select string_agg(distinct p.name, ', ') from invoice_line l left join rental_object o on o.id = l.object_id
-                   join property p on p.id = coalesce(l.property_id, o.property_id) where l.invoice_id = i.id), '') as properties,
+         coalesce((select string_agg(distinct (select p.name from property p where p.id = case when l.property_id is null then o.property_id else l.property_id end), ', ')
+                   from invoice_line l left join rental_object o on o.id = l.object_id where l.invoice_id = i.id), '') as properties,
          ${AUTOGIRO_SQL} as autogiro,
          coalesce((select max(r.level) from reminder r where r.invoice_id = i.id), 0) as "reminderLevel"
   from invoice i
@@ -234,6 +235,23 @@ export const INVOICE_LIST_SQL = `
   join customer cu on cu.id = i.customer_id
   left join contract k on k.id = i.contract_id
   join invoice_balance b on b.invoice_id = i.id`;
+
+/** Samma regler som paymentState, men i SQL, så att listan kan filtreras innan den kapas. */
+const stateSql = (day: string) => `case
+    when i.status = 'draft' then 'draft'
+    when i.kind = 'credit_note' then 'credit_note'
+    when b.credited_ore <> 0 and b.credited_ore >= i.total_ore then 'credited'
+    when b.balance_ore < 0 then 'overpaid'
+    when b.balance_ore = 0 then 'paid'
+    when i.due_date < ${day}::date then 'overdue'
+    when b.paid_ore > 0 or b.credited_ore > 0 then 'partially_paid'
+    else 'unpaid' end`;
+
+/** Villkor för en vald status. "Obetalda" är även förfallna och delvis betalda, "Betalda" även överbetalda. */
+export function stateFilterSql(state: string, day: string): string {
+  const states = state === 'open' ? ['unpaid', 'partially_paid', 'overdue'] : state === 'paid' ? ['paid', 'overpaid'] : [state];
+  return `(${stateSql(day)}) in (${states.map((x) => `'${x}'`).join(', ')})`;
+}
 
 /** Betalstatus som visas för en faktura. */
 export function paymentState(r: { kind: string; status: string; totalOre: number; balanceOre: number; paidOre: number; creditedOre: number; dueDate: string }, today: string): string {

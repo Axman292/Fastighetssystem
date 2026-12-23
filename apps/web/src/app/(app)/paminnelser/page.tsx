@@ -217,6 +217,7 @@ export default function RemindersPage() {
                 <Td>
                   <input
                     type="checkbox"
+                    aria-label="Välj fakturan"
                     className="size-4 accent-[var(--color-brand)]"
                     checked={selected.has(c.invoiceId)}
                     disabled={!canSend}

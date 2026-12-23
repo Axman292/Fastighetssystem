@@ -10,6 +10,11 @@ export class DbErrorsFilter implements ExceptionFilter {
     const res = host.switchToHttp().getResponse<Response>();
     if (exception instanceof HttpException) {
       const body = exception.getResponse();
+      if (typeof body === 'object' && (body as { message?: unknown }).message === 'Validation failed (uuid is expected)') {
+        // Nests egen text från ParseUUIDPipe, t.ex. när någon ändrar adressen för hand.
+        res.status(400).json({ ...body, message: 'Uppgiften finns inte. Kontrollera adressen.' });
+        return;
+      }
       res.status(exception.getStatus()).json(typeof body === 'string' ? { message: body } : body);
       return;
     }

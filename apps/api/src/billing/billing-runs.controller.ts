@@ -214,6 +214,12 @@ export class BillingRunsController {
           [id],
         )
       ).rows;
+      const linesBy = new Map<string, typeof lines>();
+      for (const l of lines) {
+        const list = linesBy.get(l.invoiceId);
+        if (list) list.push(l);
+        else linesBy.set(l.invoiceId, [l]);
+      }
       const excluded = run.excludedContractIds.length
         ? (
             await client.query(
@@ -229,7 +235,7 @@ export class BillingRunsController {
         ...run,
         periodLabel: runLabel(run),
         issues,
-        invoices: invoices.map((inv) => ({ ...inv, lines: lines.filter((l) => l.invoiceId === inv.id) })),
+        invoices: invoices.map((inv) => ({ ...inv, lines: linesBy.get(inv.id) ?? [] })),
         excluded,
         properties,
       };

@@ -43,6 +43,8 @@ export function getPool(): Pool {
     // Migrering 0024 sätter samma standard på databasen; det här täcker en databas där den inte gick att sätta.
     pool.on('connect', (client) => {
       client.query(`set timezone to '${TIME_ZONE}'`).catch(() => undefined);
+      // JIT-kompilering kostar 0,3 till 0,8 sekunder per sammanställning och ger inget tillbaka för våra frågor.
+      client.query('set jit = off').catch(() => undefined);
     });
   }
   return pool;

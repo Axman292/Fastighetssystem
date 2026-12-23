@@ -365,7 +365,7 @@ function Arrow() {
 function Meter({ value }: { value: number }) {
   const v = Math.max(0, Math.min(1, value));
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-subtle" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v * 100)}>
+    <div className="h-1.5 w-full overflow-hidden rounded-full bg-subtle" role="meter" aria-label="Andel i procent" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v * 100)}>
       <div className="h-full rounded-full bg-chart-1" style={{ width: `${v * 100}%` }} />
     </div>
   );
@@ -485,6 +485,7 @@ function MonthChart({ months }: { months: Dashboard['months'] }) {
               onFocus={() => setHover(i)}
               onBlur={() => setHover(null)}
               tabIndex={0}
+              role="img"
               aria-label={`${monthLong.format(toDate(m.month))}: fakturerat ${fmtOre(m.invoicedOre)}, inbetalt ${fmtOre(m.paidOre)}`}
             >
               <div className="w-[38%] max-w-[18px] rounded-t-[4px] bg-chart-1" style={{ height: `${(Math.max(0, m.invoicedOre) / max) * 100}%` }} />
