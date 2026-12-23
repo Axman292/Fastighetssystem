@@ -130,3 +130,9 @@ jobs:
           out=$(timeout 60 docker run --rm -e NODE_ENV=production -e DATABASE_URL=postgres://x@127.0.0.1:1/x terrametry:ci node apps/api/dist/main.js 2>&1)
           echo "$out" | tail -5
           echo "$out" | grep -q "API:et startar inte"
+      - name: Bygg jobbet för nattlig säkerhetskopia
+        run: docker build -f deploy/render/backup.Dockerfile -t terrametry-backup:ci .
+      - name: Verktygen finns i backupjobbet, och det vägrar utan hemligheter
+        run: |
+          docker run --rm terrametry-backup:ci sh -c "rclone version && gpg --version && pg_dump --version && gosu --version"
+          ! docker run --rm terrametry-backup:ci

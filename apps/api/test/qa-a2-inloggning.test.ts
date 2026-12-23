@@ -73,6 +73,7 @@ describe('kontroll av inställningar vid start (SECURITY_REVIEW 7 och 12)', () =
     AUTH_SECRET: 'a'.repeat(32),
     APP_SECRET_KEY: 'b'.repeat(32),
     APP_URL: 'https://fastighetssystem-test.onrender.com',
+    EMAIL_ALLOWLIST_ONLY: 'true',
   };
 
   it('lokalt och i tester krävs inget', () => {
@@ -90,7 +91,12 @@ describe('kontroll av inställningar vid start (SECURITY_REVIEW 7 och 12)', () =
     expect(startupProblems({ ...full, APP_SECRET_KEY: 'kort' })).toEqual(['APP_SECRET_KEY saknas eller är kortare än 16 tecken']);
     expect(startupProblems({ ...full, APP_URL: '' })).toEqual(['APP_URL saknas']);
     expect(startupProblems({ ...full, APP_URL: 'http://exempel.se' })).toEqual(['APP_URL måste börja med https://']);
-    expect(startupProblems({ NODE_ENV: 'production' })).toHaveLength(3);
+    expect(startupProblems({ NODE_ENV: 'production' })).toHaveLength(4);
+  });
+
+  it('utskicksspärren måste vara uttryckligt vald: tomt eller felstavat startar inte', () => {
+    expect(startupProblems({ ...full, EMAIL_ALLOWLIST_ONLY: 'false' })).toEqual([]);
+    for (const v of [undefined, '', 'True', 'ja', 'true ']) expect(startupProblems({ ...full, EMAIL_ALLOWLIST_ONLY: v })).toHaveLength(1);
   });
 
   it('render.yaml sätter alla tre i testmiljön', async () => {

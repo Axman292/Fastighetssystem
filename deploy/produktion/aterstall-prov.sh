@@ -38,7 +38,8 @@ psqlp -c "create database $PROV"
 restore
 
 echo "Återställd kopia: $SRC"
-psqlx -F ' ' <<'SQL'
+BOLAG="$(psqlx -c 'select count(*) from company')"
+RESULTAT="$(psqlx -F ' ' <<'SQL'
 select 'Senaste migrering:', max(name) from schema_migrations;
 select 'Bolag:', count(*) from company;
 select 'Hyresgäster:', count(*) from customer;
@@ -52,5 +53,15 @@ select case when (select coalesce(sum(balance_ore),0) from invoice_balance)
                 - (select coalesce(sum(amount_ore),0) from payment_allocation)
             then 'Reskontran går ihop: JA' else 'Reskontran går ihop: NEJ (undersök!)' end;
 SQL
+)"
+echo "$RESULTAT"
 psqlp -c "drop database $PROV with (force)"
+if [ "$BOLAG" -lt 1 ]; then
+  echo "$(date -Is) FEL: kopian innehåller inga bolag." >&2
+  exit 1
+fi
+if ! grep -q "Reskontran går ihop: JA" <<< "$RESULTAT"; then
+  echo "$(date -Is) FEL: kopian gick att läsa in, men reskontran går inte ihop." >&2
+  exit 1
+fi
 echo "$(date -Is) Återställningsprovet lyckades. Provdatabasen är borttagen."
