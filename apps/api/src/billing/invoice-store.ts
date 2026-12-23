@@ -133,6 +133,28 @@ export async function recalcInvoice(client: PoolClient, invoiceId: string): Prom
   return { netOre: r.net, vatOre: r.vat, totalOre: sum + rounding };
 }
 
+/**
+ * Räknar om en kreditfaktura. När alla rader på den krediterade fakturan därmed är helt krediterade
+ * tar kreditfakturan det som återstår, öresavrundningen inräknad, så att fakturan blir exakt noll.
+ */
+export async function recalcCreditNote(client: PoolClient, creditId: string, invoiceId: string): Promise<{ netOre: number; vatOre: number; totalOre: number }> {
+  const sums = await recalcInvoice(client, creditId);
+  const r = (
+    await client.query(
+      `select i.net_ore::float as net, i.vat_ore::float as vat, i.total_ore::float as total,
+              coalesce(sum(c.net_ore), 0)::float as "creditedNet", coalesce(sum(c.vat_ore), 0)::float as "creditedVat",
+              coalesce(sum(c.total_ore) filter (where c.id <> $2), 0)::float as "creditedBefore"
+       from invoice i left join invoice c on c.credits_invoice_id = i.id and (c.status = 'issued' or c.id = $2)
+       where i.id = $1 group by i.id`,
+      [invoiceId, creditId],
+    )
+  ).rows[0];
+  if (r.net + r.creditedNet !== 0 || r.vat + r.creditedVat !== 0) return sums;
+  const totalOre = -(r.total + r.creditedBefore);
+  await client.query('update invoice set rounding_ore = $2, total_ore = $3 where id = $1', [creditId, totalOre - sums.netOre - sums.vatOre, totalOre]);
+  return { ...sums, totalOre };
+}
+
 /** Tar nästa fakturanummer i bolagets serie. Raden låses, så två utfärdanden kan inte få samma nummer. */
 async function takeNumbers(client: PoolClient, companyId: string, count: number): Promise<number> {
   await client.query('insert into invoice_series (company_id) values ($1) on conflict do nothing', [companyId]);
@@ -284,6 +306,7 @@ export interface InvoiceLineRow {
   creditsLineId: string | null;
   rebill: boolean;
   creditedNetOre: number;
+  creditedVatOre: number;
 }
 
 export async function loadInvoice(client: PoolClient, id: string) {
@@ -319,7 +342,9 @@ export async function loadInvoice(client: PoolClient, id: string) {
               l.quantity::float as quantity, l.unit_price_ore::float as "unitPriceOre", l.net_ore::float as "netOre",
               l.vat_rate_bp as "vatRateBp", l.vat_ore::float as "vatOre", l.credits_line_id as "creditsLineId", l.rebill,
               coalesce((select -sum(x.net_ore) from invoice_line x join invoice xi on xi.id = x.invoice_id
-                        where x.credits_line_id = l.id and xi.status = 'issued'), 0)::float as "creditedNetOre"
+                        where x.credits_line_id = l.id and xi.status = 'issued'), 0)::float as "creditedNetOre",
+              coalesce((select -sum(x.vat_ore) from invoice_line x join invoice xi on xi.id = x.invoice_id
+                        where x.credits_line_id = l.id and xi.status = 'issued'), 0)::float as "creditedVatOre"
        from invoice_line l
        left join rental_object o on o.id = l.object_id
        left join property p on p.id = l.property_id

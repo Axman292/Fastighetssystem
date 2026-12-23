@@ -33,7 +33,8 @@ export class DbErrorsFilter implements ExceptionFilter {
       res.status(400).json({ message: msg.includes('violates check constraint') ? 'Ogiltiga uppgifter' : msg });
       return;
     }
-    if (code === '22P02') {
+    // 22P02 ogiltig text, 22007/22008 datum som inte finns, 22003 för stort tal
+    if (code === '22P02' || code === '22007' || code === '22008' || code === '22003') {
       res.status(400).json({ message: 'Ogiltiga uppgifter' });
       return;
     }

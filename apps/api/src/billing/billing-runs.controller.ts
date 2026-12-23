@@ -19,7 +19,7 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { isoDate, today } from '../common/money';
 import { parse, withoutDefaults } from '../common/validation';
-import { withContext } from '../db/db';
+import { afterCommit, DbContext, withContext } from '../db/db';
 import { Ctx, dbContext, RequestContext, requireCompany } from '../auth/request-context';
 import { generateRun, RunRow } from './billing-run';
 import { lastDayOfMonth } from '../contracts/contract-rules';
@@ -27,10 +27,11 @@ import { addDays } from '../contracts/contract-rules';
 import { INVOICE_LIST_SQL, issueInvoices, loadInvoice } from './invoice-store';
 import { sendQueued } from './delivery';
 import { planPayments } from '../autogiro/autogiro-store';
+import { lockCustomerLedger, releaseOverpayment } from '../payments/payment-store';
 import { renderInvoicesPdf } from './invoice-pdf';
 import { MAX_RUN_MONTHS, periodLabel, runPeriod } from './billing-rules';
 
-const month = z.string().regex(/^\d{4}-\d{2}$/, 'Ange månad som ÅÅÅÅ-MM');
+const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Ange månad som ÅÅÅÅ-MM');
 const uuids = z.array(z.string().uuid()).min(1).nullable().optional();
 
 const settings = {
@@ -130,10 +131,10 @@ export class BillingRunsController {
   }
 
   @Post()
-  create(@Ctx() ctx: RequestContext, @Body() body: unknown) {
+  async create(@Ctx() ctx: RequestContext, @Body() body: unknown) {
     const companyId = requireCompany(ctx, 'billing.run');
     const data = parse(createSchema, body);
-    return withContext(dbContext(ctx), async (_db, client) => {
+    const id = await withContext(dbContext(ctx), async (_db, client) => {
       await client.query(`select pg_advisory_xact_lock(hashtext('billing:' || $1))`, [companyId]);
       const draft = (await client.query(`select id from billing_run where company_id = $1 and status = 'draft'`, [companyId])).rows[0];
       if (draft) {
@@ -175,13 +176,16 @@ export class BillingRunsController {
           if (reason) await setAutoResult(client, run.id, reason);
           else {
             await approveRun(client, companyId, run.id);
-            await sendRun(client, run.id);
+            // Avierna skickas först när de är sparade. Annars kan hyresgästen få en avi som inte finns.
+            afterCommit(client, (c) => sendRun(c, run.id));
             await setAutoResult(client, run.id, null);
           }
         }
       }
-      return loadRun(client, run.id);
+      return run.id;
     });
+    // Läses om efter utskicket, så att svaret visar vad som skickades
+    return withContext(dbContext(ctx), (_db, client) => loadRun(client, id));
   }
 
   /** Förhandsgranskning: summor, kontroller och alla avier med rader. */
@@ -318,6 +322,7 @@ export class BillingRunsController {
     );
     return withContext(dbContext(ctx), async (_db, client) => {
       const run = await draftRun(client, id);
+      await lockCreditedCustomers(client, id);
       const fresh = await generateRun(client, run);
       if (fresh.fingerprint !== fingerprint) {
         return { ok: false, changed: true, message: 'Underlaget har ändrats sedan du granskade det. Granska körningen igen.' };
@@ -340,11 +345,7 @@ export class BillingRunsController {
   @Post(':id/send')
   send(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
     requireCompany(ctx, 'invoice.issue');
-    return withContext(dbContext(ctx), async (_db, client) => {
-      const run = await loadRun(client, id);
-      if (run.status !== 'issued') throw new ConflictException('Körningen är inte godkänd');
-      return sendRun(client, id);
-    });
+    return sendRun(dbContext(ctx), id);
   }
 
   /** PDF med alla avier som ska skickas med brev (eller alla med ?all=1). */
@@ -398,25 +399,45 @@ export class BillingRunsController {
   }
 }
 
+/**
+ * Körningens kreditfakturor ändrar saldot på äldre avier. Låser kundernas reskontra, alltid i samma
+ * ordning, så att en samtidig betalning eller kreditering inte räknar från samma saldo.
+ */
+async function lockCreditedCustomers(client: PoolClient, runId: string): Promise<{ id: string; invoiceId: string }[]> {
+  const { rows } = await client.query(
+    `select id, credits_invoice_id as "invoiceId", customer_id as "customerId" from invoice
+     where billing_run_id = $1 and credits_invoice_id is not null order by customer_id, id`,
+    [runId],
+  );
+  for (const customerId of new Set(rows.map((r) => r.customerId as string))) await lockCustomerLedger(client, customerId);
+  return rows;
+}
+
 /** Avierna får fakturanummer och OCR och låses. */
 async function approveRun(client: PoolClient, companyId: string, id: string) {
   const ids = (await client.query(`select id from invoice where billing_run_id = $1 and status = 'draft'`, [id])).rows.map((r) => r.id);
   if (!ids.length) throw new BadRequestException('Körningen innehåller inga avier');
+  const credits = await lockCreditedCustomers(client, id);
   await issueInvoices(client, companyId, ids);
+  // Har avin som krediteras redan betalats blir pengarna ett tillgodo på kunden
+  for (const c of credits) await releaseOverpayment(client, companyId, c.invoiceId, c.id);
   // Hyresgäster med autogiro får sin dragning planerad på förfallodagen
   await planPayments(client, companyId, ids);
   await client.query(`update billing_run set status = 'issued', issued_at = now(), issued_by = app.current_user_id() where id = $1`, [id]);
 }
 
 /** Skickar avier med e-post och e-faktura. Brev väntar på utskrift. */
-async function sendRun(client: PoolClient, id: string) {
-  const ids = (
-    await client.query(
+async function sendRun(ctx: DbContext, id: string) {
+  const ids = await withContext(ctx, async (_db, client) => {
+    const run = await loadRun(client, id);
+    if (run.status !== 'issued') throw new ConflictException('Körningen är inte godkänd');
+    const { rows } = await client.query(
       `select d.id from invoice_delivery d join invoice i on i.id = d.invoice_id where i.billing_run_id = $1 and d.status = 'queued'`,
       [id],
-    )
-  ).rows.map((r) => r.id);
-  return sendQueued(client, ids);
+    );
+    return rows.map((r) => r.id as string);
+  });
+  return sendQueued(ctx, ids);
 }
 
 /** Varför en automatisk körning inte godkänns direkt, eller null om den kan skickas. */

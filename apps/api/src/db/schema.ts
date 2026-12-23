@@ -426,6 +426,7 @@ export const contract = pgTable('contract', {
   status: text('status').notNull().default('draft'),
   signedDate: date('signed_date'),
   terminationReceived: date('termination_received'),
+  endDateBeforeTermination: date('end_date_before_termination'),
   terminatedBy: text('terminated_by'),
   terminationReason: text('termination_reason'),
   renegotiateBy: date('renegotiate_by'),

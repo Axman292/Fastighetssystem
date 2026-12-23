@@ -127,6 +127,7 @@ export const INVOICE_STATE: Record<string, { label: string; tone: Tone }> = {
 
 export const DELIVERY_STATUS: Record<string, { label: string; tone: Tone }> = {
   queued: { label: 'Ej skickad', tone: 'neutral' },
+  sending: { label: 'Skickas', tone: 'accent' },
   sent: { label: 'Skickad', tone: 'good' },
   test: { label: 'Testläge', tone: 'accent' },
   failed: { label: 'Misslyckades', tone: 'bad' },
@@ -183,6 +184,7 @@ export const MATCH_RULE_LABEL: Record<string, string> = { ocr: 'OCR', invoice_nr
 
 export const REMINDER_STATUS: Record<string, { label: string; tone: Tone }> = {
   queued: { label: 'Ska skrivas ut', tone: 'warn' },
+  sending: { label: 'Skickas', tone: 'accent' },
   sent: { label: 'Skickad', tone: 'good' },
   test: { label: 'Testläge', tone: 'accent' },
   failed: { label: 'Misslyckades', tone: 'bad' },

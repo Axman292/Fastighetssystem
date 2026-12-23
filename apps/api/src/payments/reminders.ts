@@ -3,6 +3,8 @@ import { addDays } from '../contracts/contract-rules';
 import { bankDayOnOrAfter } from '../billing/billing-rules';
 import { BillTo, billToFor, companyInfo, CompanyInfo, insertLines, issueInvoices, recalcInvoice } from '../billing/invoice-store';
 import { deliverEmail, senderName, senderNote } from '../billing/delivery';
+import { claim, settle } from '../billing/outbox';
+import { DbContext, withContext } from '../db/db';
 import { kr } from '../billing/invoice-pdf';
 import { renderRemindersPdf } from './letters-pdf';
 
@@ -260,16 +262,18 @@ export async function loadReminders(client: PoolClient, ids: string[]): Promise<
 const LEVEL_TITLE = ['', 'Betalningspåminnelse', 'Andra betalningspåminnelse'];
 
 /** Skickar påminnelser som väntar på e-post. Brev ligger kvar tills de skrivits ut. */
-export async function sendReminders(client: PoolClient, ids: string[]): Promise<{ sent: number; test: number; failed: number; post: number }> {
+export async function sendReminders(ctx: DbContext, ids: string[]): Promise<{ sent: number; test: number; failed: number; post: number }> {
   const result = { sent: 0, test: 0, failed: 0, post: 0 };
   if (!ids.length) return result;
-  const list = await loadReminders(client, ids);
+  const list = await withContext(ctx, (_db, client) => loadReminders(client, ids));
   for (const r of list) {
     if (r.status !== 'queued' && r.status !== 'failed') continue;
     if (r.channel === 'post') {
       result.post += 1;
       continue;
     }
+    if (!(await claim(ctx, 'reminder', r.id, ['queued', 'failed']))) continue;
+    let out: { status: 'sent' | 'test'; note: string | null };
     try {
       if (!r.recipient) throw new Error('E-postadress saknas');
       const pdf = await renderRemindersPdf([r]);
@@ -284,7 +288,7 @@ export async function sendReminders(client: PoolClient, ids: string[]): Promise<
         (c.bankgiro ? `Bankgiro: ${c.bankgiro}\n` : '') +
         `OCR-nummer: ${r.ocr}\n\nPåminnelsen finns bifogad.\n\nVänliga hälsningar\n${c.name}` +
         (c.invoiceEmail ? `\n${c.invoiceEmail}` : '');
-      const { status, note } = await deliverEmail(
+      out = await deliverEmail(
         {
           fromName: senderName(c),
           replyTo: c.invoiceEmail,
@@ -295,12 +299,13 @@ export async function sendReminders(client: PoolClient, ids: string[]): Promise<
         },
         `${r.companyId}-paminnelse-${r.invoiceNr}-${r.level}`,
       );
-      await client.query(`update reminder set status = $2, sent_at = now(), error = $3 where id = $1`, [r.id, status, note]);
-      result[status] += 1;
     } catch (err) {
-      await client.query(`update reminder set status = 'failed', error = $2 where id = $1`, [r.id, (err as Error).message.slice(0, 500)]);
+      await settle(ctx, 'reminder', r.id, 'failed', (err as Error).message);
       result.failed += 1;
+      continue;
     }
+    await settle(ctx, 'reminder', r.id, out.status, out.note);
+    result[out.status] += 1;
   }
   return result;
 }

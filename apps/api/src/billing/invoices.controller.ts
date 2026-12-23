@@ -24,7 +24,7 @@ import { Ctx, dbContext, RequestContext, requireCompany } from '../auth/request-
 import { addDays } from '../contracts/contract-rules';
 import { bankDayOnOrAfter, vatFor } from './billing-rules';
 import { guardPersonalId } from '../common/personal-id';
-import { AUTOGIRO_SQL, billToFor, INVOICE_LIST_SQL, insertLines, issueInvoices, loadInvoice, NewLine, paymentState, recalcInvoice, resolveChannel } from './invoice-store';
+import { AUTOGIRO_SQL, billToFor, INVOICE_LIST_SQL, insertLines, issueInvoices, loadInvoice, NewLine, paymentState, recalcCreditNote, recalcInvoice, resolveChannel } from './invoice-store';
 import { renderInvoicePdf } from './invoice-pdf';
 import { peppolXml } from './peppol';
 import { sendQueued } from './delivery';
@@ -324,12 +324,19 @@ export class InvoicesController {
 
   /** Skickar fakturan (igen) med kundens leveranssätt, eller med e-post till en angiven adress. */
   @Post(':id/send')
-  send(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+  async send(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const companyId = requireCompany(ctx, 'invoice.issue');
     const { email } = parse(z.object({ email: z.string().trim().email('Ogiltig e-postadress').optional() }), body ?? {});
-    return withContext(dbContext(ctx), async (_db, client) => {
+    const deliveries = await withContext(dbContext(ctx), async (_db, client) => {
+      // Låset gör att ett dubbelklick ser den första leveransen i stället för att lägga till en till
+      await client.query('select 1 from invoice where id = $1 for update', [id]);
       const d = await loadInvoice(client, id);
       if (d.status !== 'issued') throw new ConflictException('Fakturan är inte utfärdad');
+      const busy = await client.query(
+        `select 1 from invoice_delivery where invoice_id = $1 and (status = 'sending' or (status = 'sent' and sent_at > now() - interval '10 seconds' and ($2::text is null or recipient = $2)))`,
+        [id, email ?? null],
+      );
+      if (busy.rowCount) throw new ConflictException('Fakturan skickas eller har just skickats. Vänta en stund och ladda om sidan.');
       let queued = (await client.query(`select id from invoice_delivery where invoice_id = $1 and status = 'queued'`, [id])).rows.map((r) => r.id);
       if (email || !queued.length) {
         const ch = email ? { channel: 'email', recipient: email } : resolveChannel(d.deliveryMethod, d.billTo);
@@ -339,8 +346,9 @@ export class InvoicesController {
         );
         queued = email ? [rows[0].id] : [...queued, rows[0].id];
       }
-      return sendQueued(client, queued);
+      return queued as string[];
     });
+    return sendQueued(dbContext(ctx), deliveries);
   }
 
   /**
@@ -383,7 +391,8 @@ export class InvoicesController {
           unitPriceOre: -amount,
           netOre: -amount,
           vatRateBp: l.vatRateBp,
-          vatOre: amount === remaining && amount === l.netOre ? -l.vatOre : -vatFor(amount, l.vatRateBp),
+          // Sista krediteringen tar den moms som är kvar, så att delkrediteringar aldrig lämnar ett öre
+          vatOre: amount === remaining ? -(l.vatOre - l.creditedVatOre) : -vatFor(amount, l.vatRateBp),
           creditsLineId: l.id,
           rebill: data.rebill && !!l.contractLineId,
         });
@@ -399,16 +408,7 @@ export class InvoicesController {
       );
       const creditId = rows[0].id;
       await insertLines(client, companyId, creditId, out);
-      const sums = await recalcInvoice(client, creditId);
-      // En helt krediterad faktura ska bli exakt noll, även med öresavrundning
-      const fullyCredited = data.lines === undefined && d.creditedOre === 0;
-      if (fullyCredited && sums.totalOre !== -d.totalOre) {
-        await client.query('update invoice set rounding_ore = $2, total_ore = $3 where id = $1', [
-          creditId,
-          -d.totalOre - (sums.netOre + sums.vatOre),
-          -d.totalOre,
-        ]);
-      }
+      await recalcCreditNote(client, creditId, id);
       await issueInvoices(client, companyId, [creditId]);
       await releaseOverpayment(client, companyId, id, creditId);
       return loadInvoice(client, creditId);

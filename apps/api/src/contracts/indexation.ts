@@ -84,6 +84,12 @@ export async function previewIndexation(client: PoolClient, year: number, contra
 }
 
 export async function applyIndexation(client: PoolClient, year: number, contractIds?: string[]) {
+  // Lås avtalen innan underlaget läses, så att två samtidiga körningar inte lägger varsitt tillägg
+  await client.query(
+    `select k.id from contract k join contract_index_clause ic on ic.contract_id = k.id
+     where k.status in ('active','terminated') and ($1::uuid[] is null or k.id = any($1)) order by k.id for update of k`,
+    [contractIds ?? null],
+  );
   const preview = await previewIndexation(client, year, contractIds);
   const out: (IndexationRow & { result: 'applied' | 'skipped'; message: string })[] = [];
   for (const r of preview) {

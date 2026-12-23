@@ -5,6 +5,8 @@ import { allowlistBlock, deliverEmail, deliveryMode } from '../billing/delivery'
 import { blockedAmong, reasonFor } from '../billing/email-guard';
 import { CONTRACT_TYPES } from '../contracts/contract.schemas';
 import { OBJECT_TYPES } from '../properties/property.schemas';
+import { DbContext, withContext } from '../db/db';
+import { claim, settle } from '../billing/outbox';
 import { deliverSms, normalizePhone, smsAllowlistBlock, smsMode, smsParts, smsSender } from './sms';
 import { today as swedishToday } from '../common/money';
 
@@ -432,36 +434,43 @@ export async function queuedCount(client: PoolClient, campaignId: string): Promi
  * Skickar upp till limit köade mottagare i utskicket och markerar hur det gick.
  * Returnerar hur många som återstår.
  */
-export async function sendBatch(client: PoolClient, campaignId: string, limit = 25): Promise<number> {
-  const { rows: c } = await client.query(
-    `select m.id, m.company_id as "companyId", co.name as "companyName", coalesce(co.email_sender_name, co.name) as "senderName", co.invoice_email as "replyTo"
-     from message_campaign m join company co on co.id = m.company_id where m.id = $1`,
-    [campaignId],
-  );
-  if (!c[0]) throw new NotFoundException('Utskicket finns inte');
-  const camp = c[0];
-  const { rows } = await client.query(
-    `select id, channel, recipient, subject, body from message_recipient
-     where campaign_id = $1 and status = 'queued' order by created_at, id limit $2 for update skip locked`,
-    [campaignId, limit],
-  );
+export async function sendBatch(ctx: DbContext, campaignId: string, limit = 25): Promise<number> {
+  const { camp, rows } = await withContext(ctx, async (_db, client) => {
+    const c = await client.query(
+      `select m.id, m.company_id as "companyId", co.name as "companyName", coalesce(co.email_sender_name, co.name) as "senderName", co.invoice_email as "replyTo"
+       from message_campaign m join company co on co.id = m.company_id where m.id = $1`,
+      [campaignId],
+    );
+    if (!c.rows[0]) throw new NotFoundException('Utskicket finns inte');
+    const r = await client.query(
+      `select id, channel, recipient, subject, body from message_recipient
+       where campaign_id = $1 and status = 'queued' order by created_at, id limit $2`,
+      [campaignId, limit],
+    );
+    return { camp: c.rows[0], rows: r.rows };
+  });
   for (const r of rows) {
+    if (!(await claim(ctx, 'message_recipient', r.id))) continue;
+    let out: { status: 'sent' | 'test'; note: string | null };
     try {
-      const out =
+      out =
         r.channel === 'email'
           ? await deliverEmail(
               { fromName: camp.senderName, to: r.recipient, replyTo: camp.replyTo, subject: r.subject, text: r.body, attachments: [] },
               `utskick-${campaignId}-${r.id}`,
             )
           : await deliverSms({ from: smsSender(camp.companyName), to: r.recipient, text: r.body }, `utskick-${campaignId}-${r.id}`);
-      await client.query(`update message_recipient set status = $2, note = $3, sent_at = now() where id = $1`, [r.id, out.status, out.note]);
     } catch (err) {
-      await client.query(`update message_recipient set status = 'failed', note = $2 where id = $1`, [r.id, (err as Error).message.slice(0, 500)]);
+      await settle(ctx, 'message_recipient', r.id, 'failed', (err as Error).message);
+      continue;
     }
+    await settle(ctx, 'message_recipient', r.id, out.status, out.note);
   }
-  const left = await queuedCount(client, campaignId);
-  await client.query(`update message_campaign set status = $2 where id = $1 and status <> $2`, [campaignId, left ? 'sending' : 'done']);
-  return left;
+  return withContext(ctx, async (_db, client) => {
+    const left = await queuedCount(client, campaignId);
+    await client.query(`update message_campaign set status = $2 where id = $1 and status <> $2`, [campaignId, left ? 'sending' : 'done']);
+    return left;
+  });
 }
 
 /** Lägger misslyckade mottagare i kö igen. */

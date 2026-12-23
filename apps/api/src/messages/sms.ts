@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { deliveryMode } from '../billing/delivery';
+import { deliveryMode, sendTimeoutMs, withTimeoutText } from '../billing/delivery';
 
 /**
  * SMS till hyresgäster.
@@ -89,6 +89,7 @@ async function sendElks(m: OutgoingSms): Promise<void> {
   const auth = Buffer.from(`${process.env.ELKS_API_USERNAME}:${process.env.ELKS_API_PASSWORD}`).toString('base64');
   const res = await fetch(process.env.ELKS_API_URL ?? 'https://api.46elks.com/a1/sms', {
     method: 'POST',
+    signal: AbortSignal.timeout(sendTimeoutMs()),
     headers: { authorization: `Basic ${auth}`, 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ from: m.from, to: m.to, message: m.text }).toString(),
   });
@@ -102,6 +103,7 @@ async function sendElks(m: OutgoingSms): Promise<void> {
 async function sendBrevoSms(m: OutgoingSms): Promise<void> {
   const res = await fetch(process.env.BREVO_SMS_URL ?? 'https://api.brevo.com/v3/transactionalSMS/sms', {
     method: 'POST',
+    signal: AbortSignal.timeout(sendTimeoutMs()),
     headers: { 'api-key': process.env.BREVO_API_KEY ?? '', 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify({ sender: m.from, recipient: m.to.replace(/^\+/, ''), content: m.text, type: 'transactional', unicodeEnabled: true }),
   });
@@ -129,7 +131,6 @@ export async function deliverSms(m: OutgoingSms, fileBase: string): Promise<{ st
     writeFileSync(join(dir, `${fileBase}.sms.txt`), `Från: ${m.from}\nTill: ${m.to}\n\n${m.text}\n`, 'utf8');
     return { status: 'test', note: block };
   }
-  if (mode === 'brevo') await sendBrevoSms(m);
-  else await sendElks(m);
+  await (mode === 'brevo' ? withTimeoutText('Brevo', sendBrevoSms(m)) : withTimeoutText('46elks', sendElks(m)));
   return { status: 'sent', note: null };
 }

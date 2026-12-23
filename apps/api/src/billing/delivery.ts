@@ -1,9 +1,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import nodemailer, { type SendMailOptions, type Transporter } from 'nodemailer';
-import type { PoolClient } from 'pg';
 import { autogiroState, renderInvoicePdf } from './invoice-pdf';
 import { InvoiceDetail, loadInvoice } from './invoice-store';
+import { DbContext, withContext } from '../db/db';
+import { claim, settle } from './outbox';
 import { blockReason } from './email-guard';
 import { peppolXml } from './peppol';
 
@@ -41,6 +42,21 @@ export function deliveryMode(): { email: EmailMode; eInvoice: 'test'; outbox: st
   };
 }
 
+/** Längsta tid att vänta på e-post- eller SMS-tjänsten. Utan gräns låser en tjänst som inte svarar hela utskicket. */
+export const sendTimeoutMs = () => Number(process.env.MAIL_TIMEOUT_MS) || 20_000;
+
+/** Gör om avbruten väntan till ett begripligt fel. */
+export async function withTimeoutText<T>(service: string, call: Promise<T>): Promise<T> {
+  try {
+    return await call;
+  } catch (err) {
+    if ((err as Error).name === 'TimeoutError') {
+      throw new Error(`${service} svarade inte inom ${Math.round(sendTimeoutMs() / 1000)} sekunder. Det är osäkert om meddelandet skickades. Kontrollera i tjänstens logg innan du skickar igen.`);
+    }
+    throw err;
+  }
+}
+
 let transport: Transporter | undefined;
 export function smtp(): Transporter {
   if (!transport) {
@@ -48,6 +64,9 @@ export function smtp(): Transporter {
       host: process.env.SMTP_HOST,
       port: Number(process.env.SMTP_PORT ?? 587),
       secure: process.env.SMTP_SECURE === 'true',
+      connectionTimeout: sendTimeoutMs(),
+      greetingTimeout: sendTimeoutMs(),
+      socketTimeout: sendTimeoutMs(),
       auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
     });
   }
@@ -121,8 +140,9 @@ function toNodemailer(m: OutgoingMail, from: string): SendMailOptions {
 
 /** Skickar via Brevos transaktions-API (https://developers.brevo.com/reference/sendtransacemail). */
 async function sendBrevo(m: OutgoingMail, from: string): Promise<void> {
-  const res = await fetch(process.env.BREVO_API_URL ?? 'https://api.brevo.com/v3/smtp/email', {
+  const res = await withTimeoutText('Brevo', fetch(process.env.BREVO_API_URL ?? 'https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
+    signal: AbortSignal.timeout(sendTimeoutMs()),
     headers: { 'api-key': process.env.BREVO_API_KEY ?? '', 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify({
       sender: { name: m.fromName.slice(0, 70), email: from },
@@ -137,7 +157,7 @@ async function sendBrevo(m: OutgoingMail, from: string): Promise<void> {
         ? { attachment: m.attachments.map((a) => ({ name: a.filename, content: a.content.toString('base64') })) }
         : {}),
     }),
-  });
+  }));
   if (!res.ok) {
     let detail = '';
     try {
@@ -208,14 +228,21 @@ function mailFor(d: InvoiceDetail, pdf: Buffer, to: string): OutgoingMail {
   };
 }
 
-/** Skickar köade e-post- och e-fakturaleveranser. Brev lämnas köade tills de skrivits ut. */
-export async function sendQueued(client: PoolClient, deliveryIds: string[]): Promise<{ sent: number; test: number; failed: number; post: number }> {
+/**
+ * Skickar köade e-post- och e-fakturaleveranser. Brev lämnas köade tills de skrivits ut.
+ * Anropas utanför transaktioner: varje leverans reserveras och sparas för sig (outbox.ts).
+ */
+export async function sendQueued(ctx: DbContext, deliveryIds: string[]): Promise<{ sent: number; test: number; failed: number; post: number }> {
   const result = { sent: 0, test: 0, failed: 0, post: 0 };
   if (!deliveryIds.length) return result;
-  const { rows } = await client.query(
-    `select id, invoice_id as "invoiceId", channel, recipient from invoice_delivery
-     where id = any($1) and status = 'queued' order by created_at for update`,
-    [deliveryIds],
+  const rows: { id: string; invoiceId: string; channel: string; recipient: string }[] = await withContext(ctx, async (_db, client) =>
+    (
+      await client.query(
+        `select id, invoice_id as "invoiceId", channel, recipient from invoice_delivery
+         where id = any($1) and status = 'queued' order by created_at, id`,
+        [deliveryIds],
+      )
+    ).rows,
   );
   const mode = deliveryMode();
   for (const r of rows) {
@@ -223,32 +250,28 @@ export async function sendQueued(client: PoolClient, deliveryIds: string[]): Pro
       result.post += 1;
       continue;
     }
+    if (!(await claim(ctx, 'invoice_delivery', r.id))) continue;
+    let out: { status: 'sent' | 'test'; note: string | null };
     try {
-      const d = await loadInvoice(client, r.invoiceId);
+      const d = await withContext(ctx, (_db, client) => loadInvoice(client, r.invoiceId));
       if (d.status !== 'issued') throw new Error('Fakturan är inte utfärdad');
       if (r.channel === 'email') {
         const pdf = await renderInvoicePdf(d);
-        const out = await deliverEmail(mailFor(d, pdf, r.recipient), `${d.companyId}-${d.invoiceNr}-${r.id}`);
-        await mark(client, r.id, out.status, out.note);
-        result[out.status] += 1;
+        out = await deliverEmail(mailFor(d, pdf, r.recipient), `${d.companyId}-${d.invoiceNr}-${r.id}`);
       } else {
         save(mode.outbox, `${d.companyId}-${d.invoiceNr}-${r.id}.xml`, Buffer.from(peppolXml(d), 'utf8'));
-        await mark(client, r.id, 'test');
-        result.test += 1;
+        out = { status: 'test', note: null };
       }
     } catch (err) {
-      await mark(client, r.id, 'failed', (err as Error).message.slice(0, 500));
+      await settle(ctx, 'invoice_delivery', r.id, 'failed', (err as Error).message);
       result.failed += 1;
+      continue;
     }
+    // Utanför try: går mejlet iväg men resultatet inte att spara får raden aldrig bli 'failed' och skickas om
+    await settle(ctx, 'invoice_delivery', r.id, out.status, out.note);
+    result[out.status] += 1;
   }
   return result;
-}
-
-async function mark(client: PoolClient, id: string, status: string, error: string | null = null) {
-  await client.query(
-    `update invoice_delivery set status = $2, error = $3, sent_at = case when $2 in ('sent','test') then now() else sent_at end where id = $1`,
-    [id, status, error],
-  );
 }
 
 function save(dir: string, name: string, data: Buffer) {

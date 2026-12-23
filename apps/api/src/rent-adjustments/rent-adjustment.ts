@@ -248,6 +248,8 @@ function publicRow(r: PreviewRow) {
 /** Genomför justeringen i en transaktion och sparar varje ändring. */
 export async function applyAdjustment(client: PoolClient, companyId: string, input: z.output<typeof applySchema>) {
   const { name, reason, excludeKeys, ...c } = input;
+  // En massjustering i taget per bolag, och avtalen låsta medan hyran räknas fram
+  await lockAdjustments(client, companyId);
   const preview = await previewAdjustment(client, c);
   const skip = new Set(excludeKeys);
   const chosen = preview.rows.filter((r) => r.status === 'ready' && !skip.has(r.key) && r.companyId === companyId);
@@ -392,7 +394,15 @@ export async function revertBlocker(client: PoolClient, adjustmentId: string): P
 }
 
 /** Tar bort de nya raderna och priserna och återställer de gamla. */
+/** Låser bolagets avtal för en massändring av hyror. Samma ordning som andra massändringar (avtals-id). */
+async function lockAdjustments(client: PoolClient, companyId: string) {
+  await client.query(`select pg_advisory_xact_lock(hashtext('rent_adjustment:' || $1))`, [companyId]);
+  await client.query(`select id from contract where company_id = $1 and status <> 'cancelled' order by id for update`, [companyId]);
+}
+
 export async function revertAdjustment(client: PoolClient, adjustmentId: string) {
+  const owner = (await client.query('select company_id from rent_adjustment where id = $1', [adjustmentId])).rows[0];
+  if (owner) await lockAdjustments(client, owner.company_id);
   const blocker = await revertBlocker(client, adjustmentId);
   if (blocker) throw new ConflictException(blocker);
   const { rows: a } = await client.query(

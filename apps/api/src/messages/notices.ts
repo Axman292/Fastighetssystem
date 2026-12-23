@@ -1,12 +1,13 @@
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
+import { isoDate } from '../common/money';
 
 /**
  * Anslagstavlan: anslag som hyresgästerna ser på Mina sidor, för hela bolaget
  * eller en fastighet, mellan publiceringsdatum och sista dag.
  */
 
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ange datum som ÅÅÅÅ-MM-DD');
+const date = isoDate;
 
 export const noticeSchema = z
   .object({
