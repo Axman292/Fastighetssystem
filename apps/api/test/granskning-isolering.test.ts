@@ -28,6 +28,8 @@ let routes: { method: string; path: string }[] = [];
 let tables: string[] = [];
 const PW = 'Granskning-lösen-2026';
 const MARK = 'HEMLIGT-A';
+// Hela personnumret: bara de fyra sista siffrorna finns av en slump i ungefär var femtonde lista med id:n.
+const SECRET = /HEMLIGT-A|hemlig@qa\.test|811218[-+]?9876/;
 const ids = new Map<string, string[]>();
 
 async function hashes() {
@@ -161,6 +163,8 @@ describe('kontroll av själva testet', () => {
   it('bolag A:s egen administratör ser markeringen, så att ett läckage hade upptäckts', async () => {
     const a = await login(app);
     await a.post('/auth/switch-company').send({ companyId: companyA }).expect(200);
+    const customer = await a.get(`/customers/${ids.get('customer')![0]}`).expect(200);
+    expect(customer.text).toMatch(/811218[-+]?9876/); // personnumret hade också upptäckts
     let hits = 0;
     for (const r of routes) {
       if (r.method !== 'get' || /^\/(auth|account|health|public|portal)/.test(r.path)) continue;
@@ -222,7 +226,11 @@ describe.each([
           const res = r.method === 'get' ? await req : await req.send(body);
           calls += 1;
           const text = Buffer.isBuffer(res.body) ? res.body.toString('latin1') : `${res.text ?? ''}`;
-          if (text.includes(MARK) || text.includes('hemlig@qa.test') || text.includes('9876')) leaks.push(`${r.method} ${path}${suffix.slice(0, 30)}`);
+          if (SECRET.test(text)) leaks.push(`${r.method} ${path}${suffix.slice(0, 30)}`);
+          if (path === '/audit-log') {
+            const foreign = (res.body as { companyId: string }[]).filter((x) => !own.some((c: { companyId: string }) => c.companyId === x.companyId));
+            if (foreign.length) leaks.push(`${foreign.length} främmande rader i loggen`);
+          }
           if (res.status >= 500) crash.push(`${r.method} ${path} → ${res.status}`);
         }
       }
