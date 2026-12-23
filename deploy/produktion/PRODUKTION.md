@@ -65,7 +65,7 @@ openssl rand -hex 32   # kör tre gånger: ett värde var till POSTGRES_PASSWORD
 nano .env
 ```
 
-Fyll i `DOMAIN`, `APP_URL`, `PUBLIC_URL`, de tre slumpvärdena, `SEED_ADMIN_PASSWORD` och Brevo-uppgifterna.
+Fyll i `DOMAIN`, `APP_URL`, `PUBLIC_URL`, de tre slumpvärdena, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` och Brevo-uppgifterna.
 Lägg också till en rad `BACKUP_PASSPHRASE=` med en lång lösenfras. **Spara lösenfrasen och `AUTH_SECRET`
 på ett säkert ställe utanför servern** (t.ex. en lösenordshanterare): utan lösenfrasen går kopiorna inte att läsa.
 
@@ -79,12 +79,10 @@ docker compose up -d --build
 docker compose ps        # alla tre ska stå "running", app ska bli "healthy" inom någon minut
 ```
 
-Öppna `https://app.terrametry.se`. Logga in som `admin@example.se` med `SEED_ADMIN_PASSWORD`. Gör sedan direkt:
+Öppna `https://app.terrametry.se`. Logga in med `SEED_ADMIN_EMAIL` och `SEED_ADMIN_PASSWORD`. Systemet kräver då att du slår på tvåstegsverifiering.
 
-1. Administration → Användare: bjud in dig själv med din riktiga adress och ge dig koncernadministratör.
-2. Logga in som dig själv, slå på tvåstegsverifiering och spärra `admin@example.se`.
 
-API:et vägrar starta om `AUTH_SECRET`, `APP_SECRET_KEY` eller `APP_URL` saknas, så ett glömt värde syns direkt
+API:et vägrar starta om `AUTH_SECRET`, `APP_SECRET_KEY`, `APP_URL` eller `EMAIL_ALLOWLIST_ONLY` saknas, så ett glömt värde syns direkt
 i `docker compose logs app`.
 
 ## 6. Säkerhetskopior och återställningsprov
@@ -138,12 +136,9 @@ Har uppdateringen ändrat databasen behövs dessutom kopian från första raden.
 - **Disk:** `df -h /` bör ha minst 20 % ledigt.
 - **Säkerhetsuppdateringar** av Ubuntu installeras automatiskt (`unattended-upgrades`).
 
-## Alternativ: betald Render i Frankfurt
+## Valt i december 2026: betald Render i Frankfurt
 
-Samma `Dockerfile` fungerar på Render (tjänst av typen Docker). Databasen blir då Renders egen PostgreSQL
-eller Neon med daglig backup. Hemligheterna läggs under Environment i en **ny** Render-tjänst, inte i testmiljöns.
-`backup.sh` och `aterstall-prov.sh` kan köras från valfri dator med `BACKUP_DATABASE_URL` respektive
-`PROV_ADMIN_URL` (se kommentarerna i skripten).
+Driften läggs på Render i stället för på en egen server. Se `../render/DRIFT.md`.
 
 ## Prövat innan leverans (lokalt, december 2026)
 

@@ -44,7 +44,8 @@ if [ -n "${BACKUP_PASSPHRASE:-}" ]; then
 else
   echo "$(date -Is) VARNING: BACKUP_PASSPHRASE saknas i .env, kopian sparas okrypterad" >&2
 fi
-sha256sum "$FILE" > "$FILE.sha256"
+# Bara filnamnet i kontrollsumman, så att den går att kontrollera även när kopian flyttats
+(cd "$DIR" && sha256sum "$(basename "$FILE")") > "$FILE.sha256"
 
 if [ -n "${BACKUP_REMOTE:-}" ]; then
   rclone copy "$FILE" "$BACKUP_REMOTE/"

@@ -15,6 +15,7 @@ services:
       DATABASE_URL: postgres://terrametry:${POSTGRES_PASSWORD}@db:5432/terrametry
       COOKIE_SECURE: "true"
       NODE_ENV: production
+      MILJO: drift
       # Servern har mer minne än Renders gratisnivå
       NODE_OPTIONS: --max-old-space-size=768
       # Aldrig påhittade data i produktion

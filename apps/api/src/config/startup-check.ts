@@ -7,6 +7,7 @@
  *  - spara hemligheter för tvåstegsverifiering okrypterade (AUTH_SECRET),
  *  - inte kunna kryptera bankens nyckel och länkar i arbetsordrar (APP_SECRET_KEY),
  *  - bygga länkar i e-post från adressen i anropet, som en angripare styr (APP_URL).
+ *  - skicka e-post till alla om utskicksspärren glömts eller stavats fel (EMAIL_ALLOWLIST_ONLY).
  */
 export function isDeployed(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.NODE_ENV === 'production' || env.COOKIE_SECURE === 'true';
@@ -22,6 +23,10 @@ export function startupProblems(env: NodeJS.ProcessEnv = process.env): string[] 
   const appUrl = env.APP_URL?.trim() ?? '';
   if (!appUrl) problems.push('APP_URL saknas');
   else if (!/^https:\/\/[^/\s]+/i.test(appUrl)) problems.push('APP_URL måste börja med https://');
+  // Spärren gäller bara när värdet är exakt "true". Ett uttryckligt val krävs, så att ett skrivfel aldrig öppnar för utskick.
+  if (env.EMAIL_ALLOWLIST_ONLY !== 'true' && env.EMAIL_ALLOWLIST_ONLY !== 'false') {
+    problems.push('EMAIL_ALLOWLIST_ONLY måste vara "true" (bara tillåtna adresser får e-post) eller "false" (alla får e-post)');
+  }
   return problems;
 }
 

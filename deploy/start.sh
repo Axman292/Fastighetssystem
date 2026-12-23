@@ -7,6 +7,11 @@ cd "$(dirname "$0")/.."
 
 : "${DATABASE_URL:?DATABASE_URL saknas}"
 : "${SEED_ADMIN_PASSWORD:?SEED_ADMIN_PASSWORD saknas}"
+# Riktig drift (deploy/render/render.yaml): aldrig påhittade data bland riktiga hyresgäster.
+if [ "${MILJO:-}" = "drift" ] && { [ "${DEMO_DATA:-false}" = "true" ] || [ "${TEST_COMPANY_DATA:-false}" = "true" ]; }; then
+  echo "Startar inte: DEMO_DATA och TEST_COMPANY_DATA får inte vara påslagna i driften." >&2
+  exit 1
+fi
 export API_PORT="${API_PORT:-4000}"
 export API_URL="http://127.0.0.1:${API_PORT}"
 # Gratisnivån har 512 MB minne som delas av API och webb.

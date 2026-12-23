@@ -1,0 +1,104 @@
+# Riktig drift på betald Render i Frankfurt: riktiga hyresgäster och personuppgifter.
+# Helt skild från testmiljön (render.yaml i roten): egen databas, egna hemligheter, egen adress.
+# Guide: deploy/render/DRIFT.md. I Render: New → Blueprint, Blueprint Path = deploy/render/render.yaml.
+#
+# autoDeployTrigger: off = en sammanslagning till main går ALDRIG rakt ut i driften.
+# Driften uppdateras för hand med Manual Deploy (se DRIFT.md). Sätt också Auto Sync = No på blueprinten.
+databases:
+  - name: terrametry-drift-db
+    region: frankfurt
+    # Samma version som testerna i CI körs mot. Kan inte ändras i efterhand.
+    postgresMajorVersion: "17"
+    plan: 0.5c-1g
+    diskSizeGB: 5
+    storageAutoscalingEnabled: true
+    databaseName: terrametry
+    user: terrametry
+    # Tom lista: databasen nås bara inifrån Render, aldrig från internet.
+    ipAllowList: []
+
+services:
+  - type: web
+    name: terrametry-drift
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: 1c-2g
+    region: frankfurt
+    branch: main
+    autoDeployTrigger: "off"
+    # Webb → API → databas
+    healthCheckPath: /api/health
+    domains:
+      - app.terrametry.se
+    envVars:
+      # Drift: start.sh och seed.js vägrar påhittade data och kräver en riktig administratör.
+      - key: MILJO
+        value: drift
+      - key: TZ
+        value: Europe/Stockholm
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=768
+      - key: DATABASE_URL
+        fromDatabase:
+          name: terrametry-drift-db
+          property: connectionString
+      - key: APP_URL
+        value: https://app.terrametry.se
+      - key: PUBLIC_URL
+        value: https://app.terrametry.se
+      # Render skapar dem en gång. Byt aldrig. Spara en kopia i lösenordshanteraren.
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: APP_SECRET_KEY
+        generateValue: true
+      # Första inloggningen. Används bara när databasen är tom.
+      - key: SEED_ADMIN_EMAIL
+        sync: false
+      - key: SEED_ADMIN_PASSWORD
+        sync: false
+      # UTSKICKSSPÄRR: bara adresserna i EMAIL_ALLOWLIST får riktig e-post, och inga SMS skickas.
+      # Ändras först när ägaren bestämt att TerraMetry ska skicka till hyresgästerna.
+      - key: EMAIL_ALLOWLIST_ONLY
+        value: "true"
+      - key: SMS_ALLOWLIST_ONLY
+        value: "true"
+      - key: EMAIL_ALLOWLIST
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        value: avier@terrametry.se
+      # Ingen automatisk hämtning från banken förrän leveransen är beställd och testad.
+      - key: BANK_FETCH
+        value: "off"
+
+  # Varje natt: krypterad kopia utanför Render, som hämtas tillbaka och provläses. Misslyckas något mejlar Render.
+  - type: cron
+    name: terrametry-drift-backup
+    runtime: docker
+    dockerfilePath: ./deploy/render/backup.Dockerfile
+    plan: 0.5c-512mb
+    region: frankfurt
+    branch: main
+    autoDeployTrigger: "off"
+    # UTC, alltså 02.15 på vintern och 03.15 på sommaren
+    schedule: "15 1 * * *"
+    envVars:
+      - key: TZ
+        value: Europe/Stockholm
+      - key: BACKUP_DATABASE_URL
+        fromDatabase:
+          name: terrametry-drift-db
+          property: connectionString
+      - key: R2_BUCKET
+        value: terrametry-backup
+      - key: BACKUP_PASSPHRASE
+        sync: false
+      - key: R2_ENDPOINT
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false

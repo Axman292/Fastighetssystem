@@ -29,10 +29,10 @@ Varje rad är en egen, liten PR. A1 kommer först (pengarnas korrekthet), sedan 
 
 - [x] A1, A2, A5, A6 och A10 sammanslagna med grön CI (2026-12-10).
 - [ ] I GitHub krävs grön kontroll "Typkontroll och tester" före sammanslagning (Settings → Branches → Branch protection rules för `main`).
-- [ ] Produktionsmiljön finns i Sverige/EU med biträdesavtal (UpCloud). Testmiljön på Render och Neon har fortfarande bara påhittade data.
+- [ ] Produktionsmiljön finns i EU med biträdesavtal (Render Frankfurt, valt av ägaren 2026-12-23, se `deploy/render/DRIFT.md`). Testmiljön på Render och Neon har fortfarande bara påhittade data.
 - [ ] Biträdesavtal med e-post- och SMS-leverantören (Brevo, eventuellt 46elks).
 - [ ] Tvåstegsverifiering krävs för alla användare (Administration → Säkerhet).
-- [ ] `seed.ts` körs inte i produktion, eller admin-kontot byts mot ett personligt konto med tvåsteg.
+- [x] `seed.ts` skapar i drift (`MILJO=drift`) ett personligt administratörskonto och kräver tvåsteg för alla.
 - [ ] Backup med punktåterställning är påslagen, och en återläsning har provats en gång. (Nattlig krypterad kopia och återställningsprov finns i `deploy/produktion`, prövade lokalt i Docker 2026-12-17. Lokalt provat 2026-12-10: 171 MB databas, kopia 1,8 s, återläsning 3,0 s, all data lika. Se QA-REC i `QA_TEST_RESULTS.md`.)
 
 ## Grind 2: innan parallellkörning med riktiga betalningar
@@ -57,7 +57,7 @@ Varje rad är en egen, liten PR. A1 kommer först (pengarnas korrekthet), sedan 
 | Miljö | Var | Data | Syfte |
 |---|---|---|---|
 | Utveckling | Lokalt eller i Claude-sessionen | Påhittade | Bygga och köra tester |
-| Test (staging) | Render och Neon i dag, senare UpCloud | Påhittade | Prova före produktion |
-| Produktion | UpCloud Stockholm | Riktiga | Skarp drift |
+| Test (staging) | Render och Neon (gratis) | Påhittade | Prova före produktion |
+| Produktion | Render Frankfurt (betald) | Riktiga | Skarp drift |
 
 Varje miljö har egen databas, egna hemligheter och egna användare. Hemligheter läggs bara in i hostingens inställningar, aldrig i koden eller i chatten.
