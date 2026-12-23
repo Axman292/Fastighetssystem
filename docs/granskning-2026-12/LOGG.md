@@ -52,7 +52,7 @@ Hela sviten efter detta: 665 tester, 663 gröna. De två röda registrerade medv
 | G-28 | P2 | 17 främmande nycklar saknade index. Godkännande av 8 900 avier tog över 4 minuter | lasttest | rättat (migrering 0049), nu 28 till 32 s |
 | G-29 | P3 | Onödigt tunga frågor: JIT, kvadratiska loopar, kontofunktion per avirad, coalesce som stoppar index under radsäkerhet | lasttest | rättat |
 | G-30 | P2 | Ingen kontroll av att fastigheten är såld: avtalen fortsatte att aviseras utan varning | granskning-robusthet | rättat (varning i körningen), omtestat |
-| G-31 | P3 | Svag kontrast och fält utan etikett på alla sidor (drygt 800 träffar i axe på 22 sidor) | axe-core | rättat, 0 kvar efter sista rättningen |
+| G-31 | P3 | Svag kontrast och fält utan etikett på alla sidor (drygt 800 träffar i axe på 22 sidor) | axe-core | rättat, 1 kvar: länk på fakturasidan skiljs bara åt med färg |
 | G-32 | P3 | Engelska texter vid okänd adress ("Validation failed", "This page could not be found") | skärmbild | rättat |
 | G-33 | P3 | Inbetalningar, banktransaktioner och leverantörsfakturor visar högst 500 rader utan att säga det | kodläst | ej rättat |
 | G-34 | P2 vid över 10 000 objekt | Hela listor skickas till webbläsaren utan sidindelning på servern, och saldon räknas om från all historik | lasttest | ej rättat, behövs inte för egen drift |
