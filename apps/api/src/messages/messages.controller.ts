@@ -22,13 +22,13 @@ const log = new Logger('Utskick');
 const INLINE_LIMIT = 25;
 const running = new Set<string>();
 
-/** Skickar köade mottagare i omgångar, var och en i egen transaktion så att loggen sparas löpande. */
+/** Skickar köade mottagare i omgångar. Varje mottagare sparas för sig, så att loggen stämmer även vid avbrott. */
 async function drain(ctx: DbContext, campaignId: string): Promise<void> {
   if (running.has(campaignId)) return;
   running.add(campaignId);
   try {
     for (let i = 0; i < 10000; i++) {
-      const left = await withContext(ctx, (_db, client) => sendBatch(client, campaignId));
+      const left = await sendBatch(ctx, campaignId);
       if (!left) break;
     }
   } finally {

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { today } from '../common/money';
 import { resolveChannel, type BillTo } from '../billing/invoice-store';
+import { afterCommit } from '../db/db';
 import { sendQueued } from '../billing/delivery';
 import { allocatePayment } from '../payments/payment-store';
 import {
@@ -99,7 +100,7 @@ async function fallback(client: PoolClient, companyId: string, paymentIds: strin
     await client.query('update autogiro_payment set fallback_delivery_id = $2 where id = $1', [r.id, d.rows[0].id]);
     ids.push(d.rows[0].id);
   }
-  await sendQueued(client, ids);
+  if (ids.length) afterCommit(client, (ctx) => sendQueued(ctx, ids));
   return ids.length;
 }
 
@@ -118,8 +119,9 @@ async function cancelMandatePayments(client: PoolClient, companyId: string, mand
 }
 
 export interface FileResult {
-  id: string;
-  filename: string;
+  /** null när ingen fil behövdes */
+  id: string | null;
+  filename: string | null;
   count: number;
   totalOre: number;
   skipped: { customerName: string; invoiceNr: number | null; reason: string }[];
@@ -170,6 +172,9 @@ export async function createPaymentFile(client: PoolClient, companyId: string): 
     }
   }
   await fallback(client, companyId, late);
+  // Inget att dra, men passerade avier har makulerats och skickas som vanliga avier. Det måste sparas,
+  // annars försvinner makuleringen med felet och hyresgästen får aldrig avin.
+  if (!include.length && late.length) return { id: null, filename: null, count: 0, totalOre: 0, skipped };
   if (!include.length) throw new ConflictException(skipped.length ? `Inga dragningar kan skickas nu. ${skipped[0].reason}` : 'Det finns inga planerade dragningar');
   const content = buildPaymentFile({ date: today(), ...cfg, payments: include });
   const total = include.reduce((s, r) => s + r.amountOre, 0);

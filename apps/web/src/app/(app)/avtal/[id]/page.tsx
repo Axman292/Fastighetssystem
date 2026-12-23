@@ -65,6 +65,7 @@ interface ContractDetail {
   extensionMonths: number | null;
   signedDate: string | null;
   terminationReceived: string | null;
+  endDateBeforeTermination: string | null;
   terminatedBy: string | null;
   terminationReason: string | null;
   customer: { id: string; customerNr: number; name: string; nationalId: string | null; email: string | null; phone: string | null };
@@ -723,7 +724,8 @@ function Dialogs({
       <FormDialog
         open={kind === 'withdraw'}
         title="Återkalla uppsägning"
-        fields={[{ key: 'endDate', label: 'Avtalet löper till', type: 'date', hint: 'Tom = tills vidare' }]}
+        fields={[{ key: 'endDate', label: 'Avtalet löper till', type: 'date', hint: k.endDateBeforeTermination ? 'Datumet är det avtalet hade före uppsägningen. Tom = tills vidare.' : 'Tom = tills vidare' }]}
+        initial={{ endDate: k.endDateBeforeTermination }}
         onClose={onClose}
         submit={async (body) => {
           await post('/withdraw-termination', body);

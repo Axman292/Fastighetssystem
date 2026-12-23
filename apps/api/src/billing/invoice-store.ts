@@ -133,6 +133,28 @@ export async function recalcInvoice(client: PoolClient, invoiceId: string): Prom
   return { netOre: r.net, vatOre: r.vat, totalOre: sum + rounding };
 }
 
+/**
+ * Räknar om en kreditfaktura. När alla rader på den krediterade fakturan därmed är helt krediterade
+ * tar kreditfakturan det som återstår, öresavrundningen inräknad, så att fakturan blir exakt noll.
+ */
+export async function recalcCreditNote(client: PoolClient, creditId: string, invoiceId: string): Promise<{ netOre: number; vatOre: number; totalOre: number }> {
+  const sums = await recalcInvoice(client, creditId);
+  const r = (
+    await client.query(
+      `select i.net_ore::float as net, i.vat_ore::float as vat, i.total_ore::float as total,
+              coalesce(sum(c.net_ore), 0)::float as "creditedNet", coalesce(sum(c.vat_ore), 0)::float as "creditedVat",
+              coalesce(sum(c.total_ore) filter (where c.id <> $2), 0)::float as "creditedBefore"
+       from invoice i left join invoice c on c.credits_invoice_id = i.id and (c.status = 'issued' or c.id = $2)
+       where i.id = $1 group by i.id`,
+      [invoiceId, creditId],
+    )
+  ).rows[0];
+  if (r.net + r.creditedNet !== 0 || r.vat + r.creditedVat !== 0) return sums;
+  const totalOre = -(r.total + r.creditedBefore);
+  await client.query('update invoice set rounding_ore = $2, total_ore = $3 where id = $1', [creditId, totalOre - sums.netOre - sums.vatOre, totalOre]);
+  return { ...sums, totalOre };
+}
+
 /** Tar nästa fakturanummer i bolagets serie. Raden låses, så två utfärdanden kan inte få samma nummer. */
 async function takeNumbers(client: PoolClient, companyId: string, count: number): Promise<number> {
   await client.query('insert into invoice_series (company_id) values ($1) on conflict do nothing', [companyId]);
@@ -191,6 +213,7 @@ export async function issueInvoices(client: PoolClient, companyId: string, invoi
 /** Sant för en faktura som dras eller har dragits via Autogiro. */
 export const AUTOGIRO_SQL = `exists (select 1 from autogiro_payment ap where ap.invoice_id = i.id and ap.status not in ('failed','cancelled'))`;
 
+// Fastigheten slås upp med case i stället för coalesce: radsäkerheten räknar coalesce som osäker och hoppar då över indexet.
 export const INVOICE_LIST_SQL = `
   select i.id, i.company_id as "companyId", co.name as "companyName", i.kind, i.status,
          i.invoice_nr::float as "invoiceNr", i.ocr, i.invoice_date::text as "invoiceDate", i.due_date::text as "dueDate",
@@ -203,8 +226,8 @@ export const INVOICE_LIST_SQL = `
          (select d.status from invoice_delivery d where d.invoice_id = i.id order by d.created_at desc limit 1) as "deliveryStatus",
          coalesce((select string_agg(distinct o.object_nr, ', ') from invoice_line l join rental_object o on o.id = l.object_id
                    where l.invoice_id = i.id), '') as objects,
-         coalesce((select string_agg(distinct p.name, ', ') from invoice_line l left join rental_object o on o.id = l.object_id
-                   join property p on p.id = coalesce(l.property_id, o.property_id) where l.invoice_id = i.id), '') as properties,
+         coalesce((select string_agg(distinct (select p.name from property p where p.id = case when l.property_id is null then o.property_id else l.property_id end), ', ')
+                   from invoice_line l left join rental_object o on o.id = l.object_id where l.invoice_id = i.id), '') as properties,
          ${AUTOGIRO_SQL} as autogiro,
          coalesce((select max(r.level) from reminder r where r.invoice_id = i.id), 0) as "reminderLevel"
   from invoice i
@@ -212,6 +235,23 @@ export const INVOICE_LIST_SQL = `
   join customer cu on cu.id = i.customer_id
   left join contract k on k.id = i.contract_id
   join invoice_balance b on b.invoice_id = i.id`;
+
+/** Samma regler som paymentState, men i SQL, så att listan kan filtreras innan den kapas. */
+const stateSql = (day: string) => `case
+    when i.status = 'draft' then 'draft'
+    when i.kind = 'credit_note' then 'credit_note'
+    when b.credited_ore <> 0 and b.credited_ore >= i.total_ore then 'credited'
+    when b.balance_ore < 0 then 'overpaid'
+    when b.balance_ore = 0 then 'paid'
+    when i.due_date < ${day}::date then 'overdue'
+    when b.paid_ore > 0 or b.credited_ore > 0 then 'partially_paid'
+    else 'unpaid' end`;
+
+/** Villkor för en vald status. "Obetalda" är även förfallna och delvis betalda, "Betalda" även överbetalda. */
+export function stateFilterSql(state: string, day: string): string {
+  const states = state === 'open' ? ['unpaid', 'partially_paid', 'overdue'] : state === 'paid' ? ['paid', 'overpaid'] : [state];
+  return `(${stateSql(day)}) in (${states.map((x) => `'${x}'`).join(', ')})`;
+}
 
 /** Betalstatus som visas för en faktura. */
 export function paymentState(r: { kind: string; status: string; totalOre: number; balanceOre: number; paidOre: number; creditedOre: number; dueDate: string }, today: string): string {
@@ -284,6 +324,7 @@ export interface InvoiceLineRow {
   creditsLineId: string | null;
   rebill: boolean;
   creditedNetOre: number;
+  creditedVatOre: number;
 }
 
 export async function loadInvoice(client: PoolClient, id: string) {
@@ -319,7 +360,9 @@ export async function loadInvoice(client: PoolClient, id: string) {
               l.quantity::float as quantity, l.unit_price_ore::float as "unitPriceOre", l.net_ore::float as "netOre",
               l.vat_rate_bp as "vatRateBp", l.vat_ore::float as "vatOre", l.credits_line_id as "creditsLineId", l.rebill,
               coalesce((select -sum(x.net_ore) from invoice_line x join invoice xi on xi.id = x.invoice_id
-                        where x.credits_line_id = l.id and xi.status = 'issued'), 0)::float as "creditedNetOre"
+                        where x.credits_line_id = l.id and xi.status = 'issued'), 0)::float as "creditedNetOre",
+              coalesce((select -sum(x.vat_ore) from invoice_line x join invoice xi on xi.id = x.invoice_id
+                        where x.credits_line_id = l.id and xi.status = 'issued'), 0)::float as "creditedVatOre"
        from invoice_line l
        left join rental_object o on o.id = l.object_id
        left join property p on p.id = l.property_id

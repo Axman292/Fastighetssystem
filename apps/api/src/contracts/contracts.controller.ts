@@ -19,7 +19,7 @@ import type { Response } from 'express';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
-import { dayBefore, today } from '../common/money';
+import { dayBefore, isoDate, today } from '../common/money';
 import { parse, withoutDefaults } from '../common/validation';
 import { Db, withContext } from '../db/db';
 import {
@@ -306,7 +306,7 @@ export class ContractsController {
     requireCompany(ctx, 'contract.write');
     const patch = parse(updateContractSchema, body);
     return withContext(dbContext(ctx), async (db, client) => {
-      const k = await load(db, id);
+      const k = await loadForUpdate(db, id);
       const locked = ['type', 'customerId', 'startDate', 'endDate'] as const;
       if (k.status !== 'draft' && locked.some((f) => patch[f] !== undefined && patch[f] !== k[f])) {
         throw new ConflictException('Typ, hyresgäst och avtalstid kan bara ändras medan avtalet är ett utkast');
@@ -340,7 +340,7 @@ export class ContractsController {
     requireCompany(ctx, 'contract.write');
     const { objectId, prefill } = parse(z.object({ objectId: z.string().uuid(), prefill: z.boolean().default(true) }), body);
     return withContext(dbContext(ctx), async (db, client) => {
-      const k = await load(db, id);
+      const k = await loadForUpdate(db, id);
       if (k.status !== 'draft') throw new ConflictException('Objekt kan bara läggas till i utkast');
       const [clause] = await db.select().from(contractIndexClause).where(eq(contractIndexClause.contractId, id));
       await attachObject(db, client, k, objectId, prefill, !!clause);
@@ -358,7 +358,7 @@ export class ContractsController {
   ) {
     requireCompany(ctx, 'contract.write');
     await withContext(dbContext(ctx), async (db) => {
-      const k = await load(db, id);
+      const k = await loadForUpdate(db, id);
       if (k.status !== 'draft') throw new ConflictException('Objekt kan bara tas bort ur utkast');
       await db.delete(contractObject).where(and(eq(contractObject.contractId, id), eq(contractObject.objectId, objectId)));
       await db.delete(contractLine).where(and(eq(contractLine.contractId, id), eq(contractLine.objectId, objectId)));
@@ -368,9 +368,9 @@ export class ContractsController {
   @Post(':id/activate')
   activate(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     requireCompany(ctx, 'contract.activate');
-    const { signedDate } = parse(z.object({ signedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }), body ?? {});
+    const { signedDate } = parse(z.object({ signedDate: isoDate.optional() }), body ?? {});
     return withContext(dbContext(ctx), async (db, client) => {
-      const k = await load(db, id);
+      const k = await loadForUpdate(db, id);
       if (k.status !== 'draft') throw new ConflictException('Bara utkast kan aktiveras');
       const { rows } = await client.query(
         `select (select count(*) from contract_object where contract_id = $1)::int as objects,
@@ -395,7 +395,7 @@ export class ContractsController {
     requireCompany(ctx, 'contract.write');
     const data = parse(terminateSchema, body);
     return withContext(dbContext(ctx), async (db, client) => {
-      const k = await load(db, id);
+      const k = await loadForUpdate(db, id);
       if (k.status !== 'active') throw new ConflictException('Bara aktiva avtal kan sägas upp');
       const end =
         data.endDate ??
@@ -412,6 +412,7 @@ export class ContractsController {
         .set({
           status: 'terminated',
           endDate: end,
+          endDateBeforeTermination: k.endDate,
           terminationReceived: data.terminationReceived,
           terminatedBy: data.terminatedBy,
           terminationReason: data.reason,
@@ -434,15 +435,18 @@ export class ContractsController {
   @Post(':id/withdraw-termination')
   withdrawTermination(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     requireCompany(ctx, 'contract.write');
-    const { endDate } = parse(z.object({ endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null) }), body ?? {});
+    const data = parse(z.object({ endDate: isoDate.nullable().optional() }), body ?? {});
     return withContext(dbContext(ctx), async (db, client) => {
-      const k = await load(db, id);
+      const k = await loadForUpdate(db, id);
       if (k.status !== 'terminated') throw new ConflictException('Avtalet är inte uppsagt');
+      // Utelämnat datum: avtalet får tillbaka det slutdatum det hade före uppsägningen. null = tills vidare.
+      const before = k.endDateBeforeTermination;
+      const endDate = data.endDate !== undefined ? data.endDate : before && before < k.endDate! ? k.endDate : before;
       if (endDate && endDate < k.endDate!) throw new BadRequestException('Nytt slutdatum måste vara senare än uppsägningsdatumet');
       await reopenFrom(client, id, k.endDate!, endDate);
       const [row] = await db
         .update(contract)
-        .set({ status: 'active', endDate, terminationReceived: null, terminatedBy: null, terminationReason: null })
+        .set({ status: 'active', endDate, endDateBeforeTermination: null, terminationReceived: null, terminatedBy: null, terminationReason: null })
         .where(eq(contract.id, id))
         .returning();
       await addEvent(db, k, 'note', `Uppsägningen återkallad. Avtalet löper ${endDate ? `till ${endDate}` : 'tills vidare'}.`);
@@ -454,9 +458,9 @@ export class ContractsController {
   @Post(':id/extend')
   extend(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     requireCompany(ctx, 'contract.write');
-    const data = parse(z.object({ endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }), body ?? {});
+    const data = parse(z.object({ endDate: isoDate.optional() }), body ?? {});
     return withContext(dbContext(ctx), async (db, client) => {
-      const k = await load(db, id);
+      const k = await loadForUpdate(db, id);
       if (k.status !== 'active' || !k.endDate) throw new ConflictException('Bara aktiva tidsbestämda avtal kan förlängas');
       const end = data.endDate ?? (k.extensionMonths ? extendedEndDate(k.endDate, k.extensionMonths) : null);
       if (!end) throw new BadRequestException('Ange nytt slutdatum, avtalet saknar förlängningstid');
@@ -473,11 +477,19 @@ export class ContractsController {
   cancel(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     requireCompany(ctx, 'contract.write');
     const { reason } = parse(z.object({ reason: z.string().max(2000).optional() }), body ?? {});
-    return withContext(dbContext(ctx), async (db) => {
-      const k = await load(db, id);
+    return withContext(dbContext(ctx), async (db, client) => {
+      const k = await loadForUpdate(db, id);
       const notStarted = k.status === 'active' && k.startDate > today();
       if (k.status !== 'draft' && !notStarted) {
         throw new ConflictException('Bara utkast och avtal som ännu inte börjat kan makuleras. Säg upp avtalet i stället.');
+      }
+      const { rows: open } = await client.query(
+        `select i.invoice_nr::text as nr from invoice i join invoice_balance b on b.invoice_id = i.id
+         where i.contract_id = $1 and i.status = 'issued' and i.kind <> 'credit_note' and b.credited_ore < i.total_ore order by i.invoice_nr limit 5`,
+        [id],
+      );
+      if (open.length) {
+        throw new ConflictException(`Avtalet har redan aviserats (${open.map((r) => r.nr).join(', ')}). Kreditera avierna först och makulera sedan avtalet.`);
       }
       await db.delete(contractObject).where(eq(contractObject.contractId, id));
       const [row] = await db.update(contract).set({ status: 'cancelled' }).where(eq(contract.id, id)).returning();
@@ -493,7 +505,7 @@ export class ContractsController {
     requireCompany(ctx, 'contract.write');
     const data = parse(lineSchema, body);
     return withContext(dbContext(ctx), async (db) => {
-      const k = await load(db, id);
+      const k = await loadForUpdate(db, id);
       assertOpen(k);
       return insertLine(db, k, data);
     });
@@ -509,7 +521,7 @@ export class ContractsController {
     requireCompany(ctx, 'contract.write');
     const data = parse(withoutDefaults(lineSchema).partial(), body);
     return withContext(dbContext(ctx), async (db) => {
-      const k = await load(db, id);
+      const k = await loadForUpdate(db, id);
       if (k.status !== 'draft') {
         throw new ConflictException('Rader i aktiva avtal ändras med ny hyra från ett datum, så att historiken finns kvar');
       }
@@ -541,7 +553,7 @@ export class ContractsController {
   ) {
     requireCompany(ctx, 'contract.write');
     await withContext(dbContext(ctx), async (db) => {
-      const k = await load(db, id);
+      const k = await loadForUpdate(db, id);
       if (k.status !== 'draft') throw new ConflictException('Rader i aktiva avtal avslutas i stället för att tas bort');
       await db.delete(contractLine).where(and(eq(contractLine.id, lineId), eq(contractLine.contractId, id)));
     });
@@ -558,7 +570,7 @@ export class ContractsController {
     requireCompany(ctx, 'contract.write');
     const data = parse(changeLineSchema, body);
     return withContext(dbContext(ctx), async (db) => {
-      const k = await load(db, id);
+      const k = await loadForUpdate(db, id);
       assertOpen(k);
       const [line] = await db
         .select()
@@ -605,9 +617,9 @@ export class ContractsController {
     @Body() body: unknown,
   ) {
     requireCompany(ctx, 'contract.write');
-    const { validTo } = parse(z.object({ validTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }), body);
+    const { validTo } = parse(z.object({ validTo: isoDate }), body);
     return withContext(dbContext(ctx), async (db) => {
-      const k = await load(db, id);
+      const k = await loadForUpdate(db, id);
       assertOpen(k);
       const [line] = await db
         .select()
@@ -628,7 +640,7 @@ export class ContractsController {
     requireCompany(ctx, 'contract.write');
     const data = parse(indexClauseSchema, body);
     return withContext(dbContext(ctx), async (db, client) => {
-      const k = await load(db, id);
+      const k = await loadForUpdate(db, id);
       assertOpen(k);
       return saveIndexClause(db, client, k, data);
     });
@@ -639,7 +651,7 @@ export class ContractsController {
   async deleteIndexClause(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
     requireCompany(ctx, 'contract.write');
     await withContext(dbContext(ctx), async (db) => {
-      await load(db, id);
+      await loadForUpdate(db, id);
       await db.delete(contractIndexClause).where(eq(contractIndexClause.contractId, id));
     });
   }
@@ -650,7 +662,7 @@ export class ContractsController {
     requireCompany(ctx, 'contract.write');
     const data = parse(negotiationClauseSchema, body);
     return withContext(dbContext(ctx), async (db) => {
-      const k = await load(db, id);
+      const k = await loadForUpdate(db, id);
       assertOpen(k);
       if (k.type !== 'residential') throw new BadRequestException('Förhandlingsklausul kan bara finnas i bostadsavtal');
       const [index] = await db.select().from(contractIndexClause).where(eq(contractIndexClause.contractId, id));
@@ -666,7 +678,7 @@ export class ContractsController {
   async deleteNegotiationClause(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
     requireCompany(ctx, 'contract.write');
     await withContext(dbContext(ctx), async (db) => {
-      const k = await load(db, id);
+      const k = await loadForUpdate(db, id);
       assertOpen(k);
       const deleted = await db.delete(contractNegotiationClause).where(eq(contractNegotiationClause.contractId, id)).returning();
       if (deleted.length) await addEvent(db, k, 'note', 'Förhandlingsklausulen togs bort');
@@ -679,7 +691,7 @@ export class ContractsController {
     requireCompany(ctx, 'index.write');
     const { year } = parse(z.object({ year: z.number().int().min(1990).max(2200) }), body);
     return withContext(dbContext(ctx), async (db, client) => {
-      await load(db, id);
+      await loadForUpdate(db, id);
       const [r] = await applyIndexation(client, year, [id]);
       if (!r) throw new BadRequestException('Avtalet har ingen indexklausul eller gäller inte vid uppräkningen');
       if (r.result !== 'applied') throw new BadRequestException(r.message);
@@ -692,7 +704,7 @@ export class ContractsController {
     requireCompany(ctx, 'contract.write');
     const { amount, ...data } = parse(depositSchema, body);
     return withContext(dbContext(ctx), async (db) => {
-      const k = await load(db, id);
+      const k = await loadForUpdate(db, id);
       const [row] = await db
         .insert(contractDeposit)
         .values({ ...data, amountOre: amount, companyId: k.companyId, contractId: id })
@@ -711,7 +723,7 @@ export class ContractsController {
     requireCompany(ctx, 'contract.write');
     const { amount, ...data } = parse(withoutDefaults(depositSchema).partial(), body);
     return withContext(dbContext(ctx), async (db) => {
-      await load(db, id);
+      await loadForUpdate(db, id);
       const [row] = await db
         .update(contractDeposit)
         .set(amount === undefined ? data : { ...data, amountOre: amount })
@@ -731,7 +743,7 @@ export class ContractsController {
   ) {
     requireCompany(ctx, 'contract.write');
     await withContext(dbContext(ctx), async (db) => {
-      await load(db, id);
+      await loadForUpdate(db, id);
       await db.delete(contractDeposit).where(and(eq(contractDeposit.id, depositId), eq(contractDeposit.contractId, id)));
     });
   }
@@ -741,7 +753,7 @@ export class ContractsController {
     requireCompany(ctx, 'contract.write');
     const data = parse(eventSchema, body);
     return withContext(dbContext(ctx), async (db) => {
-      const k = await load(db, id);
+      const k = await loadForUpdate(db, id);
       return addEvent(db, k, 'note', data.description, data.eventDate);
     });
   }
@@ -751,6 +763,13 @@ export class ContractsController {
 
 async function load(db: Db, id: string): Promise<ContractRow> {
   const [k] = await db.select().from(contract).where(eq(contract.id, id));
+  if (!k) throw new NotFoundException('Avtalet finns inte i valt bolag');
+  return k;
+}
+
+/** Läser avtalet och låser det, så att två samtidiga ändringar (dubbelklick, två handläggare) görs i tur och ordning. */
+async function loadForUpdate(db: Db, id: string): Promise<ContractRow> {
+  const [k] = await db.select().from(contract).where(eq(contract.id, id)).for('update');
   if (!k) throw new NotFoundException('Avtalet finns inte i valt bolag');
   return k;
 }

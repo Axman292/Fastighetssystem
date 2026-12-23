@@ -55,14 +55,13 @@ export class RemindersController {
 
   /** Skapar påminnelser för valda fakturor och skickar dem som ska gå med e-post. */
   @Post()
-  create(@Ctx() ctx: RequestContext, @Body() body: unknown) {
+  async create(@Ctx() ctx: RequestContext, @Body() body: unknown) {
     const companyId = requireCompany(ctx, 'reminder.send');
     const data = parse(createSchema, body);
-    return withContext(dbContext(ctx), async (_db, client) => {
-      const res = await createReminders(client, companyId, { reminderDate: data.reminderDate ?? today(), invoiceIds: data.invoiceIds, chargeFee: data.chargeFee });
-      const delivery = await sendReminders(client, res.created);
-      return { ...res, delivery };
-    });
+    const res = await withContext(dbContext(ctx), (_db, client) =>
+      createReminders(client, companyId, { reminderDate: data.reminderDate ?? today(), invoiceIds: data.invoiceIds, chargeFee: data.chargeFee }),
+    );
+    return { ...res, delivery: await sendReminders(dbContext(ctx), res.created) };
   }
 
   /** Försöker skicka påminnelser som misslyckats igen. */
@@ -70,7 +69,7 @@ export class RemindersController {
   send(@Ctx() ctx: RequestContext, @Body() body: unknown) {
     requireCompany(ctx, 'reminder.send');
     const data = parse(idsSchema, body);
-    return withContext(dbContext(ctx), (_db, client) => sendReminders(client, data.ids));
+    return sendReminders(dbContext(ctx), data.ids);
   }
 
   /** Påminnelser som ska skickas som brev, samlade för utskrift. */

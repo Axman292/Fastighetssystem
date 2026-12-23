@@ -36,6 +36,22 @@ export async function lockInvoiceLedger(client: PoolClient, invoiceId: string): 
   if (rows[0]) await lockCustomerLedger(client, rows[0].customer_id);
 }
 
+/**
+ * Stoppar ett dubbelklick eller ett anrop som skickas om: exakt samma betalning (belopp, dag och referens) på samma kund inom
+ * några sekunder. Två riktiga lika stora betalningar samma dag går att registrera efter en kort väntan.
+ */
+export async function rejectDoubleClick(client: PoolClient, customerId: string, amountOre: number, date: string, reference: string | null): Promise<void> {
+  await lockCustomerLedger(client, customerId);
+  const { rowCount } = await client.query(
+    `select 1 from payment where customer_id = $1 and amount_ore = $2 and payment_date = $3 and bank_transaction_id is null and reference is not distinct from $4
+       and created_at > clock_timestamp() - interval '5 seconds' limit 1`,
+    [customerId, amountOre, date, reference],
+  );
+  if (rowCount) {
+    throw new ConflictException('Exakt samma betalning registrerades nyss. Är det verkligen två betalningar, vänta några sekunder och registrera den igen.');
+  }
+}
+
 async function allocate(client: PoolClient, companyId: string, paymentId: string, invoiceId: string, amount: number) {
   if (amount <= 0) return;
   await client.query(`insert into payment_allocation (company_id, payment_id, invoice_id, amount_ore) values ($1, $2, $3, $4)`, [

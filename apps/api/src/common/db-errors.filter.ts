@@ -10,6 +10,11 @@ export class DbErrorsFilter implements ExceptionFilter {
     const res = host.switchToHttp().getResponse<Response>();
     if (exception instanceof HttpException) {
       const body = exception.getResponse();
+      if (typeof body === 'object' && (body as { message?: unknown }).message === 'Validation failed (uuid is expected)') {
+        // Nests egen text från ParseUUIDPipe, t.ex. när någon ändrar adressen för hand.
+        res.status(400).json({ ...body, message: 'Uppgiften finns inte. Kontrollera adressen.' });
+        return;
+      }
       res.status(exception.getStatus()).json(typeof body === 'string' ? { message: body } : body);
       return;
     }
@@ -33,7 +38,8 @@ export class DbErrorsFilter implements ExceptionFilter {
       res.status(400).json({ message: msg.includes('violates check constraint') ? 'Ogiltiga uppgifter' : msg });
       return;
     }
-    if (code === '22P02') {
+    // 22P02 ogiltig text, 22007/22008 datum som inte finns, 22003 för stort tal
+    if (code === '22P02' || code === '22007' || code === '22008' || code === '22003') {
       res.status(400).json({ message: 'Ogiltiga uppgifter' });
       return;
     }

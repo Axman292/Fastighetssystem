@@ -84,9 +84,11 @@ export async function runAi<S extends z.ZodType>(ctx: DbContext, input: AiCallIn
 
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), TIMEOUT_MS());
+  // Vänta aldrig längre än tidsgränsen, även om leverantören inte lyssnar på avbrottssignalen
+  const expired = new Promise<never>((_, reject) => abort.signal.addEventListener('abort', () => reject(new Error('Tidsgränsen passerades'))));
   let response;
   try {
-    response = await provider.complete(
+    response = await Promise.race([expired, provider.complete(
       {
         feature: input.feature,
         tier: input.tier,
@@ -96,7 +98,7 @@ export async function runAi<S extends z.ZodType>(ctx: DbContext, input: AiCallIn
         maxOutputTokens: maxOut,
       },
       abort.signal,
-    );
+    )]);
   } catch (e) {
     // Okänd kostnad: reservationen står kvar som kostnad.
     await settle('failed', null, null, null, null, (e as Error).message);

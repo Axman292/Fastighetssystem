@@ -15,6 +15,7 @@ import {
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
+import { isoDate } from '../common/money';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -77,9 +78,7 @@ const mandateSchema = z.object({
     .refine((v) => /^\d{1,12}$/.test(v), 'Ange kontonumret med siffror'),
   holderId: z.string().trim().min(10, 'Ange kontohavarens personnummer eller organisationsnummer'),
   holderName: z.string().trim().max(200).nullable().optional(),
-  signedDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
+  signedDate: isoDate
     .nullable()
     .optional(),
   note: z.string().trim().max(500).nullable().optional(),

@@ -115,6 +115,7 @@ export async function planExport(client: PoolClient, companyId: string, from: st
   for (const prev of exported) {
     if (currentByKey.has(prev.key) || !prev.rows.length) continue;
     if (prev.eventDate > to) continue; // hör till en senare period och har inte räknats fram här
+    if (prev.eventDate < lowerBound) continue; // före startdatumet: har inte räknats fram här, men är redan bokförd
     vouchers.push(correction(prev.key, prev.kind, prev.eventDate, from, prev.text, prev.rows, [], null));
   }
   vouchers.sort((a, b) => a.date.localeCompare(b.date) || kindOrder(a.kind) - kindOrder(b.kind) || a.text.localeCompare(b.text, 'sv'));

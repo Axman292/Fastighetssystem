@@ -161,15 +161,17 @@ export default function AutogiroPage() {
 
   const makeFile = (kind: 'mandates' | 'payments') =>
     run(`file-${kind}`, async () => {
-      const r = await api<{ id: string; filename: string; count: number; totalOre: number; skipped: { customerName: string; invoiceNr: number | null; reason: string }[] }>(
+      const r = await api<{ id: string | null; filename: string | null; count: number; totalOre: number; skipped: { customerName: string; invoiceNr: number | null; reason: string }[] }>(
         `/autogiro/files/${kind}`,
         { method: 'POST' },
       );
-      if (canDownload) download(r.id);
+      if (canDownload && r.id) download(r.id);
       setResult({
-        title: kind === 'mandates' ? 'Medgivandefil skapad' : 'Dragningsfil skapad',
+        title: !r.id ? 'Ingen dragningsfil behövdes' : kind === 'mandates' ? 'Medgivandefil skapad' : 'Dragningsfil skapad',
         text:
-          kind === 'mandates'
+          !r.id
+            ? 'Förfallodagen har passerat för alla planerade dragningar. Hyresgästerna får avin att betala som vanligt.'
+            : kind === 'mandates'
             ? `${r.count} medgivanden finns i filen ${r.filename}. Skicka den till Bankgirot och tryck sedan på Markera som skickad under Filer.`
             : `${r.count} dragningar på totalt ${fmtOre(r.totalOre, true)} finns i filen ${r.filename}. Skicka den till Bankgirot senast bankdagen före första förfallodagen.`,
         lines: r.skipped.map((s) => ({ payerNr: '', customerName: s.customerName, outcome: s.invoiceNr ? `Avi ${s.invoiceNr}` : '', message: s.reason })),

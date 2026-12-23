@@ -37,6 +37,7 @@ import { ReportsController } from './reports/reports.controller';
 import { AccountingController } from './accounting/accounting.controller';
 import { CollectionCasesController, LateInterestController, PaymentPlansController, ReferenceRatesController } from './collection/collection.controller';
 import { GdprController } from './gdpr/gdpr.controller';
+import { OutboxWatch } from './billing/outbox';
 import { GdprScheduler } from './gdpr/gdpr-scheduler';
 import { WorkOrdersController } from './work-orders/work-orders.controller';
 import { PublicWorkOrdersController } from './work-orders/public.controller';
@@ -121,6 +122,7 @@ import { AutomationScheduler } from './intelligence/runner';
   providers: [
     AuthService,
     GdprScheduler,
+    OutboxWatch,
     ContractAlertScheduler,
     ComplianceAlertScheduler,
     AutomationScheduler,

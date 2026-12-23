@@ -74,7 +74,8 @@ export class AuthService {
     }
 
     if (sec?.totpEnabledAt && sec.totpSecret) {
-      await db.update(userSecurity).set({ failedLogins: 0 }).where(eq(userSecurity.userId, user.id));
+      // Felräknaren nollställs först när även koden är rätt. Annars kan den som har lösenordet börja om
+      // med en ny biljett och gissa engångskoder hur många gånger som helst.
       return { kind: 'mfa', ticket: await issueToken(user.id, 'login_mfa') };
     }
     return { kind: 'session', ...(await this.completeLogin(user.id, user.groupId, normalized, meta, null)) };

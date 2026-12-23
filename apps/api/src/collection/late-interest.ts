@@ -82,6 +82,8 @@ export function interestFor(
   from: string,
   to: string,
   s: RateSettings,
+  /** Så mycket av fakturan är redan dröjsmålsränta. Det räknas aldrig som underlag. */
+  interestOre = 0,
 ): InterestResult {
   const sorted = [...reductions].sort((a, b) => a.date.localeCompare(b.date));
   let paid = 0;
@@ -91,7 +93,8 @@ export function interestFor(
   const rates = new Set<number>();
   for (let d = from; d <= to; d = addDays(d, 1)) {
     while (idx < sorted.length && sorted[idx].date <= d) paid += sorted[idx++].amountOre;
-    const base = totalOre - paid;
+    // Betalningar räknas av på räntan först, därefter på hyran (18 kap. 9 § handelsbalken)
+    const base = Math.min(totalOre - paid, totalOre - interestOre);
     if (base <= 0) continue;
     const bp = rateOn(d, s);
     if (bp <= 0) continue;
@@ -172,6 +175,7 @@ export async function interestCandidates(client: PoolClient, companyId: string, 
   const { rows } = await client.query(
     `select i.id as "invoiceId", i.company_id as "companyId", i.invoice_nr::float as "invoiceNr", i.kind, i.ocr,
             i.due_date::text as "dueDate", i.total_ore::float as "totalOre", b.balance_ore::float as "balanceOre",
+            coalesce((select sum(l.net_ore + l.vat_ore) from invoice_line l where l.invoice_id = i.id and l.article = 'interest'), 0)::float as "interestOre",
             i.customer_id as "customerId", cu.name as "customerName", i.contract_id as "contractId", k.contract_nr as "contractNr",
             k.status as "contractStatus", k.type as "contractType", k.late_interest_bp as "contractBp",
             (select max(c.to_date)::text from late_interest_charge c where c.invoice_id = i.id) as "chargedTo",
@@ -244,7 +248,7 @@ export async function interestCandidates(client: PoolClient, companyId: string, 
       fixedBp: s.fixedBp,
       contractBp: r.contractBp,
       referenceRates: refs,
-    });
+    }, r.interestOre);
     if (res.amountOre <= 0) continue;
     out.push({
       invoiceId: r.invoiceId,

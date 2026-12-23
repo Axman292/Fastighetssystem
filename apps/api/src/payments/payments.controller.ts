@@ -4,7 +4,7 @@ import { isoDate, kronorToOre } from '../common/money';
 import { parse, typeError } from '../common/validation';
 import { withContext } from '../db/db';
 import { Ctx, dbContext, RequestContext, requireCompany } from '../auth/request-context';
-import { allocatePayment, unallocated } from './payment-store';
+import { allocatePayment, unallocated, lockCustomerLedger, rejectDoubleClick } from './payment-store';
 
 const amount = z.number({ error: typeError('Ange ett belopp') }).finite().positive('Ange ett belopp').max(1e10).transform(kronorToOre);
 
@@ -69,6 +69,7 @@ export class PaymentsController {
     return withContext(dbContext(ctx), async (_db, client) => {
       const ok = (await client.query('select 1 from customer where id = $1', [data.customerId])).rows[0];
       if (!ok) throw new BadRequestException('Kunden finns inte i valt bolag');
+      await rejectDoubleClick(client, data.customerId, data.amount, data.paymentDate, data.reference ?? null);
       const { rows } = await client.query(
         `insert into payment (company_id, customer_id, amount_ore, payment_date, method, reference, note)
          values ($1, $2, $3, $4, $5, $6, $7) returning id`,
@@ -120,7 +121,8 @@ export class PaymentsController {
   async unallocate(@Ctx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
     requireCompany(ctx, 'payment.write');
     await withContext(dbContext(ctx), async (_db, client) => {
-      await unallocated(client, id);
+      // Samma lås som betalningar och krediteringar, så att ingen räknar från saldot medan fördelningen ångras
+      await lockCustomerLedger(client, (await unallocated(client, id)).customerId);
       await client.query('delete from payment_allocation where payment_id = $1', [id]);
     });
   }

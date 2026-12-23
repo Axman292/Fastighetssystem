@@ -57,7 +57,7 @@ export function ObjectTable({ propertyId, version = 0, hideProperty }: { propert
     <div>
       <div className="mb-3 flex gap-2">
         <Input className="max-w-xs" placeholder="Sök objektsnummer, adress eller fastighet" value={q} onChange={(e) => setQ(e.target.value)} />
-        <Select className="max-w-44" value={type} onChange={(e) => setType(e.target.value)}>
+        <Select aria-label="Typ" className="max-w-44" value={type} onChange={(e) => setType(e.target.value)}>
           <option value="">Alla typer</option>
           {Object.entries(OBJECT_TYPE_LABEL).map(([k, v]) => (
             <option key={k} value={k}>
@@ -65,7 +65,7 @@ export function ObjectTable({ propertyId, version = 0, hideProperty }: { propert
             </option>
           ))}
         </Select>
-        <Select className="max-w-40" value={status} onChange={(e) => setStatus(e.target.value)}>
+        <Select aria-label="Status" className="max-w-40" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">Alla statusar</option>
           {Object.entries(OBJECT_STATUS).map(([k, v]) => (
             <option key={k} value={k}>

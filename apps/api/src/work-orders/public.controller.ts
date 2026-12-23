@@ -20,7 +20,7 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { today } from '../common/money';
 import { parse } from '../common/validation';
-import { DbContext, getPool, withContext } from '../db/db';
+import { afterCommit, DbContext, withContext } from '../db/db';
 import { Public } from '../auth/request-context';
 import { appUrl } from '../auth/security';
 import { limitOrThrow } from '../auth/rate-limit';
@@ -65,38 +65,37 @@ const LIMIT_PER_IP = { limit: Number(process.env.FAULT_REPORTS_PER_IP ?? 5), win
 const LIMIT_PER_FORM = { limit: 60, windowMs: 60 * 60_000 };
 const LIMIT_READ = { limit: 120, windowMs: 15 * 60_000 };
 
+/** Uppslag av en länk görs innan bolaget är känt: databasen släpper inte igenom något bolag. */
+const NO_COMPANY: DbContext = { userId: '', groupId: '', companyIds: [] };
+
 const tokenOk = (t: string) => /^[A-Za-z0-9_-]{20,64}$/.test(t);
 
 function publicCtx(companyId: string, groupId: string): DbContext {
   return { userId: '', groupId, companyIds: [companyId] };
 }
 
+/**
+ * Skickar mejlet när ärendet är sparat. Annars kan anmälaren få en kvittens på ett ärende som inte finns,
+ * och en trög e-posttjänst håller transaktionen öppen.
+ */
+function mailLater(client: PoolClient, ...args: Parameters<typeof mailAndLog> extends [unknown, ...infer R] ? R : never) {
+  afterCommit(client, (ctx) => withContext(ctx, (_db, c) => mailAndLog(c, ...args)));
+}
+
 async function lookupForm(token: string) {
   if (!tokenOk(token)) return null;
-  const client = await getPool().connect();
-  try {
-    await client.query('begin');
-    await client.query('set local role fastighet_app');
+  return withContext(NO_COMPANY, async (_db, client) => {
     const r = (await client.query('select * from app.fault_form_lookup($1)', [token])).rows[0];
-    await client.query('commit');
     return (r ?? null) as { form_id: string; company_id: string; group_id: string; property_id: string; enabled: boolean } | null;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 async function lookupOrder(token: string, kind: 'reporter' | 'supplier') {
   if (!tokenOk(token)) return null;
-  const client = await getPool().connect();
-  try {
-    await client.query('begin');
-    await client.query('set local role fastighet_app');
+  return withContext(NO_COMPANY, async (_db, client) => {
     const r = (await client.query('select * from app.work_order_lookup($1, $2)', [token, kind])).rows[0];
-    await client.query('commit');
     return (r ?? null) as { id: string; company_id: string; group_id: string } | null;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 const reportSchema = z.object({
@@ -231,11 +230,11 @@ export class PublicWorkOrdersController {
       const to = new Set(emailList(settings.notifyEmails));
       if (d.assigneeEmail) to.add(d.assigneeEmail);
       const mail = newReportMail(d, caseLink(req, d.id));
-      for (const addr of to) await mailAndLog(client, f.company_id, d, addr, mail.subject, mail.text, 'Besked om ny felanmälan');
+      for (const addr of to) mailLater(client, f.company_id, d, addr, mail.subject, mail.text, 'Besked om ny felanmälan');
       // Kvittens till anmälaren
       if (settings.confirmReporter && email) {
         const r = receiptMail(d, statusUrl);
-        await mailAndLog(client, f.company_id, d, email, r.subject, r.text, 'Kvittens till anmälaren');
+        mailLater(client, f.company_id, d, email, r.subject, r.text, 'Kvittens till anmälaren');
       }
       return { ok: true, orderNr: nr, statusUrl, publicToken: d.publicToken };
     });
@@ -265,8 +264,7 @@ export class PublicWorkOrdersController {
       if (d.status === 'closed' || d.status === 'cancelled') throw new BadRequestException('Ärendet är avslutat. Gör en ny felanmälan om felet finns kvar.');
       await addEvent(client, o.company_id, o.id, 'reporter_comment', v.body, { visibility: 'reporter', authorLabel: d.reporterName ?? 'Anmälaren' });
       if (d.assigneeEmail) {
-        await mailAndLog(
-          client, o.company_id, d, d.assigneeEmail,
+        mailLater(client, o.company_id, d, d.assigneeEmail,
           `Ärende ${d.orderNr}: nytt meddelande från anmälaren`,
           `${d.reporterName ?? 'Anmälaren'} skrev om ärende ${d.orderNr} (${d.title}):\n\n${v.body}\n\n${caseLink(req, d.id)}`,
           'Besked till ansvarig',
@@ -313,8 +311,7 @@ export class PublicWorkOrdersController {
       const after = (await loadDetail(client, o.id))!;
       if (after.assigneeEmail) {
         const what = v.action === 'done' ? 'har kvitterat arbetet som utfört' : v.action === 'started' ? 'har påbörjat arbetet' : 'har skrivit';
-        await mailAndLog(
-          client, o.company_id, after, after.assigneeEmail,
+        mailLater(client, o.company_id, after, after.assigneeEmail,
           `Arbetsorder ${after.orderNr}: ${who} ${what}`,
           `${who} ${what} i ärende ${after.orderNr} (${after.title}).${v.body ? `\n\n${v.body}` : ''}\n\n${caseLink(req, after.id)}`,
           'Besked till ansvarig',

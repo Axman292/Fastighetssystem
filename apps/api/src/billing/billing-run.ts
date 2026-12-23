@@ -8,6 +8,7 @@ import {
   lastBankDayBefore,
   monthLabel,
   monthsIn,
+  MAX_RUN_MONTHS,
   monthStart,
   overlap,
   Period,
@@ -16,7 +17,7 @@ import {
   previousPeriod,
   vatFor,
 } from './billing-rules';
-import { billToFor, insertLines, NewLine, recalcInvoice, resolveChannel } from './invoice-store';
+import { billToFor, insertLines, NewLine, recalcCreditNote, recalcInvoice, resolveChannel } from './invoice-store';
 
 /** Hur långt bakåt retroaktiva ändringar räknas fram automatiskt. */
 export const RETRO_MONTHS = 24;
@@ -86,12 +87,17 @@ interface ObjRow {
   active: boolean;
   propertyId: string;
   costCenterId: string | null;
+  propertyName: string;
+  soldDate: string | null;
   validFrom: string;
   validTo: string | null;
 }
 
 interface BilledRow {
+  id: string;
   invoiceId: string;
+  /** Raden på den ursprungliga avin som krediteras */
+  creditsLineId: string | null;
   contractId: string;
   contractLineId: string;
   lineKind: string;
@@ -121,6 +127,9 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
   const monthFrom = explicit ? explicit.from : run.periodMonth;
   const monthTo = explicit ? explicit.to : lastDayOfMonth(monthFrom);
   const lookback = addMonths(monthFrom, -RETRO_MONTHS);
+  // En samlad faktura kan omfatta upp till MAX_RUN_MONTHS månader. Raderna hämtas så långt bakåt att hela
+  // fakturans period är med, annars ser de äldsta månaderna ut att aldrig ha debiterats.
+  const billedFrom = addMonths(lookback, -MAX_RUN_MONTHS);
   const issues: Issue[] = [];
 
   const company = (
@@ -174,7 +183,7 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
   const objects: ObjRow[] = (
     await client.query(
       `select x.contract_id as "contractId", x.object_id as "objectId", o.object_nr as "objectNr", o.type, o.active,
-              o.property_id as "propertyId", p.cost_center_id as "costCenterId",
+              o.property_id as "propertyId", p.cost_center_id as "costCenterId", p.name as "propertyName", p.sold_date::text as "soldDate",
               x.valid_from::text as "validFrom", x.valid_to::text as "validTo"
        from contract_object x join rental_object o on o.id = x.object_id join property p on p.id = o.property_id
        where x.contract_id = any($1) order by o.object_nr`,
@@ -191,7 +200,7 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
   // Det som redan är aviserat (utfärdat) för avtalen
   const billed: BilledRow[] = (
     await client.query(
-      `select l.invoice_id as "invoiceId", l.contract_id as "contractId", l.contract_line_id as "contractLineId",
+      `select l.id, l.credits_line_id as "creditsLineId", l.invoice_id as "invoiceId", l.contract_id as "contractId", l.contract_line_id as "contractLineId",
               l.line_kind as "lineKind", l.rebill, l.period_from::text as "periodFrom", l.period_to::text as "periodTo",
               l.net_ore::float as "netOre", l.vat_rate_bp as "vatRateBp", l.article, l.description, l.object_id as "objectId",
               i.period_from::text as "invPeriodFrom", i.period_to::text as "invPeriodTo"
@@ -199,9 +208,19 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
        where i.status = 'issued' and l.contract_id = any($1) and l.contract_line_id is not null
          and l.line_kind in ('regular','retroactive','credit')
          and l.period_to >= $2`,
-      [ids, lookback],
+      [ids, billedFrom],
     )
   ).rows;
+  // Så mycket netto som är kvar på varje avi efter avdrag och krediteringar: tak för nya krediteringar
+  const invoiceLeft = new Map<string, number>(
+    (
+      await client.query(
+        `select i.id, (i.net_ore + coalesce((select sum(c.net_ore) from invoice c where c.credits_invoice_id = i.id and c.status = 'issued'), 0))::float as net
+         from invoice i where i.id = any($1) and i.kind <> 'credit_note'`,
+        [[...new Set(billed.map((b) => b.invoiceId))]],
+      )
+    ).rows.map((r) => [r.id, r.net]),
+  );
   // Föregående avis nettobelopp per avtal, för kontroll av avvikande belopp
   const previous: { contractId: string; netOre: number; periodFrom: string; periodTo: string }[] = (
     await client.query(
@@ -237,8 +256,14 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
   const chargesBy = byContract(charges);
   const prevBy = new Map(previous.map((p) => [p.contractId, p]));
 
+  const vatBy = new Map<string, typeof vatRows>();
+  for (const r of vatRows) {
+    const list = vatBy.get(r.objectId);
+    if (list) list.push(r);
+    else vatBy.set(r.objectId, [r]);
+  }
   const vatLiable = (objectId: string, p: Period): boolean | null => {
-    const v = vatRows.find((r) => r.objectId === objectId && r.validFrom <= p.to && (!r.validTo || r.validTo >= p.from));
+    const v = vatBy.get(objectId)?.find((r) => r.validFrom <= p.to && (!r.validTo || r.validTo >= p.from));
     return v ? v.vatLiable : null;
   };
 
@@ -247,6 +272,7 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
   const fp: string[] = [];
 
   for (const k of contracts) {
+    const firstIssue = issues.length;
     // Perioderna som ska aviseras för avtalet. Vanlig månadskörning: avtalets egen period
     // (månad eller kvartal). Vald period (kvartal, halvår, år, egen): varje kalendermånad i perioden.
     const periods: Period[] = explicit ? monthsIn(explicit) : [billingPeriod(monthFrom, k.billingInterval, k.billingInAdvance)];
@@ -360,6 +386,12 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
       }
       if (reg.length) regular.push({ P, lines: reg });
     }
+    // Såld fastighet: hyran efter försäljningsdagen tillhör köparen
+    const lastDay = regular.flatMap((g) => g.lines.map((l) => l.periodTo ?? '')).sort().at(-1);
+    const sold = kObjects.find((o) => o.soldDate && lastDay && o.soldDate <= lastDay);
+    if (sold) {
+      issues.push({ ...base, objectId: sold.objectId, kind: 'sold_property', severity: 'warning', message: `${label}: ${sold.propertyName} är såld ${sold.soldDate} men avtalet aviseras till ${lastDay}. Avsluta avtalet per försäljningsdagen om hyran ska gå till köparen.` });
+    }
     // Samma kontroll nämns en gång per avtal, med alla berörda perioder
     const listed = (ps: Period[]) => ps.map((p) => periodLabel(p)).join(', ');
     if (alreadyBilled.length) {
@@ -387,11 +419,13 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
 
     // 2. Retroaktiva justeringar för perioder som redan aviserats
     const extra: NewLine[] = [];
-    const billedPeriods = new Map<string, Period>();
+    const sources = new Map<string, BilledRow[]>();
+    const billedPeriods: Period[] = [];
     for (const b of regularBilled) {
-      if (b.invPeriodFrom && b.invPeriodTo) billedPeriods.set(`${b.invPeriodFrom}|${b.invPeriodTo}`, { from: b.invPeriodFrom, to: b.invPeriodTo });
+      if (b.invPeriodFrom && b.invPeriodTo && b.invPeriodTo >= lookback) billedPeriods.push({ from: b.invPeriodFrom, to: b.invPeriodTo });
     }
-    for (const Q of [...billedPeriods.values()].sort((a, b) => a.from.localeCompare(b.from))) {
+    for (const Q of mergeOverlapping(billedPeriods)) {
+      if (Q.from < billedFrom) continue;
       const within = kBilled.filter((b) => b.periodFrom >= Q.from && b.periodTo <= Q.to);
       const lineIds = new Set([...kLines.filter((l) => overlap(l.validFrom, l.validTo, Q)).map((l) => l.id), ...within.map((b) => b.contractLineId)]);
       for (const lineId of lineIds) {
@@ -410,6 +444,13 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
           });
         }
         const ov = (l && overlap(l.validFrom, l.validTo, Q)) ?? Q;
+        // Vid avdrag: raderna som debiterades, senaste perioden först. Behövs om beloppet blir en kreditfaktura.
+        if (diff < 0) {
+          sources.set(
+            `${lineId}:${ov.from}`,
+            within.filter((b) => b.contractLineId === lineId && b.netOre > 0 && !b.creditsLineId).sort((a, b) => b.periodFrom.localeCompare(a.periodFrom)),
+          );
+        }
         const vatRate = l?.vatRateBp ?? ref?.vatRateBp ?? 0;
         const objectId = l?.objectId ?? ref?.objectId ?? null;
         const o = objOf(objectId);
@@ -452,7 +493,7 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
     }
 
     // Avierna för avtalet. Justeringar och extra debiteringar följer med den första.
-    let groups: { P: Period | null; lines: NewLine[] }[];
+    let groups: { P: Period | null; lines: NewLine[]; creditsId?: string }[];
     if (combined && regular.length) {
       groups = [{ P: { from: regular[0].P.from, to: regular[regular.length - 1].P.to }, lines: regular.flatMap((g) => g.lines) }];
     } else {
@@ -467,6 +508,18 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
     if (!explicit && !regular.length && !contractEnded && k.billingInterval === 'quarter') {
       issues.push({ ...base, kind: 'postponed', severity: 'info', message: `${label}: justeringar och extra debiteringar följer med nästa kvartalsavi.` });
       continue;
+    }
+
+    // Negativt belopp (till exempel en utflyttning efter betald period) blir kreditfakturor, en per avi som
+    // krediteras, så att ingen avi krediteras med mer än den är på. Det som ska debiteras får en egen avi.
+    const charged = kBilled.filter((b) => b.lineKind !== 'credit').sort((a, b) => b.periodFrom.localeCompare(a.periodFrom));
+    if (charged.length) {
+      groups = groups.flatMap((g) => {
+        if (g.lines.reduce((s, l) => s + l.netOre + l.vatOre, 0) >= 0) return [g];
+        const positive = g.lines.filter((l) => l.netOre > 0);
+        const credits = splitCredits(g.lines.filter((l) => l.netOre < 0), sources, kAll, invoiceLeft, charged[0].invoiceId);
+        return [...(positive.length ? [{ P: g.P, lines: positive }] : []), ...credits.map((c) => ({ P: null, ...c }))];
+      });
     }
 
     for (const group of groups) {
@@ -494,17 +547,9 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
         continue;
       }
 
-      // Negativt belopp (till exempel en utflyttning efter betald period) blir en kreditfaktura
-      let kind = 'rent_notice';
-      let creditsId: string | null = null;
-      if (net + vat < 0) {
-        const charged = kBilled.filter((b) => b.lineKind !== 'credit').sort((a, b) => b.periodFrom.localeCompare(a.periodFrom));
-        creditsId = charged[0]?.invoiceId ?? null;
-        if (creditsId) {
-          kind = 'credit_note';
-          issues.push({ ...base, kind: 'credit_note', severity: 'info', message: `${label}: beloppet blir negativt och skapas som en kreditfaktura.` });
-        }
-      }
+      const creditsId = group.creditsId ?? null;
+      const kind = creditsId ? 'credit_note' : 'rent_notice';
+      if (creditsId) issues.push({ ...base, kind: 'credit_note', severity: 'info', message: `${label}: beloppet blir negativt och skapas som en kreditfaktura.` });
 
       // Förfallodag. Vid separata månadsavier förfaller varje följande avi en månad senare.
       const offset = explicit && !combined && group.P ? monthsBetween(P0.from, group.P.from) : 0;
@@ -544,13 +589,13 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
         )
       ).rows[0];
       await insertLines(client, run.companyId, inv.id, out);
-      const sums = await recalcInvoice(client, inv.id);
+      const sums = creditsId ? await recalcCreditNote(client, inv.id, creditsId) : await recalcInvoice(client, inv.id);
       invoiceCount += 1;
       total += sums.totalOre;
-      fp.push(`${k.id}:${group.P?.from ?? ''}:${out.map((l) => `${l.contractLineId ?? l.contractChargeId}/${l.periodFrom}/${l.netOre}/${l.vatOre}`).join(',')}:${due}`);
+      fp.push(`${k.id}:${creditsId ?? group.P?.from ?? ''}:${out.map((l) => `${l.contractLineId ?? l.contractChargeId}/${l.periodFrom}/${l.netOre}/${l.vatOre}`).join(',')}:${due}`);
 
       // Kontroller på hela avin
-      for (const i of issues) if (i.contractId === k.id && !i.invoiceKey) i.invoiceKey = inv.id;
+      for (let n = firstIssue; n < issues.length; n++) issues[n].invoiceKey ??= inv.id;
       if (sums.totalOre < 0 && kind !== 'credit_note') {
         issues.push({ ...base, invoiceKey: inv.id, kind: 'negative_total', severity: 'blocking', message: `${label}: avin blir negativ (${(sums.totalOre / 100).toLocaleString('sv-SE')} kr). Gör en kreditfaktura i stället, eller ta bort avtalet ur körningen.` });
       }
@@ -604,17 +649,74 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
     });
   }
 
-  for (const i of issues) {
+  if (issues.length) {
     await client.query(
       `insert into billing_run_issue (company_id, billing_run_id, kind, severity, contract_id, object_id, customer_id, invoice_id, message)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      [run.companyId, run.id, i.kind, i.severity, i.contractId ?? null, i.objectId ?? null, i.customerId ?? null, i.invoiceKey ?? null, i.message],
+       select $1, $2, x.kind, x.severity, x."contractId", x."objectId", x."customerId", x."invoiceKey", x.message
+       from jsonb_to_recordset($3::jsonb) as x(kind text, severity text, "contractId" uuid, "objectId" uuid, "customerId" uuid, "invoiceKey" uuid, message text)`,
+      [run.companyId, run.id, JSON.stringify(issues)],
     );
   }
 
   const fingerprint = createHash('sha256').update(fp.sort().join('\n')).digest('hex');
   await client.query('update billing_run set generated_at = now(), fingerprint = $2 where id = $1', [run.id, fingerprint]);
   return { invoices: invoiceCount, totalOre: total, fingerprint };
+}
+
+/**
+ * Delar upp avdrag på de avier som debiterade beloppet. Varken en rad eller en avi krediteras med mer än
+ * det som är kvar på den: har en avi redan fått ett avdrag för en annan månad hamnar resten på den avi där
+ * beloppet finns kvar. Det som inte får plats någonstans (perioden är redan krediterad för hand) läggs på
+ * den senaste avin, med en varning i körningen.
+ */
+function splitCredits(
+  lines: NewLine[],
+  sources: Map<string, BilledRow[]>,
+  billed: BilledRow[],
+  invoiceLeft: Map<string, number>,
+  fallback: string,
+): { creditsId: string; lines: NewLine[] }[] {
+  const lineLeft = new Map<string, number>();
+  const remaining = (b: BilledRow) =>
+    lineLeft.get(b.id) ?? b.netOre + billed.filter((x) => x.creditsLineId === b.id).reduce((s, x) => s + x.netOre, 0);
+  const byInvoice = new Map<string, NewLine[]>();
+  const add = (invoiceId: string, l: NewLine) => byInvoice.set(invoiceId, [...(byInvoice.get(invoiceId) ?? []), l]);
+  const originals = billed.filter((b) => b.netOre > 0 && !b.creditsLineId).sort((a, b) => b.periodFrom.localeCompare(a.periodFrom));
+  for (const l of lines) {
+    let net = -l.netOre;
+    let vat = -l.vatOre;
+    const own = sources.get(`${l.contractLineId}:${l.periodFrom}`) ?? [];
+    const rest = originals.filter((b) => !own.includes(b) && b.vatRateBp === l.vatRateBp);
+    for (const b of [...own, ...rest.filter((b) => b.contractLineId === l.contractLineId), ...rest.filter((b) => b.contractLineId !== l.contractLineId)]) {
+      const take = Math.min(net, remaining(b), invoiceLeft.get(b.invoiceId) ?? 0);
+      if (take <= 0) continue;
+      lineLeft.set(b.id, remaining(b) - take);
+      invoiceLeft.set(b.invoiceId, invoiceLeft.get(b.invoiceId)! - take);
+      const takeVat = take === net ? vat : vatFor(take, l.vatRateBp);
+      // Raden behåller perioden som justeras, så att nästa körning ser att den är justerad
+      const period = own.includes(b) ? { periodFrom: b.periodFrom, periodTo: b.periodTo } : {};
+      add(b.invoiceId, { ...l, ...period, unitPriceOre: -take, netOre: -take, vatOre: -takeVat, creditsLineId: b.id });
+      net -= take;
+      vat -= takeVat;
+    }
+    if (net > 0) add(fallback, { ...l, unitPriceOre: -net, netOre: -net, vatOre: -vat });
+  }
+  return [...byInvoice].map(([creditsId, out]) => ({ creditsId, lines: out }));
+}
+
+/**
+ * Slår ihop perioder som överlappar varandra, till exempel februari som ligger inuti en samlad
+ * faktura för januari–mars. Annars räknas en ändring i februari en gång per faktura.
+ */
+export function mergeOverlapping(periods: Period[]): Period[] {
+  const out: Period[] = [];
+  for (const p of [...periods].sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to))) {
+    const last = out[out.length - 1];
+    if (last && p.from <= last.to) {
+      if (p.to > last.to) last.to = p.to;
+    } else out.push({ ...p });
+  }
+  return out;
 }
 
 function monthsBetween(a: string, b: string): number {

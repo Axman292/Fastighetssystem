@@ -85,17 +85,17 @@ export class LateInterestController {
 
   /** Debiterar räntan: på nästa avi eller som räntefaktura. Räntefakturor med e-post skickas direkt. */
   @Post()
-  charge(@Ctx() ctx: RequestContext, @Body() body: unknown) {
+  async charge(@Ctx() ctx: RequestContext, @Body() body: unknown) {
     const companyId = requireCompany(ctx, PERMISSION);
     const data = parse(chargeSchema, body);
-    return withContext(dbContext(ctx), async (_db, client) => {
+    const { res, deliveries } = await withContext(dbContext(ctx), async (_db, client) => {
       const res = await chargeInterest(client, companyId, { ...data, date: data.date ?? today() });
       const deliveries = res.interestInvoiceIds.length
         ? (await client.query(`select id from invoice_delivery where invoice_id = any($1) and status = 'queued'`, [res.interestInvoiceIds])).rows.map((r) => r.id)
         : [];
-      const delivery = await sendQueued(client, deliveries);
-      return { ...res, delivery };
+      return { res, deliveries: deliveries as string[] };
     });
+    return { ...res, delivery: await sendQueued(dbContext(ctx), deliveries) };
   }
 
   /** Debiterad ränta. */

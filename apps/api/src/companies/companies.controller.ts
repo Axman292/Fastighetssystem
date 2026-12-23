@@ -18,6 +18,7 @@ import type { Response } from 'express';
 import { asc, eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { isoDate } from '../common/money';
 import { giro, normalizeBankgiro, normalizePlusgiro, orgNrSchema, parse, text, withoutDefaults } from '../common/validation';
 import { setCompanyIds, withContext } from '../db/db';
 import { company } from '../db/schema';
@@ -65,7 +66,7 @@ const companyFields = {
   lateInterestMargin: z.number().finite().min(0).max(50).optional(),
   lateInterestMin: z.number().finite().min(0).max(1000).optional(),
   lateInterestMethod: z.enum(['next_notice', 'invoice']).optional(),
-  lateInterestFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ogiltigt datum').optional(),
+  lateInterestFrom: isoDate.optional(),
   shortName: z.string().trim().max(20, 'Högst 20 tecken').nullable().optional().transform((v) => (v === '' ? null : v)),
   color: z.enum(COMPANY_COLORS).nullable().optional(),
   badDebtAccount: z.string().regex(/^\d{4}$/, 'Ange ett kontonummer med fyra siffror').optional(),

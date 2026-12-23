@@ -120,7 +120,7 @@ export default function EconomyPage() {
           <h2 className="text-[14px] font-semibold">Fastigheter</h2>
           <div className="flex items-center gap-2 whitespace-nowrap text-[12px] text-ink-3">
             Sortera efter
-            <Select className="w-48" value={sort} onChange={(e) => setSort(e.target.value)}>
+            <Select aria-label="Sortera efter" className="w-48" value={sort} onChange={(e) => setSort(e.target.value)}>
               {Object.entries(SORT).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v.label}

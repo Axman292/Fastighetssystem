@@ -9,6 +9,9 @@ export async function migrate(connectionString: string, log = console.log): Prom
   const client = new Client({ connectionString });
   await client.connect();
   try {
+    // Två instanser som startar samtidigt (till exempel vid en driftsättning) får inte migrera samtidigt.
+    // Låset släpps när anslutningen stängs.
+    await client.query(`select pg_advisory_lock(hashtext('terrametry:migrate'))`);
     await client.query(`create table if not exists schema_migrations (
       name text primary key, applied_at timestamptz not null default now())`);
     const done = new Set((await client.query('select name from schema_migrations')).rows.map((r) => r.name));

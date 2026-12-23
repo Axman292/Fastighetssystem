@@ -95,7 +95,7 @@ describe('betalningar och bankfiler', () => {
   it('samtidiga återbetalningar av samma överskott betalar högst tillbaka överskottet (10 försök)', async () => {
     const results: string[] = [];
     for (let round = 0; round < 10; round++) {
-      const p = await agent.post('/payments').send({ customerId: id.cust2, amount: 1000, paymentDate: '2026-12-28', method: 'cash' }).expect(201);
+      const p = await agent.post('/payments').send({ customerId: id.cust2, amount: 1000, paymentDate: '2026-12-28', method: 'cash', reference: `Kvitto ${round}` }).expect(201);
       const rs = await together(3, () => agent.post(`/payments/${p.body.id}/refunds`).send({ amount: 1000, refundDate: '2026-12-29' }));
       const { rows } = await db.query(`select coalesce(sum(amount_ore),0)::bigint s from payment_refund where payment_id = $1`, [p.body.id]);
       results.push(`${statuses(rs).join(',')} => ${Number(rows[0].s) / 100} kr`);

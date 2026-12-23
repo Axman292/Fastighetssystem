@@ -1,5 +1,5 @@
 export type Channel = 'email' | 'sms' | 'portal';
-export type RecipientStatus = 'queued' | 'sent' | 'test' | 'failed' | 'skipped';
+export type RecipientStatus = 'queued' | 'sending' | 'sent' | 'test' | 'failed' | 'skipped';
 
 export interface Counts {
   sent: number;
@@ -141,6 +141,7 @@ export const RECIPIENT_STATUS: Record<RecipientStatus, { label: string; tone: 'g
   sent: { label: 'Skickat', tone: 'good' },
   test: { label: 'Testläge', tone: 'accent' },
   queued: { label: 'I kö', tone: 'neutral' },
+  sending: { label: 'Skickas', tone: 'accent' },
   failed: { label: 'Misslyckades', tone: 'bad' },
   skipped: { label: 'Hoppades över', tone: 'warn' },
 };
