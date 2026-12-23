@@ -209,6 +209,16 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
       [ids, billedFrom],
     )
   ).rows;
+  // Så mycket netto som är kvar på varje avi efter avdrag och krediteringar: tak för nya krediteringar
+  const invoiceLeft = new Map<string, number>(
+    (
+      await client.query(
+        `select i.id, (i.net_ore + coalesce((select sum(c.net_ore) from invoice c where c.credits_invoice_id = i.id and c.status = 'issued'), 0))::float as net
+         from invoice i where i.id = any($1) and i.kind <> 'credit_note'`,
+        [[...new Set(billed.map((b) => b.invoiceId))]],
+      )
+    ).rows.map((r) => [r.id, r.net]),
+  );
   // Föregående avis nettobelopp per avtal, för kontroll av avvikande belopp
   const previous: { contractId: string; netOre: number; periodFrom: string; periodTo: string }[] = (
     await client.query(
@@ -492,7 +502,7 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
       groups = groups.flatMap((g) => {
         if (g.lines.reduce((s, l) => s + l.netOre + l.vatOre, 0) >= 0) return [g];
         const positive = g.lines.filter((l) => l.netOre > 0);
-        const credits = splitCredits(g.lines.filter((l) => l.netOre < 0), sources, kAll, charged[0].invoiceId);
+        const credits = splitCredits(g.lines.filter((l) => l.netOre < 0), sources, kAll, invoiceLeft, charged[0].invoiceId);
         return [...(positive.length ? [{ P: g.P, lines: positive }] : []), ...credits.map((c) => ({ P: null, ...c }))];
       });
     }
@@ -638,24 +648,38 @@ export async function generateRun(client: PoolClient, run: RunRow): Promise<{ in
 }
 
 /**
- * Delar upp avdrag på de avier som debiterade beloppet. Varje rad krediteras högst med det som är kvar på den.
- * Det som inte får plats (perioden är redan krediterad) hamnar på den senaste avin, med en varning i körningen.
+ * Delar upp avdrag på de avier som debiterade beloppet. Varken en rad eller en avi krediteras med mer än
+ * det som är kvar på den: har en avi redan fått ett avdrag för en annan månad hamnar resten på den avi där
+ * beloppet finns kvar. Det som inte får plats någonstans (perioden är redan krediterad för hand) läggs på
+ * den senaste avin, med en varning i körningen.
  */
-function splitCredits(lines: NewLine[], sources: Map<string, BilledRow[]>, billed: BilledRow[], fallback: string): { creditsId: string; lines: NewLine[] }[] {
-  const left = new Map<string, number>();
+function splitCredits(
+  lines: NewLine[],
+  sources: Map<string, BilledRow[]>,
+  billed: BilledRow[],
+  invoiceLeft: Map<string, number>,
+  fallback: string,
+): { creditsId: string; lines: NewLine[] }[] {
+  const lineLeft = new Map<string, number>();
   const remaining = (b: BilledRow) =>
-    left.get(b.id) ?? b.netOre + billed.filter((x) => x.creditsLineId === b.id).reduce((s, x) => s + x.netOre, 0);
+    lineLeft.get(b.id) ?? b.netOre + billed.filter((x) => x.creditsLineId === b.id).reduce((s, x) => s + x.netOre, 0);
   const byInvoice = new Map<string, NewLine[]>();
   const add = (invoiceId: string, l: NewLine) => byInvoice.set(invoiceId, [...(byInvoice.get(invoiceId) ?? []), l]);
+  const originals = billed.filter((b) => b.netOre > 0 && !b.creditsLineId).sort((a, b) => b.periodFrom.localeCompare(a.periodFrom));
   for (const l of lines) {
     let net = -l.netOre;
     let vat = -l.vatOre;
-    for (const b of sources.get(`${l.contractLineId}:${l.periodFrom}`) ?? []) {
-      const take = Math.min(net, remaining(b));
+    const own = sources.get(`${l.contractLineId}:${l.periodFrom}`) ?? [];
+    const rest = originals.filter((b) => !own.includes(b) && b.vatRateBp === l.vatRateBp);
+    for (const b of [...own, ...rest.filter((b) => b.contractLineId === l.contractLineId), ...rest.filter((b) => b.contractLineId !== l.contractLineId)]) {
+      const take = Math.min(net, remaining(b), invoiceLeft.get(b.invoiceId) ?? 0);
       if (take <= 0) continue;
-      left.set(b.id, remaining(b) - take);
+      lineLeft.set(b.id, remaining(b) - take);
+      invoiceLeft.set(b.invoiceId, invoiceLeft.get(b.invoiceId)! - take);
       const takeVat = take === net ? vat : vatFor(take, l.vatRateBp);
-      add(b.invoiceId, { ...l, periodFrom: b.periodFrom, periodTo: b.periodTo, unitPriceOre: -take, netOre: -take, vatOre: -takeVat, creditsLineId: b.id });
+      // Raden behåller perioden som justeras, så att nästa körning ser att den är justerad
+      const period = own.includes(b) ? { periodFrom: b.periodFrom, periodTo: b.periodTo } : {};
+      add(b.invoiceId, { ...l, ...period, unitPriceOre: -take, netOre: -take, vatOre: -takeVat, creditsLineId: b.id });
       net -= take;
       vat -= takeVat;
     }

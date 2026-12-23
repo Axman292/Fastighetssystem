@@ -419,7 +419,8 @@ export async function exportXlsx(cases: CaseDetail[]): Promise<Buffer> {
 export function exportCsv(cases: CaseDetail[]): Buffer {
   const esc = (v: string | number | null, money?: boolean) => {
     if (v == null) return '';
-    const s = typeof v === 'number' ? (money ? v.toFixed(2).replace('.', ',') : String(v)) : v;
+    // En text som börjar med = eller @ skulle köras som formel i Excel
+    const s = typeof v === 'number' ? (money ? v.toFixed(2).replace('.', ',') : String(v)) : v.replace(/^(?=[=@\t\r])/, "'");
     return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const lines = [COLUMNS.map((c) => c.header).join(';')];

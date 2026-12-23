@@ -28,3 +28,19 @@ Baslinje cce51fe: typkontroll ok, 630/630 API-tester gröna (55 filer).
 Efter rättning av G-01 till G-16: 645/646, det enda röda (nytt försök att skicka faktura inom 10 s) rättat och omkört grönt.
 
 AI-lagret läst: behörighet, nivåer, nödstopp, budget och radlås ligger i backend. Att åtgärda eller notera: namn maskeras inte före AI-anrop; tidsgränsen bygger på att leverantören lyssnar på avbrottssignalen.
+
+| ID | Prio | Vad | Test | Status |
+|---|---|---|---|---|
+| G-17 | P2 | Tvåstegskoder kunde gissas utan att kontot låstes, för den som redan har lösenordet | granskning-sakerhet | rättat, omtestat |
+| G-18 | P1 | Dubbelklick på en delbetalning eller en betalning på kund registrerade den flera gånger | granskning-robusthet | rättat (samma belopp, dag och referens inom 5 s), omtestat |
+| G-19 | P2 | AI-anrop kunde hänga för alltid om leverantören inte lyssnar på avbrott | granskning-sakerhet | rättat, omtestat |
+| G-20 | P2 | Två instanser som startar samtidigt körde migreringarna samtidigt | granskning-sakerhet | rättat (lås), omtestat |
+| G-21 | P2 | Publik felanmälan: kvittensen skickades innan ärendet var sparat, och uppslag lämnade en öppen transaktion vid fel | work-orders | rättat, befintliga tester gröna |
+| G-22 | P2 | Känt säkerhetshål (hög) i unzipper via exceljs | pnpm audit --prod | rättat, 0 kända i drift. 28 i utvecklingsverktyg (vitest) kvar |
+| G-23 | P3 | CSV till inkasso kunde innehålla text som Excel kör som formel | kodläst | rättat, eget test saknas |
+| G-24 | P3 | "Glömt lösenord" väntar på mejlet, så svarstiden kan avslöja om adressen har ett konto | kodläst | ej rättat |
+| G-25 | P1 före extern försäljning | KPI, referensränta och e-postspärr är gemensamma för alla kundkoncerner; org.nr och e-post är unika över alla koncerner | kodläst | ej rättat, arkitekturfråga |
+
+Isoleringssvep: 7 671 anrop vardera som administratör i annat bolag och i annan koncern med bolag A:s id:n: inget läckage, ingen ändrad rad, inga 500. Kontroll: 45 läsande endpoints visar markeringen för bolag A själv.
+Simulering: 12 frön à 30 avtal och 25 kunder (360 avtal, 2 400 betalningshändelser): avierna lika med eget facit, kundfordran, förskott och bank i bokföringen lika med reskontran.
+Hela sviten efter detta: 665 tester, 663 gröna. De två röda registrerade medvetet likadana betalningar samma sekund (nu spärrat), testen fick olika referens och är gröna.

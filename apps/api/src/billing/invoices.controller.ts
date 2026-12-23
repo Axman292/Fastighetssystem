@@ -29,7 +29,7 @@ import { renderInvoicePdf } from './invoice-pdf';
 import { peppolXml } from './peppol';
 import { sendQueued } from './delivery';
 import { articleCode } from '../articles/articles.controller';
-import { allocatePayment, lockInvoiceLedger, releaseOverpayment } from '../payments/payment-store';
+import { allocatePayment, lockInvoiceLedger, rejectDoubleClick, releaseOverpayment } from '../payments/payment-store';
 
 const signedKronor = z
   .number({ error: typeError('Ange ett belopp') })
@@ -426,6 +426,7 @@ export class InvoicesController {
       const d = await loadInvoice(client, id);
       if (d.status !== 'issued' || d.kind === 'credit_note') throw new ConflictException('Betalningar registreras på utfärdade fakturor');
       if (d.balanceOre <= 0) throw new ConflictException('Fakturan är redan betald');
+      await rejectDoubleClick(client, d.customerId, data.amount, data.paymentDate, data.reference ?? d.ocr);
       const { rows } = await client.query(
         `insert into payment (company_id, customer_id, amount_ore, payment_date, method, reference, note)
          values ($1, $2, $3, $4, $5, $6, $7) returning id`,

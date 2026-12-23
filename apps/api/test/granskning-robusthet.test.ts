@@ -230,6 +230,20 @@ describe('ränta och bokföring', () => {
   });
 });
 
+describe('dubbelklick på betalning', () => {
+  it('en delbetalning som skickas tre gånger registreras en gång', async () => {
+    const k = await contract(9000, '2027-01-01');
+    await approved([k.customerId], '2027-01');
+    const inv = (await db.query(`select id from invoice where contract_id = $1`, [k.id])).rows[0].id;
+    const a = await together(3, () => agent.post(`/invoices/${inv}/payments`).send({ amount: 3000, paymentDate: '2026-12-22' }));
+    expect(a.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+    const b = await together(3, () => agent.post('/payments').send({ customerId: k.customerId, amount: 1000, paymentDate: '2026-12-22' }));
+    expect(b.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+    const paid = (await db.query('select sum(amount_ore)::int s from payment where customer_id = $1', [k.customerId])).rows[0].s;
+    expect(paid).toBe(400_000);
+  });
+});
+
 describe('uppsägning, startdatum och utskick som avbryts', () => {
   it('återkallad uppsägning ger tillbaka avtalets tidigare slutdatum', async () => {
     const k = await contract(7000, '2027-01-01', { endDate: '2028-12-31' });

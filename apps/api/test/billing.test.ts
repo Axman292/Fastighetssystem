@@ -475,7 +475,7 @@ describe('utskick, betalning och kreditering', () => {
     const inv = await issuedManualInvoice(1000);
     const half = inv.totalOre / 2 / 100;
     // Tre halva belopp samtidigt: två betalar fakturan, den tredje blir ej fördelad
-    const rs = await Promise.all([1, 2, 3].map(() => agent.post(`/invoices/${inv.id}/payments`).send({ amount: half, paymentDate: '2027-02-10' })));
+    const rs = await Promise.all([1, 2, 3].map((nr) => agent.post(`/invoices/${inv.id}/payments`).send({ amount: half, paymentDate: '2027-02-10', reference: `Swish ${nr}` })));
     const ok = rs.filter((r) => r.status === 201);
     const after = (await agent.get(`/invoices/${inv.id}`).expect(200)).body;
     expect(after.balanceOre).toBe(0);
